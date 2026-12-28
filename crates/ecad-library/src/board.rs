@@ -1,8 +1,9 @@
-//! Footprints for whole boards and modules (a XIAO, a Pico, an ESP32-WROOM):
-//! rows of holes and pads where the maker's drawing has them, with the
-//! board's outline, USB connector and antenna drawn. A `board` block in
-//! `lists/packages.txt` measures from the outline's top left corner, right
-//! and down, as makers' drawings do. The outline's middle is at (0, 0).
+//! Footprints that aren't two rows of pins: whole boards and modules (a XIAO,
+//! a Pico, an ESP32-WROOM), connectors, and parts on wire leads. Holes and
+//! pads go where the maker's drawing has them, with the outline, a board's
+//! USB connector and antenna, and marks such as a `+` drawn. A `board` block
+//! measures from the outline's top left corner, right and down, as makers'
+//! drawings do. The outline's middle is at (0, 0).
 
 use anyhow::{bail, Context, Result};
 use ecad_core::footprint::{
@@ -21,9 +22,10 @@ const DOT_RADIUS: f64 = 0.15;
 
 /// The footprint of the board `block` describes.
 pub fn footprint(block: &Block) -> Result<Footprint> {
-    let once = ["description", "from", "size", "outline", "pitch"];
+    let once = ["description", "from", "size", "outline", "round", "pitch"];
     let many = [
-        "holes", "pads", "dots", "hole", "mark", "usb", "antenna", "box",
+        "holes", "ovals", "slots", "pads", "dots", "hole", "mark", "line", "text", "usb",
+        "antenna", "box",
     ];
     block.allow(&once, &many)?;
     block.need("from")?;
@@ -38,6 +40,8 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
     for line in &block.lines {
         let made = match line.key.as_str() {
             "holes" => run(&line.value, 2).map(|r| r.pads(pitch, Copper::Hole)),
+            "ovals" => run(&line.value, 3).map(|r| r.pads(pitch, Copper::Oval)),
+            "slots" => run(&line.value, 4).map(|r| r.pads(pitch, Copper::Slot)),
             "pads" => run(&line.value, 2).map(|r| r.pads(pitch, Copper::Flat)),
             "dots" => run(&line.value, 1).map(|r| r.pads(pitch, Copper::Dot)),
             "hole" => measures(&line.value, 3).map(|n| vec![bare_hole(&n)]),
@@ -62,6 +66,7 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
     };
 
     let mut shapes: Vec<Vec<Pt>> = vec![match block.get("outline") {
+        _ if block.get("round").is_some() => Vec::new(),
         Some(text) => {
             let n = measures(text, 0)?;
             if n.len() < 6 || n.len() % 2 != 0 {
@@ -101,6 +106,40 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
             footprint.graphics.extend(seen);
         }
     }
+    if let Some(text) = block.get("round") {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let (width, flat) = match words[..] {
+            [width] => (width, None),
+            [width, flat, "left"] => (width, Some((flat.parse()?, 0.0))),
+            [width, flat, "down"] => (width, Some((flat.parse()?, 90.0))),
+            _ => bail!(
+                "{}: round is its width, its flat and left or down",
+                block.name
+            ),
+        };
+        let round = round(width.parse::<f64>()? / 2.0, flat, &footprint.pads);
+        footprint.graphics.extend(round);
+    }
+    for text in block.all("line") {
+        let n = measures(text, 4)?;
+        let ends = clear_of(place(n[0], n[1]), place(n[2], n[3]), &footprint.pads);
+        let lines = ends.into_iter();
+        let lines = lines.map(|(a, b)| silk(PrimitiveKind::Line, vec![a, b]));
+        footprint.graphics.extend(lines);
+    }
+    for text in block.all("text") {
+        let (at, words) = words_at(text).with_context(|| format!("{}: text {text}", block.name))?;
+        footprint.texts.push(FootprintText {
+            kind: FootprintTextKind::User,
+            text: words,
+            at: place(at.x, at.y),
+            rotation: 0.0,
+            size: 1.0,
+            layer: FootprintLayer::Silk,
+            back: false,
+            hidden: false,
+        });
+    }
     for text in block.all("mark") {
         let n = measures(text, 3)?;
         footprint
@@ -121,6 +160,9 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
 #[derive(Copy, Clone, PartialEq)]
 enum Copper {
     Hole,
+    /// A pad longer one way, with a round hole.
+    Oval,
+    Slot,
     Flat,
     Dot,
 }
@@ -129,7 +171,8 @@ enum Copper {
 struct Run {
     x: f64,
     y: f64,
-    /// A hole's pad and drill, a pad's width and height, or a dot's width.
+    /// A hole's pad and drill, a pad's width and height (then the drill, or
+    /// the slot's width and height), or a dot's width.
     size: Vec<f64>,
     step: (f64, f64),
     pins: Vec<i32>,
@@ -185,14 +228,23 @@ impl Run {
             let (shape, size) = match copper {
                 Copper::Hole if number == 1 => (PadShape::Rect, Size(wide, wide)),
                 Copper::Hole | Copper::Dot => (PadShape::Circle, Size(wide, wide)),
+                Copper::Oval if number == 1 => (PadShape::Rect, Size(wide, self.size[1])),
+                Copper::Oval | Copper::Slot => (PadShape::Oval, Size(wide, self.size[1])),
                 Copper::Flat => (PadShape::RoundRect, Size(wide, self.size[1])),
+            };
+            let drill = match copper {
+                Copper::Hole => Some(self.size[1]),
+                Copper::Oval => Some(self.size[2]),
+                Copper::Slot => Some(self.size[2].min(self.size[3])),
+                Copper::Flat | Copper::Dot => None,
             };
             Pad {
                 number,
                 shape,
                 center: Pt::new(self.x + self.step.0 * along, self.y + self.step.1 * along),
                 size,
-                drill: (copper == Copper::Hole).then(|| self.size[1]),
+                drill,
+                slot: (copper == Copper::Slot).then(|| Size(self.size[2], self.size[3])),
                 ..Default::default()
             }
         })
@@ -211,6 +263,72 @@ fn bare_hole(n: &[f64]) -> Pad {
         unplated: true,
         ..Default::default()
     }
+}
+
+/// `2.5 1 +`: where words go, and the words.
+fn words_at(text: &str) -> Result<(Pt, String)> {
+    let mut words = text.splitn(3, ' ');
+    let (Some(x), Some(y), Some(said)) = (words.next(), words.next(), words.next()) else {
+        bail!("give the place, then the words");
+    };
+    Ok((Pt::new(x.parse()?, y.parse()?), said.to_string()))
+}
+
+/// A round part's outline: its body, and the ink of it that keeps off
+/// `pads`. With `flat`, the side that far left of the middle is cut off, as
+/// an LED's is at its cathode, then turned by so many degrees.
+fn round(radius: f64, flat: Option<(f64, f64)>, pads: &[Pad]) -> Vec<FootprintGraphic> {
+    let turn = flat.map_or(0.0, |(_, turn)| turn);
+    let at = |degrees: f64| {
+        let (sin, cos) = (degrees + turn).to_radians().sin_cos();
+        Pt::new(tidy(radius * cos), tidy(radius * sin))
+    };
+    let arc = |layer, from: f64, to: f64, width| {
+        let points = vec![at(from), at((from + to) / 2.0), at(to)];
+        graphic(layer, PrimitiveKind::Arc3pt, points, width)
+    };
+    // The arc goes round from the flat's top end to its bottom one, or from
+    // half way round to there again.
+    let end = flat.map_or(180.0, |(flat, _)| {
+        180.0 - (flat / radius).acos().to_degrees()
+    });
+    let mut out = vec![
+        arc(FootprintLayer::Fab, -end, 0.0, 0.1),
+        arc(FootprintLayer::Fab, 0.0, end, 0.1),
+    ];
+    if flat.is_some() {
+        let ends = vec![at(-end), at(end)];
+        let ink = clear_of(ends[0], ends[1], pads).into_iter();
+        out.extend(ink.map(|(a, b)| silk(PrimitiveKind::Line, vec![a, b])));
+        out.push(graphic(FootprintLayer::Fab, PrimitiveKind::Line, ends, 0.1));
+    }
+    let clear = |degrees: f64| {
+        pads.iter().all(|pad| {
+            let off = at(degrees) - pad.center;
+            let far = |off: f64, size: f64| off.abs() >= size / 2.0 + SILK_GAP;
+            far(off.x, pad.size.0) || far(off.y, pad.size.1)
+        })
+    };
+    const STEPS: usize = 180;
+    let step = |i: usize| -end + 2.0 * end * i as f64 / STEPS as f64;
+    let mut from = None;
+    for i in 0..=STEPS {
+        match (clear(step(i)), from) {
+            (true, None) => from = Some(i),
+            (true, Some(start)) if i == STEPS || i - start == STEPS / 2 => {
+                out.push(arc(FootprintLayer::Silk, step(start), step(i), SILK));
+                from = Some(i);
+            }
+            (false, Some(start)) => {
+                if i - start > 2 {
+                    out.push(arc(FootprintLayer::Silk, step(start), step(i - 1), SILK));
+                }
+                from = None;
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 /// The numbers in `text`, `count` of them unless that's 0. They may be less
@@ -367,6 +485,44 @@ mod tests {
     }
 
     #[test]
+    fn a_slot_is_as_wide_as_its_narrow_way() {
+        let f = made("  slots 5 5 4 2 3 1 down 1\n  ovals 5 9 1 2 0.7 right 2 3\n").unwrap();
+        assert_eq!(f.pads[0].drill, Some(1.0));
+        assert_eq!(f.pads[0].slot, Some(Size(3.0, 1.0)));
+        assert_eq!(f.pads[1].drill, Some(0.7));
+        assert_eq!((f.pads[2].slot, f.pads[2].size), (None, Size(1.0, 2.0)));
+    }
+
+    /// The ink goes all the way round but for where the pads are, and stops
+    /// at the flat.
+    #[test]
+    fn a_round_part_is_drawn_round() {
+        let silk = |f: &Footprint| -> Vec<Vec<Pt>> {
+            let ink = f
+                .graphics
+                .iter()
+                .filter(|g| g.layer == FootprintLayer::Silk);
+            ink.map(|g| g.item.points.clone()).collect()
+        };
+        let inside = made("  round 10\n  holes 4 10 1 0.6 right 1 2\n").unwrap();
+        assert_eq!(silk(&inside).len(), 2);
+        let ends = silk(&inside);
+        assert_eq!(
+            (ends[0][0], ends[1][2]),
+            (Pt::new(-5.0, 0.0), Pt::new(-5.0, 0.0))
+        );
+        let over = made("  round 10\n  holes 10 10 2 0.6 right 1\n").unwrap();
+        for ink in silk(&over).iter().flatten() {
+            assert!(ink.x < 4.0 || ink.y.abs() > 1.0, "{ink:?}");
+        }
+        let cut = made("  round 10 4 left\n  holes 4 10 1 0.6 right 1 2\n").unwrap();
+        assert!(silk(&cut).iter().flatten().all(|p| p.x > -4.001));
+        assert_eq!(silk(&cut).len(), 3);
+        let down = made("  round 10 4 down\n  holes 4 10 1 0.6 right 1 2\n").unwrap();
+        assert!(silk(&down).iter().flatten().all(|p| p.y > -4.001));
+    }
+
+    #[test]
     fn a_board_that_makes_no_sense_is_refused() {
         for wrong in [
             "",
@@ -377,6 +533,9 @@ mod tests {
             "  dots 1 2 1 down 3..1\n",
             "  holes 1 2 1.7 1 down 1\n  usb 1 2 3\n",
             "  holes 1 2 1.7 1 down 1\n  outline 0 0 1 1\n",
+            "  slots 1 2 1.7 1 down 1\n",
+            "  holes 1 2 1.7 1 down 1\n  round 1 2 up\n",
+            "  holes 1 2 1.7 1 down 1\n  text 1 +\n",
         ] {
             assert!(made(wrong).is_err(), "{wrong}");
         }

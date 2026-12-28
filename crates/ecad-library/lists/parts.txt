@@ -14,7 +14,10 @@
 #                           <package> as <word> names the file for the word,
 #                           and `as -` adds nothing to its name
 #     layout board          pins down the sides as they are on the board
+#     value <v>             shown on the sheet; with no maker the part is
+#                           anyone's of that value, and has no name
 #     pin <n> <name> <type> input, output, i/o, power, ground, passive, oc, nc
+#                           (~ for a pin with no name)
 #     also <n> <name> <type>   a pin only some of the packages have
 #     port <name> <kind> <role>=<pin> …   an interface: I2C0 I2C SDA=GP4 SCL=GP5
 #     ports named           and those the pins' names show (SDA, SCL)
@@ -140,6 +143,456 @@ part ICs/Regulators/AMS1117-5.0
   pin 3 VIN power
   fact supply 6.5..15V on VIN | DS1117 page 2
   fact 22uF on VOUT | DS1117 page 4, stability
+
+part ICs/Regulators/MCP1700-3.3
+  description Regulator, 3.3 V 250 mA, for batteries: takes 1.6 uA itself, 6 V at most
+  maker Microchip
+  datasheet https://ww1.microchip.com/downloads/en/DeviceDoc/MCP1700-Low-Quiescent-Current-LDO-20001826E.pdf
+  checked DS20001826E, page 1
+  in SOT-23
+  pin 1 GND ground
+  pin 2 VOUT output
+  pin 3 VIN power
+  fact supply 3.5..6V on VIN | DS20001826E page 1, with its dropout
+  fact 1uF on VIN | DS20001826E page 2
+  fact 1uF on VOUT | DS20001826E page 1
+
+part ICs/Regulators/MCP1700-3.3
+  description Regulator, 3.3 V 250 mA, for batteries: takes 1.6 uA itself, 6 V at most
+  maker Microchip
+  datasheet https://ww1.microchip.com/downloads/en/DeviceDoc/MCP1700-Low-Quiescent-Current-LDO-20001826E.pdf
+  checked DS20001826E, page 1
+  in TO-92
+  pin 1 GND ground
+  pin 2 VIN power
+  pin 3 VOUT output
+  fact supply 3.5..6V on VIN | DS20001826E page 1, with its dropout
+  fact 1uF on VIN | DS20001826E page 2
+  fact 1uF on VOUT | DS20001826E page 1
+
+part ICs/Regulators/L7805
+  description Regulator, 5 V 1.5 A, from 7.5 to 35 V; hot when dropping much, so give it a heatsink
+  maker STMicroelectronics
+  datasheet https://www.st.com/resource/en/datasheet/l78.pdf
+  checked DS0422 rev. 38, page 3
+  in TO-220
+  pin 1 VIN power
+  pin 2 GND ground
+  pin 3 VOUT output
+  fact supply 7.5..35V on VIN | DS0422 tables 1 and 4
+  fact 330nF on VIN | DS0422 figure 4
+  fact 100nF on VOUT | DS0422 figure 4
+
+part ICs/Battery Chargers/TP4056
+  description Charger for one LiPo cell, up to 1 A, from 5 V; two status LEDs
+  maker NanJing Top Power
+  datasheet https://dlnmh9ip6v2uc.cloudfront.net/datasheets/Prototyping/TP4056.pdf
+  checked TP4056 page 1 and 2
+  in SOIC-8-EP
+  pin 1 TEMP input
+  pin 2 PROG passive
+  pin 3 GND ground
+  pin 4 VCC power
+  pin 5 BAT output
+  pin 6 /STDBY oc
+  pin 7 /CHRG oc
+  pin 8 CE input
+  pin 9 PAD ground
+  fact supply 4..8V on VCC | TP4056 page 2
+  fact 10uF on BAT | TP4056 page 3
+  fact 1.2k pull-down on PROG | TP4056 page 3: 1.2k charges at 1 A, 2k at 580 mA
+
+part ICs/Battery Chargers/MCP73831
+  description Charger for one LiPo cell, 15 to 500 mA, from 5 V; a resistor on PROG sets the current
+  maker Microchip
+  datasheet https://ww1.microchip.com/downloads/en/DeviceDoc/MCP73831-Family-Data-Sheet-DS20001984H.pdf
+  checked DS20001984H, page 1
+  in SOT-23-5
+  pin 1 STAT output
+  pin 2 VSS ground
+  pin 3 VBAT output
+  pin 4 VDD power
+  pin 5 PROG passive
+  fact supply 3.75..6V on VDD | DS20001984H section 1
+  fact 4.7uF on VDD | DS20001984H page 1
+  fact 4.7uF on VBAT | DS20001984H page 1
+  fact 2k pull-down on PROG | DS20001984H page 1: 2k charges at 500 mA, 10k at 100 mA
+
+part ICs/Protection/USBLC6-2SC6
+  description Keeps static off a USB port's data lines and 5 V
+  maker STMicroelectronics
+  datasheet https://www.st.com/resource/en/datasheet/usblc6-2.pdf
+  checked DS4260 rev. 7, page 1
+  in SOT-23-6
+  pin 1 IO1 passive
+  pin 2 GND ground
+  pin 3 IO2 passive
+  pin 4 IO2 passive
+  pin 5 VBUS passive
+  pin 6 IO1 passive
+
+part ICs/Comparators/LM393
+  description Two comparators, 2 to 30 V, open collector outputs that need a pull-up
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/lm393.pdf
+  checked SLCS005AH, section 4, page 3
+  in DIP-8, SOIC-8
+  pin 1 OUT1 oc
+  pin 2 IN1- input
+  pin 3 IN1+ input
+  pin 4 GND ground
+  pin 5 IN2+ input
+  pin 6 IN2- input
+  pin 7 OUT2 oc
+  pin 8 VCC power
+  fact supply 2..30V on VCC | SLCS005AH section 5.2
+
+part ICs/Logic/74HC165
+  description Shift register, 8 bits, parallel in and serial out: more inputs from few pins
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/sn74hc165.pdf
+  checked SCLS116H, section 5, page 3
+  in DIP-16, SOIC-16, TSSOP-16
+  pin 1 SH//LD input
+  pin 2 CLK input
+  pin 3 E input
+  pin 4 F input
+  pin 5 G input
+  pin 6 H input
+  pin 7 /QH output
+  pin 8 GND ground
+  pin 9 QH output
+  pin 10 SER input
+  pin 11 A input
+  pin 12 B input
+  pin 13 C input
+  pin 14 D input
+  pin 15 INH input
+  pin 16 VCC power
+  fact supply 2..6V on VCC | SCLS116H section 6.3
+  fact 100nF on VCC | SCLS116H section 10
+
+part ICs/Logic/74AHCT125
+  description Four buffers with enables; on 5 V they take 3.3 V signals, as for WS2812B LEDs
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/sn74ahct125.pdf
+  checked SCLS264R, table 4-1, page 4
+  in DIP-14, SOIC-14, TSSOP-14
+  pin 1 /1OE input
+  pin 2 1A input
+  pin 3 1Y output
+  pin 4 /2OE input
+  pin 5 2A input
+  pin 6 2Y output
+  pin 7 GND ground
+  pin 8 3Y output
+  pin 9 3A input
+  pin 10 /3OE input
+  pin 11 4Y output
+  pin 12 4A input
+  pin 13 /4OE input
+  pin 14 VCC power
+  fact supply 4.5..5.5V on VCC | SCLS264R section 5.2
+  fact 100nF on VCC | SCLS264R section 8.3
+
+part ICs/Logic/TXS0108E
+  description Level shifter, 8 lines both ways, 1.4 to 3.6 V on A and 1.65 to 5.5 V on B
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/txs0108e.pdf
+  checked SCES642L, figure 4-3, page 3
+  in TSSOP-20
+  layout board
+  pin 1 A1 i/o
+  pin 2 VCCA power
+  pin 3 A2 i/o
+  pin 4 A3 i/o
+  pin 5 A4 i/o
+  pin 6 A5 i/o
+  pin 7 A6 i/o
+  pin 8 A7 i/o
+  pin 9 A8 i/o
+  pin 10 OE input
+  pin 11 GND ground
+  pin 12 B8 i/o
+  pin 13 B7 i/o
+  pin 14 B6 i/o
+  pin 15 B5 i/o
+  pin 16 B4 i/o
+  pin 17 B3 i/o
+  pin 18 B2 i/o
+  pin 19 VCCB power
+  pin 20 B1 i/o
+  fact supply 1.4..3.6V on VCCA | SCES642L page 1
+  fact supply 1.65..5.5V on VCCB | SCES642L page 1
+  fact 100nF on VCCA, VCCB | usual; the datasheet gives no size
+  fact pull-down on OE | SCES642L section 8.3
+
+part ICs/IO Expanders/PCF8574
+  description I/O expander, 8 pins on I2C
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/pcf8574.pdf
+  checked SCPS068K, table 4-1, page 3
+  in DIP-16, SOIC-16W
+  pin 1 A0 input
+  pin 2 A1 input
+  pin 3 A2 input
+  pin 4 P0 i/o
+  pin 5 P1 i/o
+  pin 6 P2 i/o
+  pin 7 P3 i/o
+  pin 8 GND ground
+  pin 9 P4 i/o
+  pin 10 P5 i/o
+  pin 11 P6 i/o
+  pin 12 P7 i/o
+  pin 13 /INT oc
+  pin 14 SCL input
+  pin 15 SDA i/o
+  pin 16 VCC power
+  ports named
+  fact supply 2.5..6V on VCC | SCPS068K section 5.3
+  fact 100nF on VCC | usual; the datasheet gives no size
+  fact pull-up on SDA, SCL | SCPS068K table 4-1
+
+part ICs/IO Expanders/MCP23017
+  description I/O expander, 16 pins on I2C
+  maker Microchip
+  datasheet https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MCP23017-Data-Sheet-DS20001952.pdf
+  checked DS20001952D, table 2-1, page 11: GPA7 and GPB7 are outputs only
+  in DIP-28, SOIC-28W
+  pin 1 GPB0 i/o
+  pin 2 GPB1 i/o
+  pin 3 GPB2 i/o
+  pin 4 GPB3 i/o
+  pin 5 GPB4 i/o
+  pin 6 GPB5 i/o
+  pin 7 GPB6 i/o
+  pin 8 GPB7 output
+  pin 9 VDD power
+  pin 10 VSS ground
+  pin 11 NC nc
+  pin 12 SCL input
+  pin 13 SDA i/o
+  pin 14 NC nc
+  pin 15 A0 input
+  pin 16 A1 input
+  pin 17 A2 input
+  pin 18 /RESET input
+  pin 19 INTB output
+  pin 20 INTA output
+  pin 21 GPA0 i/o
+  pin 22 GPA1 i/o
+  pin 23 GPA2 i/o
+  pin 24 GPA3 i/o
+  pin 25 GPA4 i/o
+  pin 26 GPA5 i/o
+  pin 27 GPA6 i/o
+  pin 28 GPA7 output
+  ports named
+  fact supply 1.8..5.5V on VDD | DS20001952D page 1
+  fact pull-up on /RESET | DS20001952D table 2-1: must be externally biased
+
+part ICs/Microcontrollers/ATmega328P
+  description AVR microcontroller, the Arduino Uno's: 32 KB flash, 23 pins, 1.8 to 5.5 V
+  maker Microchip
+  datasheet https://www.microchip.com/en-us/product/atmega328p
+  checked 42735B, figure 5-1, page 14
+  in DIP-28
+  layout board
+  pin 1 PC6//RESET i/o
+  pin 2 PD0/RXD i/o
+  pin 3 PD1/TXD i/o
+  pin 4 PD2 i/o
+  pin 5 PD3 i/o
+  pin 6 PD4 i/o
+  pin 7 VCC power
+  pin 8 GND ground
+  pin 9 PB6/XTAL1 i/o
+  pin 10 PB7/XTAL2 i/o
+  pin 11 PD5 i/o
+  pin 12 PD6 i/o
+  pin 13 PD7 i/o
+  pin 14 PB0 i/o
+  pin 15 PB1 i/o
+  pin 16 PB2//SS i/o
+  pin 17 PB3/MOSI i/o
+  pin 18 PB4/MISO i/o
+  pin 19 PB5/SCK i/o
+  pin 20 AVCC power
+  pin 21 AREF i/o
+  pin 22 GND ground
+  pin 23 PC0 i/o
+  pin 24 PC1 i/o
+  pin 25 PC2 i/o
+  pin 26 PC3 i/o
+  pin 27 PC4/SDA i/o
+  pin 28 PC5/SCL i/o
+  port I2C I2C SDA=PC4/SDA SCL=PC5/SCL
+  port UART UART TX=PD1/TXD RX=PD0/RXD
+  port SPI SPI SCK=PB5/SCK MOSI=PB3/MOSI MISO=PB4/MISO CS=PB2//SS
+  fact supply 1.8..5.5V on VCC, AVCC | 42735B page 2
+  fact 100nF on VCC, AVCC | usual; the datasheet gives no size
+  fact pull-up 10k on PC6//RESET | usual; there's a weak one inside
+
+part ICs/Microcontrollers/ATmega328P
+  description AVR microcontroller, the Arduino Uno's: 32 KB flash, 23 pins, 1.8 to 5.5 V
+  maker Microchip
+  datasheet https://www.microchip.com/en-us/product/atmega328p
+  checked 7810D, figure 1-1, page 3
+  in TQFP-32
+  pin 1 PD3 i/o
+  pin 2 PD4 i/o
+  pin 3 GND ground
+  pin 4 VCC power
+  pin 5 GND ground
+  pin 6 VCC power
+  pin 7 PB6/XTAL1 i/o
+  pin 8 PB7/XTAL2 i/o
+  pin 9 PD5 i/o
+  pin 10 PD6 i/o
+  pin 11 PD7 i/o
+  pin 12 PB0 i/o
+  pin 13 PB1 i/o
+  pin 14 PB2//SS i/o
+  pin 15 PB3/MOSI i/o
+  pin 16 PB4/MISO i/o
+  pin 17 PB5/SCK i/o
+  pin 18 AVCC power
+  pin 19 ADC6 input
+  pin 20 AREF i/o
+  pin 21 GND ground
+  pin 22 ADC7 input
+  pin 23 PC0 i/o
+  pin 24 PC1 i/o
+  pin 25 PC2 i/o
+  pin 26 PC3 i/o
+  pin 27 PC4/SDA i/o
+  pin 28 PC5/SCL i/o
+  pin 29 PC6//RESET i/o
+  pin 30 PD0/RXD i/o
+  pin 31 PD1/TXD i/o
+  pin 32 PD2 i/o
+  port I2C I2C SDA=PC4/SDA SCL=PC5/SCL
+  port UART UART TX=PD1/TXD RX=PD0/RXD
+  port SPI SPI SCK=PB5/SCK MOSI=PB3/MOSI MISO=PB4/MISO CS=PB2//SS
+  fact supply 1.8..5.5V on VCC, AVCC | 42735B page 2
+  fact 100nF on VCC, AVCC | usual; the datasheet gives no size
+  fact pull-up 10k on PC6//RESET | usual; there's a weak one inside
+
+part ICs/Microcontrollers/ATtiny85
+  description AVR microcontroller, small: 8 KB flash, 6 pins, 2.7 to 5.5 V
+  maker Microchip
+  datasheet https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-2586-AVR-8-bit-Microcontroller-ATtiny25-ATtiny45-ATtiny85_Datasheet.pdf
+  checked 2586Q, figure 1-1, page 2
+  in DIP-8, SOIC-8W
+  pin 1 PB5//RESET i/o
+  pin 2 PB3 i/o
+  pin 3 PB4 i/o
+  pin 4 GND ground
+  pin 5 PB0/SDA i/o
+  pin 6 PB1 i/o
+  pin 7 PB2/SCL i/o
+  pin 8 VCC power
+  port I2C I2C SDA=PB0/SDA SCL=PB2/SCL
+  port SPI SPI MOSI=PB0/SDA MISO=PB1 SCK=PB2/SCL
+  fact supply 2.7..5.5V on VCC | 2586Q page 1; the ATtiny85V works from 1.8V
+  fact 100nF on VCC | usual; the datasheet gives no size
+  fact pull-up 10k on PB5//RESET | usual; there's a weak one inside
+
+part ICs/Drivers/ULN2003A
+  description Seven switches to ground, 500 mA 50 V, with diodes for relays and motors
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/uln2003a.pdf
+  checked SLRS027T, table 4-1, page 3
+  in DIP-16, SOIC-16
+  pin 1 1B input
+  pin 2 2B input
+  pin 3 3B input
+  pin 4 4B input
+  pin 5 5B input
+  pin 6 6B input
+  pin 7 7B input
+  pin 8 E ground
+  pin 9 COM passive
+  pin 10 7C oc
+  pin 11 6C oc
+  pin 12 5C oc
+  pin 13 4C oc
+  pin 14 3C oc
+  pin 15 2C oc
+  pin 16 1C oc
+
+part ICs/Drivers/DRV8833
+  description Motor driver, two DC motors or one stepper, 2.7 to 10.8 V, 1.5 A each
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/drv8833.pdf
+  checked SLVSAR1E, section 5, pages 3 and 4
+  in HTSSOP-16
+  pin 1 nSLEEP input
+  pin 2 AOUT1 output
+  pin 3 AISEN passive
+  pin 4 AOUT2 output
+  pin 5 BOUT2 output
+  pin 6 BISEN passive
+  pin 7 BOUT1 output
+  pin 8 nFAULT oc
+  pin 9 BIN1 input
+  pin 10 BIN2 input
+  pin 11 VCP passive
+  pin 12 VM power
+  pin 13 GND ground
+  pin 14 VINT passive
+  pin 15 AIN2 input
+  pin 16 AIN1 input
+  pin 17 PAD ground
+  fact supply 2.7..10.8V on VM | SLVSAR1E section 6.3
+  fact 10uF on VM | SLVSAR1E section 5
+  fact 2.2uF on VINT | SLVSAR1E section 5
+
+part ICs/Clocks/DS3231SN
+  description Clock and calendar on I2C, keeps time to 2 minutes a year, crystal inside
+  maker Analog Devices
+  datasheet https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf
+  checked 19-5170 rev. 10, page 9: pins 5 to 12 go to ground
+  in SOIC-16W
+  pin 1 32K oc
+  pin 2 VCC power
+  pin 3 /INT/SQW oc
+  pin 4 /RST i/o
+  pin 5 NC ground
+  pin 6 NC ground
+  pin 7 NC ground
+  pin 8 NC ground
+  pin 9 NC ground
+  pin 10 NC ground
+  pin 11 NC ground
+  pin 12 NC ground
+  pin 13 GND ground
+  pin 14 VBAT power
+  pin 15 SDA i/o
+  pin 16 SCL input
+  ports named
+  fact supply 2.3..5.5V on VCC, VBAT | 19-5170 page 2
+  fact 100nF on VCC | 19-5170 page 9
+  fact pull-up on SDA | 19-5170 page 9
+
+part ICs/Memory/24LC256
+  description EEPROM, 32 KB on I2C, 2.5 to 5.5 V
+  maker Microchip
+  datasheet https://ww1.microchip.com/downloads/en/DeviceDoc/24AA256-24LC256-24FC256-Data-Sheet-20001203W.pdf
+  checked DS20001203W, page 1
+  in DIP-8, SOIC-8
+  pin 1 A0 input
+  pin 2 A1 input
+  pin 3 A2 input
+  pin 4 VSS ground
+  pin 5 SDA i/o
+  pin 6 SCL input
+  pin 7 WP input
+  pin 8 VCC power
+  ports named
+  fact supply 2.5..5.5V on VCC | DS20001203W page 1
+  fact pull-up on SDA | DS20001203W section 2.2
 
 part FET/N Channel/2N7002
   description N-channel MOSFET, 60 V 210 mA, for small loads

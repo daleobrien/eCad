@@ -42,9 +42,13 @@ pub fn make(block: &Block, made: &[Made], library: &Path) -> Result<Vec<Made>> {
         "like",
         "layout",
         "ports",
+        "value",
     ];
     block.allow(&once, &["pin", "also", "port", "fact", "field"])?;
-    block.need("checked")?;
+    let plain = is_plain(block);
+    if !plain {
+        block.need("checked")?;
+    }
     let name = block.name.rsplit('/').next().unwrap_or_default();
     let always: Vec<PinRow> = block.all("pin").map(pin).collect::<Result<_>>()?;
     let also: Vec<PinRow> = block.all("also").map(pin).collect::<Result<_>>()?;
@@ -109,7 +113,13 @@ pub fn make(block: &Block, made: &[Made], library: &Path) -> Result<Vec<Made>> {
     Ok(parts)
 }
 
-/// `1 GND ground`.
+/// Whether `block` is any maker's part of some value, a 100 nF capacitor:
+/// it has a value but no maker.
+fn is_plain(block: &Block) -> bool {
+    block.get("value").is_some() && block.get("maker").is_none()
+}
+
+/// `1 GND ground`, or `1 ~ passive` for a pin with no name.
 fn pin(text: &str) -> Result<PinRow> {
     let words: Vec<&str> = text.split_whitespace().collect();
     let [number, name, kind] = words[..] else {
@@ -118,7 +128,7 @@ fn pin(text: &str) -> Result<PinRow> {
     let pin_type = pin_table::type_word(kind);
     Ok(PinRow {
         number: number.parse().with_context(|| format!("pin {text}"))?,
-        name: name.to_string(),
+        name: name.trim_start_matches('~').to_string(),
         pin_type: Some(pin_type.with_context(|| format!("pin {text}: no type {kind}"))?),
     })
 }
@@ -129,12 +139,17 @@ fn info(block: &Block, name: &str, rows: &[PinRow]) -> Result<PartInfo> {
         let fact = knowledge::parse(line, &pins);
         fact.map_err(|why| anyhow::anyhow!("{name}: fact {line}: {why}"))
     });
+    let made_by = |key: &str| match is_plain(block) {
+        true => Ok(String::new()),
+        false => block.need(key).map(str::to_string),
+    };
     let mut info = PartInfo {
         prefix: block.get("prefix").unwrap_or("U").to_string(),
-        name: name.to_string(),
-        manufacturer: block.need("maker")?.to_string(),
+        name: if is_plain(block) { "" } else { name }.to_string(),
+        value: block.get("value").unwrap_or_default().to_string(),
+        manufacturer: made_by("maker")?,
         description: block.need("description")?.to_string(),
-        datasheet: block.need("datasheet")?.to_string(),
+        datasheet: made_by("datasheet")?,
         facts: facts.collect::<Result<_>>()?,
         ports: ports(block, name, &pins)?,
         ..Default::default()

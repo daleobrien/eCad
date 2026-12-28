@@ -37,6 +37,8 @@ pub struct Package {
     right: Vec<Option<i32>>,
     /// One pad in place of the right side: its pin and size.
     tab: Option<(i32, Size)>,
+    /// A pad under the body, to take its heat away: its pin and size.
+    middle: Option<(i32, Size)>,
 }
 
 impl Package {
@@ -53,6 +55,7 @@ impl Package {
             "left",
             "right",
             "tab",
+            "middle",
         ];
         if block.kind != "package" {
             bail!("\"{}\" isn't a package", block.kind);
@@ -76,13 +79,14 @@ impl Package {
                 (side(block.need("left")?)?, right.unwrap_or_default())
             }
         };
-        let tab = match block.get("tab") {
+        let big = |key: &str| match block.get(key) {
             Some(_) => {
-                let n = block.numbers("tab", 3)?;
-                Some((n[0] as i32, Size(n[1], n[2])))
+                let n = block.numbers(key, 3)?;
+                anyhow::Ok(Some((n[0] as i32, Size(n[1], n[2]))))
             }
-            None => None,
+            None => Ok(None),
         };
+        let (tab, middle) = (big("tab")?, big("middle")?);
         if right.is_empty() == tab.is_none() {
             bail!("{}: give the right side or a tab", block.name);
         }
@@ -97,6 +101,7 @@ impl Package {
             left,
             right,
             tab,
+            middle,
         })
     }
 
@@ -143,7 +148,8 @@ impl Package {
                 });
             }
         }
-        if let Some((number, size)) = self.tab {
+        for (big, x) in [(self.tab, x), (self.middle, 0.0)] {
+            let Some((number, size)) = big else { continue };
             pads.push(Pad {
                 number,
                 shape: PadShape::RoundRect,
@@ -305,6 +311,8 @@ mod tests {
         assert_eq!(at(&f, 5), [Pt::new(3.0, 1.0)]);
         let f = package(&format!("package P\n{SIZES}  left 1 2 3\n  tab 2 2 3\n")).unwrap();
         assert_eq!(at(&f, 2), [Pt::new(-3.0, 0.0), Pt::new(3.0, 0.0)]);
+        let f = package(&format!("package P\n{SIZES}  pins 8\n  middle 9 2 3\n")).unwrap();
+        assert_eq!(at(&f, 9), [Pt::new(0.0, 0.0)]);
     }
 
     #[test]

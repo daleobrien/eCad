@@ -242,3 +242,22 @@ fn a_track_to_a_via_that_only_just_meets_its_pad_stays() {
         }
     }
 }
+
+#[test]
+fn a_track_to_a_via_that_only_just_meets_both_its_pads_stays() {
+    // The second pad moved so the via overlaps each by 0.03, and a track from
+    // the via to the first pad only.
+    let mut drawing = through(Pt::new(11.02, 10.0));
+    let far = Pt::new(12.04, 10.0);
+    let given = board(&mut drawing);
+    given.placements[1].offset = far;
+    given.tracks.truncate(1);
+    let print = ecad_core::laid::fingerprint(&given.tracks, &given.vias);
+    let route = &mut given.routes[0];
+    route.tracks.truncate(1);
+    route.legs.truncate(1);
+    (route.to, route.fingerprint) = (far, print);
+    assert_eq!(open_on(&drawing), 0);
+    let mut tidy = handed_over(&drawing).drawing;
+    assert_eq!(board(&mut tidy).tracks.len(), 1);
+}

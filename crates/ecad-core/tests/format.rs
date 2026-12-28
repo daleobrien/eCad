@@ -5,9 +5,10 @@
 use ecad_core::document::{
     inspect, load_drawing_noted, read_drawing, write_drawing, DRAWING_REVISION, DRAWING_VERSION,
 };
+use ecad_core::model::{Drawing, Part, Primitive};
 use ecad_core::net_props::BaseClass;
 use ecad_core::net_tints::NetColours;
-use ecad_core::{gzip, PrimitiveKind};
+use ecad_core::{gzip, PrimitiveKind, Pt};
 use serde_json::{json, Value};
 
 fn fixture(name: &str) -> Vec<u8> {
@@ -652,4 +653,19 @@ fn a_view_from_before_the_routing_options_has_them_open() {
     };
     let text = serde_json::to_string(&shut).unwrap();
     assert_eq!(serde_json::from_str::<Cards>(&text).unwrap(), shut);
+}
+
+#[test]
+fn a_coordinate_loads_as_it_was_saved_to_the_last_digit() {
+    // Copper that only just meets can part over the last digit.
+    let mut random = ecad_core::random::Random(1);
+    let points: Vec<Pt> = (0..2000)
+        .map(|_| Pt::new(random.unit() * 300.0, random.unit() * 300.0))
+        .chain([Pt::new(18.999281, 28.798408000000002)])
+        .collect();
+    let mut drawing = Drawing::new_drawing();
+    let wire = Primitive::new(PrimitiveKind::Wire, points.clone());
+    drawing.pages[0].parts.push(Part::new(vec![wire], None));
+    let again = read_drawing(&write_drawing(&drawing).unwrap()).unwrap();
+    assert_eq!(again.pages[0].parts[0].items[0].points, points);
 }

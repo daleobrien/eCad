@@ -10,8 +10,8 @@
 //! again with them off; where it's worse, with each half of them, down to one.
 //!
 //! Copper whose edges only just meet ([`MEET`]) isn't joined well enough for
-//! the track between them to go, though it counts as joined elsewhere: a
-//! coordinate's last digit, as a drawing is loaded, can part it.
+//! the track between them to go, though it counts as joined elsewhere: the
+//! least change to a coordinate can part it.
 //!
 //! Only tracks a move may take up go ([`Whole::look`]'s `loose`), so not those
 //! drawn or changed by hand. A route that keeps some of its tracks is recorded
@@ -202,24 +202,38 @@ impl<'a> Touching<'a> {
                 || n >= self.copper.group.len()
                 || self.track(n).is_some_and(|t| !loose.contains(&t.id))
         };
-        let mut seen: HashSet<usize> = HashSet::new();
-        let mut parts = 0;
-        for &start in &self.beside[t] {
-            if gone.contains(&start) || !seen.insert(start) {
-                continue;
-            }
+        // Whether what's reached from `start`, and not in `seen` yet, matters.
+        let reaches = |start: usize, seen: &mut HashSet<usize>, by_a_touch: bool| {
             let mut found = false;
             let mut next = vec![start];
             while let Some(n) = next.pop() {
                 found |= matters(n);
                 for &m in &self.beside[n] {
                     let barely = self.barely.contains(&(n.min(m), n.max(m)));
-                    if !gone.contains(&m) && !barely && seen.insert(m) {
+                    if !gone.contains(&m) && (by_a_touch || !barely) && seen.insert(m) {
                         next.push(m);
                     }
                 }
             }
-            parts += usize::from(found);
+            found
+        };
+        let mut seen: HashSet<usize> = HashSet::new();
+        let mut parts = 0;
+        let mut loose_ends = Vec::new();
+        for &start in &self.beside[t] {
+            if gone.contains(&start) || !seen.insert(start) {
+                continue;
+            }
+            if reaches(start, &mut seen, false) {
+                parts += 1;
+            } else {
+                loose_ends.push(start);
+            }
+        }
+        // A side with nothing firmly on it may still be all that joins
+        // something that only just meets it, other than the sides above.
+        for start in loose_ends {
+            parts += usize::from(reaches(start, &mut seen, true));
         }
         parts > 1
     }

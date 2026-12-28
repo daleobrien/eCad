@@ -20,7 +20,8 @@ ecad-core = { path = "crates/ecad-core" }
 ecad-api = { path = "crates/ecad-api" }
 anyhow = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# `float_roundtrip`: a coordinate loads as it was saved, to the last digit.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # `js` is where the web build gets its random bytes; nothing elsewhere.
 uuid = { version = "1", features = ["v4", "serde", "js"] }
 flate2 = "1"

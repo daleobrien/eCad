@@ -1288,7 +1288,7 @@ Entries up to 2026-12-19 are in
 - `improve/spare.rs` took off a track between a pad and a via whose edges met at a point, as that counts as joined. The last digit of a coordinate can change as a drawing is loaded (28.798408000000002 comes back as 28.798408), and the connection came open: `/TMC.WH` at J1.28 of `BLDCM-MCU`, on three of twenty boards.
 - Now a track goes only if what's left overlaps by `MEET`, 0.05 mm (a quarter of the width, for narrow copper). Only there: what counts as joined is the same everywhere else.
 - Measured with Improve, 1,000 steps, `core` (`shared-on3` against `joint-core`, both with the pour charge): 368 open and 31 clean both ways, no rules broken, 17 boards keep a little more or other track, 0.07% more length in all, the same vias. All 52 boards have as many open once saved and loaded as in the eval's line, and so do the two nudged `BLDCM-MCU` runs that didn't.
-- The digit lost on loading is left as it is.
+- The digit lost on loading is put right in a later entry.
 - Test: `tests/spare_copper.rs`.
 
 ### 2026-12-28 — The starter library's faults put right (M1)
@@ -1312,3 +1312,11 @@ Entries up to 2026-12-19 are in
 - `ICs/XIAO-nRF54L15-SMD`: its pins from Seeed's symbol and pinout, laid out as the nRF54LM20A's so pins of the same name are in the same place. It uses the footprint that was already there.
 - Tried on the library of 16 Dec in a made-up home folder: 2 new parts, 1 new footprint and 8 changed; an edited part and one of the user's own left alone; the second start said nothing, and a part deleted in between stayed deleted.
 - No saved field in drawings or parts. Tests: in `starter_library/mod.rs` and `library_update.rs`.
+
+### 2026-12-28 — Coordinates load exactly, and two bare touches in a row are kept
+
+- A coordinate could load a last digit out: `serde_json` reads numbers quickly unless told `float_roundtrip`, which is now on in `Cargo.toml`. The files themselves were right, so the format is the same. Loading a big board takes as long as before (17 to 20 ms).
+- `improve/spare.rs` still took off a track to a via that only just met its pad when the via only just met a second pad and nothing else held it. A side of the track with nothing firmly on it is now followed through bare touches too.
+- Measured with Improve, 1,000 steps, `core`: 368 open, 31 clean, no rules broken and 4,921 vias, as before; all 52 boards have as many open once saved and loaded as in the eval's line. `EnvOpenPico-RP2040`, 4 open but 5 once loaded before the tidying entry above, is 4 both ways.
+- Not done: straightening and sliding (`turns.rs`, `neaten.rs`) might leave a bare touch too; not seen on a board.
+- No saved field. Tests: `tests/format.rs`, `tests/spare_copper.rs`.

@@ -1,0 +1,496 @@
+# Whole boards and modules, measured from the makers' drawings (see
+# packages.txt for how a `board` is written). Through-hole ones take 2.54 mm
+# pin headers: 1 mm holes in 1.7 mm pads.
+
+# Seeed XIAO. Every XIAO's 14 pins are in the same places, so one footprint
+# on headers fits all that Seeed has one for. The pads underneath are only on the flat ones,
+# whose places are Seeed's (LICENSES.md).
+
+board XIAO-DIP
+  description Seeed XIAO on pin headers, 2x7, 15.24 mm between rows
+  from Seeed OSHW-XIAO-Series, XIAO-ESP32-C3-DIP.kicad_mod and seven more the same
+  size 17.8 21
+  pitch 2.54
+  holes 1.28 2.88 1.7 1 down 1..7
+  holes 16.52 18.12 1.7 1 up 8..14
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-SAMD21-SMD
+  description XIAO SAMD21 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-SAMD21-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.817 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 7.729 2.122 1.7 right 15 16
+  dots 7.729 4.662 1.7 right 17 18
+  pads 7.729 19.14 1.1 2.5 right 19 20
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-RP2040-SMD
+  description XIAO RP2040 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-RP2040-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.817 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 7.729 2.122 1.7 right 15 16
+  dots 7.729 4.662 1.7 right 17 18
+  pads 7.729 19.14 1.1 2.5 right 19 20
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-RP2350-SMD
+  description XIAO RP2350 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-RP2350-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.818 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 13.901 6.69 1.7 down 15..18
+  dots 3.741 14.31 1.7 up 19..22
+  dots 7.63 1.85 1.7 right 23 24
+  dots 7.63 4.39 1.7 right 25 26
+  dots 7.63 6.93 1.7 right 27 28
+  pads 7.9 15.475 1.1 2.5 down 29
+  pads 9.9 15.475 1.1 2.5 down 30
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-RA4M1-SMD
+  description XIAO RA4M1 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-R4-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.818 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 13.901 6.69 1.7 down 15..18
+  dots 3.741 14.31 1.7 up 19..22
+  dots 7.63 1.85 1.7 right 23 24
+  dots 7.63 4.39 1.7 right 25 26
+  dots 7.63 6.93 1.7 right 27 28
+  pads 7.9 15.475 1.1 2.5 down 29
+  pads 9.9 15.475 1.1 2.5 down 30
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-MG24-SMD
+  description XIAO MG24 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-MG24-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.818 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 13.901 6.69 1.7 down 15..18
+  dots 3.741 14.31 1.7 up 19..22
+  dots 7.63 1.85 1.7 down 23..26
+  dots 10.17 9.47 1.7 up 27..30
+  pads 7.9 15.475 1.1 2.5 down 31
+  pads 9.9 15.475 1.1 2.5 down 32
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-nRF52840-SMD
+  description XIAO nRF52840 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-nRF52840-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.817 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 7.603 1.931 1.7 right 15 16
+  dots 7.603 4.471 1.7 right 17 18
+  pads 4.428 10.187 2.5 1.1 down 19
+  pads 4.428 8.281 2.5 1.1 down 20
+  pads 12.682 19.737 1.1 2.5 down 21
+  pads 14.588 19.737 1.1 2.5 down 22
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-nRF52840-Plus-SMD
+  description XIAO nRF52840 Plus board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-nRF52840-Plus-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.645 2.88 2.032 0.95 down 1..7
+  pads 17.155 18.12 2.032 0.95 up 8..14
+  pads 0.245 4.15 1.232 0.95 down 15..20
+  pads 17.555 16.85 1.232 0.95 up 21..23
+  dots 7.63 1.928 1.7 right 24 25
+  dots 7.63 4.468 1.7 right 26 27
+  pads 7.906 16.018 1.1 2.5 down 28
+  pads 9.906 16.018 1.1 2.5 down 29
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-ESP32-C3-SMD
+  description XIAO ESP32 C3 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-ESP32-C3-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.817 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 7.603 1.868 1.7 right 15 16
+  dots 7.603 4.408 1.7 right 17 18
+  dots 7.603 6.948 1.7 right 19 20
+  pads 4.428 10.118 2.5 1.1 down 21
+  pads 4.428 8.213 2.5 1.1 down 22
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-ESP32-C5-SMD
+  description XIAO ESP32 C5 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-ESP32-C5-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.817 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 7.599 1.858 1.7 right 15 16
+  dots 7.599 4.398 1.7 right 17 18
+  dots 7.599 6.938 1.7 right 19 20
+  dots 7.599 9.479 1.7 down 21
+  dots 10.046 9.422 1.7 down 22
+  pads 7.291 16.032 1.1 2.5 right 23 24
+  pads 9.931 12.588 1.9 3.1 down 25
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-ESP32-C6-SMD
+  description XIAO ESP32 C6 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-ESP32-C6-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.817 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 7.599 1.858 1.7 right 15 16
+  dots 7.599 4.398 1.7 right 17 18
+  dots 7.599 6.938 1.7 right 19 20
+  dots 7.599 9.479 1.7 down 21
+  dots 10.046 9.422 1.7 down 22
+  pads 7.091 16.032 1.1 2.5 right 23 24
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-ESP32-S3-SMD
+  description XIAO ESP32 S3 board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-ESP32-S3-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.817 2.88 2.75 2 down 1..7
+  pads 16.983 18.12 2.75 2 up 8..14
+  dots 7.603 1.868 1.7 right 15 16
+  dots 7.603 4.408 1.7 right 17 18
+  dots 7.603 6.948 1.7 right 19 20
+  dots 7.603 9.488 1.7 right 21 22
+  pads 4.428 10.118 2.5 1.1 down 23
+  pads 4.428 8.213 2.5 1.1 down 24
+  pads 9.992 12.5 2.75 2.5 down 25
+  usb 4.4 -1.4 9 7.3
+
+board XIAO-ESP32-S3-Plus-SMD
+  description XIAO ESP32 S3 Plus board soldered flat, with the pads underneath
+  from Seeed OSHW-XIAO-Series, XIAO-ESP32-S3-Plus-SMD.kicad_mod
+  size 17.8 21
+  pitch 2.54
+  pads 0.645 2.88 2.032 0.95 down 1..7
+  pads 17.155 18.12 2.032 0.95 up 8..14
+  pads 0.245 4.15 1.232 0.95 down 15..20
+  pads 17.555 16.85 1.232 0.95 up 21..23
+  dots 7.63 1.864 1.7 right 24 25
+  dots 7.63 4.404 1.7 right 26 27
+  dots 7.63 6.944 1.7 right 28 29
+  dots 7.63 9.484 1.7 right 30 31
+  pads 7.906 16.018 1.1 2.5 down 32
+  pads 9.906 16.018 1.1 2.5 down 33
+  pads 10.025 12.375 2.8 2.5 down 34
+  usb 4.4 -1.4 9 7.3
+
+# Raspberry Pi
+
+board RaspberryPi_Pico-DIP
+  description Raspberry Pi Pico, Pico W, Pico 2 or Pico 2 W on pin headers, 2x20, 17.78 mm between rows
+  from Raspberry Pi Pico 2 datasheet, figure 4
+  size 21 51
+  pitch 2.54
+  holes 1.61 1.37 1.7 1 down 1..20
+  holes 19.39 49.63 1.7 1 up 21..40
+  mark 4.8 2 2.1
+  mark 16.2 2 2.1
+  mark 4.8 49 2.1
+  mark 16.2 49 2.1
+  usb 6.5 -1.3 8 5.9
+
+board RaspberryPi_Pico-SMD
+  description Raspberry Pi Pico or Pico 2 soldered flat, debug pads too
+  from Raspberry Pi Pico 2 datasheet, figure 5
+  size 21 51
+  pitch 2.54
+  pads 0.81 1.37 3.2 1.6 down 1..20
+  pads 20.19 49.63 3.2 1.6 up 21..40
+  pads 7.96 50.2 1.6 3.2 right 41..43
+  pads 7.775 1.5 1.1 1.8 down 0
+  pads 13.225 1.5 1.1 1.8 down 0
+  pads 8.075 4.53 1.05 1.45 down 0
+  pads 12.925 4.53 1.05 1.45 down 0
+  usb 6.5 -1.3 8 5.9
+
+board RaspberryPi_PicoW-SMD
+  description Raspberry Pi Pico W or Pico 2 W soldered flat, without its debug pads
+  from Raspberry Pi Pico 2 datasheet, figure 5 (the edge pads and USB shell are where the Pico's are)
+  size 21 51
+  pitch 2.54
+  pads 0.81 1.37 3.2 1.6 down 1..20
+  pads 20.19 49.63 3.2 1.6 up 21..40
+  pads 7.775 1.5 1.1 1.8 down 0
+  pads 13.225 1.5 1.1 1.8 down 0
+  pads 8.075 4.53 1.05 1.45 down 0
+  pads 12.925 4.53 1.05 1.45 down 0
+  usb 6.5 -1.3 8 5.9
+
+# Arduino
+
+board Arduino_Uno_Shield
+  description Shield for an Arduino Uno R3: its headers, holes and outline, USB at the top
+  from Arduino UNO R3 datasheet, page 10, and its shield guide; headers from the Uno R3's board layout
+  size 53.34 68.58
+  outline 0 0 53.34 0 53.34 64.516 51.816 66.04 40.386 66.04 37.846 68.58 5.08 68.58 2.54 66.04 0 66.04
+  pitch 2.54
+  holes 2.54 27.94 1.7 1 down 1..8
+  holes 2.54 50.8 1.7 1 down 9..14
+  holes 50.8 63.5 1.7 1 up 15..22
+  holes 50.8 41.656 1.7 1 up 23..32
+  hole 50.8 15.24 3.2
+  hole 2.54 13.97 3.2
+  hole 35.56 66.04 3.2
+  hole 7.62 66.04 3.2
+  usb 32.385 -6.35 11.43 15.875
+  box 3.175 -1.905 8.89 13.335
+
+board Arduino_Nano
+  description Arduino Nano on pin headers, 2x15, 15.24 mm between rows
+  from Arduino Nano datasheet, page 11
+  size 18 43.2
+  pitch 2.54
+  holes 16.62 39.38 1.7 1 up 1..15
+  holes 1.38 3.82 1.7 1 down 16..30
+  mark 1.38 1.28 1.8
+  mark 16.62 1.28 1.8
+  mark 1.38 41.92 1.8
+  mark 16.62 41.92 1.8
+  usb 5.15 -1.6 7.7 9.1
+
+# Espressif's boards, antenna at the top as in its drawings
+
+board ESP32-DevKitC-V4
+  description Espressif ESP32-DevKitC V4 on pin headers, 2x19, 25.4 mm between rows
+  from Espressif, ESP32-DevKitC V4 dimensions
+  size 27.94 48.26
+  pitch 2.54
+  holes 1.27 1.25 1.7 1 down 1..19
+  holes 26.67 1.25 1.7 1 down 20..38
+  antenna 4.97 -6.04 18 6.04
+  usb 10.06 42.1 7.6 7.1
+
+board ESP32-S3-DevKitC-1
+  description Espressif ESP32-S3-DevKitC-1 on pin headers, 2x22, 22.86 mm between rows
+  from Espressif, ESP32-S3-DevKitC-1 v1.1 dimensions
+  size 25.4 62.74
+  pitch 2.54
+  holes 1.27 1.4 1.7 1 down 1..22
+  holes 24.13 1.4 1.7 1 down 23..44
+  antenna 3.7 -6.2 18 6.2
+  usb 2.45 57.3 7.3 6.8
+  usb 15.6 57.3 7.3 6.8
+
+board ESP32-C3-DevKitM-1
+  description Espressif ESP32-C3-DevKitM-1 on pin headers, 2x15, 22.86 mm between rows
+  from Espressif, ESP32-C3-DevKitM-1 dimensions
+  size 25.4 38.91
+  pitch 2.54
+  holes 1.27 2.05 1.7 1 down 1..15
+  holes 24.13 2.05 1.7 1 down 16..30
+  antenna 6.1 -5.3 13.2 5.3
+  usb 8.9 32.4 7.6 7.1
+
+board ESP32-C6-DevKitC-1
+  description Espressif ESP32-C6-DevKitC-1 on pin headers, 2x16, 22.86 mm between rows
+  from Espressif, ESP32-C6-DevKitC-1 v1.2 dimensions
+  size 25.4 51.8
+  pitch 2.54
+  holes 1.27 1.575 1.7 1 down 1..16
+  holes 24.13 1.575 1.7 1 down 17..32
+  antenna 3.7 -6.35 18 6.35
+  usb 1.2 43.7 8.6 8.4
+  usb 15.5 43.7 8.6 8.4
+
+# ESP32 and ESP8266 boards from others
+
+board ESP32-CAM
+  description ESP32-CAM on pin headers, 2x8, 22.86 mm between rows
+  from the ESP32-CAM-MB manual, page 6: 27 mm wide, rows 22.86 mm apart
+  size 27 40.5
+  pitch 2.54
+  holes 2.07 18.2 1.7 1 down 1..8
+  holes 24.93 18.2 1.7 1 down 9..16
+  antenna 0 0 27 6.3
+
+board ESP32-S3-Zero
+  description Waveshare ESP32-S3-Zero on pin headers, 2x9, 15.24 mm between rows
+  from Waveshare, ESP32-S3-Zero 2D size
+  size 18 23.5
+  pitch 2.54
+  holes 1.38 1.17 1.7 1 down 1..9
+  holes 16.62 21.49 1.7 1 up 10..18
+  usb 4.5 -1.5 9 7.3
+
+board LOLIN-S2-Mini
+  description LOLIN S2 Mini on pin headers, two rows of 8 down each side, outer rows 22.86 mm apart
+  from LOLIN S2 mini v1.0.0 dimensions; rows as on the D1 mini, whose shields fit it, and 2.54 mm inside them
+  size 25.4 34.3
+  pitch 2.54
+  holes 1.27 7.71 1.7 1 down 1..8
+  holes 3.81 7.71 1.7 1 down 9..16
+  holes 21.59 7.71 1.7 1 down 17..24
+  holes 24.13 7.71 1.7 1 down 25..32
+  mark 2.5 3.25 2
+  mark 22.9 3.25 2
+  antenna 5.2 0.3 15 5.3
+  usb 8 27.3 9.2 7.8
+
+board LOLIN-D1-Mini
+  description LOLIN (WEMOS) D1 mini on pin headers, 2x8, 22.86 mm between rows
+  from LOLIN D1 mini V4.0.0 dimensions
+  size 25.4 34.3
+  pitch 2.54
+  holes 1.27 7.71 1.7 1 down 1..8
+  holes 24.13 7.71 1.7 1 down 9..16
+  mark 2.5 3.25 2
+  mark 22.9 3.25 2
+  antenna 4.7 0.3 15 5.3
+  usb 8 27.3 9.2 7.8
+
+# Adafruit
+
+board Adafruit_Feather
+  description Any Adafruit Feather on pin headers, 16 and 12 pins, 20.32 mm between rows
+  from Adafruit, Feather specification
+  size 22.86 50.8
+  pitch 2.54
+  holes 1.27 6.35 1.7 1 down 1..16
+  holes 21.59 44.45 1.7 1 up 17..28
+  mark 2.54 2.54 2.54
+  mark 20.32 2.54 2.54
+  mark 2.54 48.26 2.54
+  mark 20.32 48.26 2.54
+  usb 7.4 -1 8 6
+
+board Adafruit_QT_Py
+  description Any Adafruit QT Py on pin headers, 2x7, 15.24 mm between rows
+  from Adafruit, QT Py fabrication print: 0.70 x 0.81 in, rows 0.60 in apart
+  size 17.78 20.574
+  pitch 2.54
+  holes 1.27 2.667 1.7 1 down 1..7
+  holes 16.51 17.907 1.7 1 up 8..14
+  usb 4.4 -1.1 9 7.3
+
+board Adafruit_BME280
+  description Adafruit BME280 breakout (2652), 7 pins, 25.4 x 17.8 mm
+  from Adafruit, BME280 STEMMA QT fabrication print
+  size 25.4 17.78
+  pitch 2.54
+  holes 5.08 15.24 1.7 1 right 1..7
+  hole 2.54 2.54 2.5
+  hole 22.86 2.54 2.5
+  hole 2.54 15.24 2.5
+  hole 22.86 15.24 2.5
+
+board Adafruit_MPU6050
+  description Adafruit MPU-6050 breakout (3886), its 6 main pins, 25.4 x 17.8 mm
+  from Adafruit, MPU-6050 STEMMA QT fabrication print
+  size 25.4 17.78
+  pitch 2.54
+  holes 6.35 15.24 1.7 1 right 1..6
+  hole 2.54 2.54 2.5
+  hole 22.86 2.54 2.5
+  hole 2.54 15.24 2.5
+  hole 22.86 15.24 2.5
+
+board Adafruit_microSD
+  description Adafruit microSD breakout+ (254), 8 pins, 31.8 x 25.4 mm
+  from Adafruit, 5V ready Micro-SD Breakout board+ fabrication print
+  size 31.75 25.4
+  pitch 2.54
+  holes 30.226 21.59 1.7 1 up 1..8
+  hole 2.54 2.54 2.2
+  hole 2.54 22.86 2.2
+  hole 22.86 2.54 2.2
+  hole 22.86 22.86 2.2
+  box -2 6 15.7 13.8
+
+board Adafruit_OLED_0.96in
+  description Adafruit 0.96 inch OLED (326), 8 pins, seen from the screen's side
+  from Adafruit, 0.96in OLED STEMMA QT fabrication print, seen from its back
+  size 29.21 31.75
+  outline 0 0 29.21 0 29.21 31.75 24.13 31.75 24.13 26.67 5.08 26.67 5.08 31.75 0 31.75
+  pitch 2.54
+  holes 5.715 2.54 1.7 1 right 1..8
+  hole 2.54 2.54 2.5
+  hole 26.67 2.54 2.5
+  hole 2.54 29.21 2.5
+  hole 26.67 29.21 2.5
+  box 1.27 4.8 26.67 19.3
+
+# Espressif's modules, soldered flat. The big pad underneath is nine squares,
+# as Espressif has it.
+
+board ESP32-WROOM-32E
+  description ESP32-WROOM-32E module, 38 pads and the ground pad, 18 x 25.5 mm
+  from Espressif, ESP32-WROOM-32E datasheet v2.1, figure 13
+  size 18 25.5
+  pitch 1.27
+  pads 0.25 7.49 1.5 0.9 down 1..14
+  pads 3.285 25.25 0.9 1.5 right 15..24
+  pads 17.75 24 1.5 0.9 up 25..38
+  pads 6.1 13.43 0.9 0.9 down 39
+  pads 7.5 13.43 0.9 0.9 down 39
+  pads 8.9 13.43 0.9 0.9 down 39
+  pads 6.1 14.83 0.9 0.9 down 39
+  pads 7.5 14.83 0.9 0.9 down 39
+  pads 8.9 14.83 0.9 0.9 down 39
+  pads 6.1 16.23 0.9 0.9 down 39
+  pads 7.5 16.23 0.9 0.9 down 39
+  pads 8.9 16.23 0.9 0.9 down 39
+  antenna 0 0 18 6.19
+
+board ESP32-S3-WROOM-1
+  description ESP32-S3-WROOM-1 module, 40 pads and the ground pad, 18 x 25.5 mm
+  from Espressif, ESP32-S3-WROOM-1 datasheet v1.8, figure 11-1
+  size 18 25.5
+  pitch 1.27
+  pads 0.25 7.49 1.5 0.9 down 1..14
+  pads 2.015 25.25 0.9 1.5 right 15..26
+  pads 17.75 24 1.5 0.9 up 27..40
+  pads 6.1 13.81 0.9 0.9 down 41
+  pads 7.5 13.81 0.9 0.9 down 41
+  pads 8.9 13.81 0.9 0.9 down 41
+  pads 6.1 15.21 0.9 0.9 down 41
+  pads 7.5 15.21 0.9 0.9 down 41
+  pads 8.9 15.21 0.9 0.9 down 41
+  pads 6.1 16.61 0.9 0.9 down 41
+  pads 7.5 16.61 0.9 0.9 down 41
+  pads 8.9 16.61 0.9 0.9 down 41
+  antenna 0 0 18 6
+
+board ESP32-C3-MINI-1
+  description ESP32-C3-MINI-1 module, 48 pads, corners and the ground pad, 13.2 x 16.6 mm
+  from Espressif, ESP32-C3-MINI-1 datasheet v2.3, figure 11-1
+  size 13.2 16.6
+  pitch 0.8
+  pads 0.7 7 0.8 0.4 down 1..11
+  pads 1.8 15.9 0.4 0.8 right 12..24
+  pads 12.5 15 0.8 0.4 up 25..35
+  pads 11.4 6.1 0.4 0.8 left 36..48
+  pads 4.625 9.025 1.45 1.45 down 49
+  pads 6.6 9.025 1.45 1.45 down 49
+  pads 8.575 9.025 1.45 1.45 down 49
+  pads 4.625 11 1.45 1.45 down 49
+  pads 6.6 11 1.45 1.45 down 49
+  pads 8.575 11 1.45 1.45 down 49
+  pads 4.625 12.975 1.45 1.45 down 49
+  pads 6.6 12.975 1.45 1.45 down 49
+  pads 8.575 12.975 1.45 1.45 down 49
+  pads 12.55 6.05 0.7 0.7 down 50
+  pads 12.55 15.95 0.7 0.7 down 51
+  pads 0.65 15.95 0.7 0.7 down 52
+  pads 0.65 6.05 0.7 0.7 down 53
+  antenna 0 0 13.2 5.4

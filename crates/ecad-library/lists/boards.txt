@@ -1,0 +1,1428 @@
+# Boards and modules (see parts.txt for how a part is written). The pins are
+# named as the board prints them, then for what they're used as (D4/SDA), so
+# the interfaces come from the names. A supply's first pin is an output: the
+# board makes that voltage. Others joined to it inside are only power pins.
+
+part Boards/Seeed XIAO/XIAO-SAMD21
+  description XIAO board, SAMD21 (Arduino Zero compatible)
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/Seeeduino-XIAO/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-SAMD21-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/A4/SDA i/o
+  pin 6 D5/A5/SCL i/o
+  pin 7 D6/A6/TX i/o
+  pin 8 D7/A7/RX i/o
+  pin 9 D8/A8/SCK i/o
+  pin 10 D9/A9/MISO i/o
+  pin 11 D10/A10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 SWDIO i/o
+  also 16 SWCLK input
+  also 17 EN input
+  also 18 GND ground
+  also 19 VIN power
+  also 20 GND ground
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-RP2040
+  description XIAO board, RP2040
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/XIAO-RP2040/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-RP2040-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/SDA i/o
+  pin 6 D5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 SWDIO i/o
+  also 16 SWCLK input
+  also 17 EN input
+  also 18 GND ground
+  also 19 VIN power
+  also 20 GND ground
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-RP2350
+  description XIAO board, RP2350
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/getting-started-xiao-rp2350/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-RP2350-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3 i/o
+  pin 5 D4/SDA i/o
+  pin 6 D5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 D11/RX1 i/o
+  also 16 D12/TX1 i/o
+  also 17 D13/SCL0 i/o
+  also 18 D14/SDA0 i/o
+  also 19 D15/MOSI1 i/o
+  also 20 D16/MISO1 i/o
+  also 21 D17/SCK1 i/o
+  also 22 D18/CS1 i/o
+  also 23 SWDIO i/o
+  also 24 SWCLK input
+  also 25 EN input
+  also 26 GND ground
+  also 27 BOOT input
+  also 28 3V3_OUT power
+  also 29 VBAT power
+  also 30 GND ground
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-MG24
+  description XIAO board, EFR32MG24 (also Sense): Bluetooth LE, Matter, Zigbee, Thread
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/xiao_mg24_getting_started/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-MG24-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/A4/SDA i/o
+  pin 6 D5/A5/SCL i/o
+  pin 7 D6/A6/TX i/o
+  pin 8 D7/A7/RX i/o
+  pin 9 D8/A8/SCK i/o
+  pin 10 D9/A9/MISO i/o
+  pin 11 D10/A10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 D11/RX1 i/o
+  also 16 D12/TX1 i/o
+  also 17 D13/SCL1 i/o
+  also 18 D14/SDA1 i/o
+  also 19 D15/MOSI1 i/o
+  also 20 D16/MISO1 i/o
+  also 21 D17/SCK1 i/o
+  also 22 D18/CS1 i/o
+  also 23 SWDIO i/o
+  also 24 MG24_EN input
+  also 25 SAMD11_EN input
+  also 26 SAMD11_SWDIO i/o
+  also 27 SAMD11_SWCLK input
+  also 28 3V3_OUT power
+  also 29 GND ground
+  also 30 SWCLK input
+  also 31 VBAT power
+  also 32 GND ground
+  port SWD SWD SWDIO=SWDIO SWCLK=SWCLK
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-nRF52840
+  description XIAO board, nRF52840 (also Sense): Bluetooth LE
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/XIAO_BLE/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-nRF52840-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/A4/SDA i/o
+  pin 6 D5/A5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 SWDIO i/o
+  also 16 SWCLK input
+  also 17 EN input
+  also 18 GND ground
+  also 19 VBAT power
+  also 20 GND ground
+  also 21 NFC1 i/o
+  also 22 NFC2 i/o
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-nRF52840-Plus
+  description XIAO board, nRF52840, with nine more pins on its edges: Bluetooth LE
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/XIAO_BLE/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-nRF52840-Plus-SMD as SMD
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/A4/SDA i/o
+  pin 6 D5/A5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 D11 i/o
+  also 16 D12 i/o
+  also 17 D13 i/o
+  also 18 D14/RX1 i/o
+  also 19 D15/TX1 i/o
+  also 20 D16 i/o
+  also 21 D17/SCK1 i/o
+  also 22 D18/MISO1 i/o
+  also 23 D19/MOSI1 i/o
+  also 24 SWDIO i/o
+  also 25 SWCLK input
+  also 26 EN input
+  also 27 GND ground
+  also 28 VBAT power
+  also 29 GND ground
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-nRF54L15
+  description XIAO board, nRF54L15 (also Sense): Bluetooth LE, Thread, Zigbee, Matter
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/xiao_nrf54l15_sense_getting_started/
+  checked Seeed wiki, pin map
+  in XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/SDA i/o
+  pin 6 D5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-ESP32-C3
+  description XIAO board, ESP32-C3: Wi-Fi, Bluetooth LE
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-ESP32-C3-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/SDA i/o
+  pin 6 D5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 D3/MTDI i/o
+  also 16 D5/MTDO i/o
+  also 17 EN input
+  also 18 GND ground
+  also 19 D2/MTMS i/o
+  also 20 D4/MTCK i/o
+  also 21 VBAT power
+  also 22 GND ground
+  port I2C I2C SDA=5 SCL=6
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+  field Output current = 500mA
+
+part Boards/Seeed XIAO/XIAO-ESP32-C5
+  description XIAO board, ESP32-C5: dual-band Wi-Fi 6, Bluetooth LE, Zigbee, Thread
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/xiao_esp32c5_getting_started/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-ESP32-C5-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1 i/o
+  pin 3 D2 i/o
+  pin 4 D3 i/o
+  pin 5 D4/SDA i/o
+  pin 6 D5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 MTDI i/o
+  also 16 MTDO i/o
+  also 17 EN input
+  also 18 GND ground
+  also 19 MTMS i/o
+  also 20 MTCK i/o
+  also 21 BOOT input
+  also 22 3V3_OUT power
+  also 23 VBAT power
+  also 24 GND ground
+  also 25 PAD passive
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-ESP32-C6
+  description XIAO board, ESP32-C6: Wi-Fi 6, Bluetooth LE, Zigbee, Thread, Matter
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/xiao_esp32c6_getting_started/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-ESP32-C6-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3 i/o
+  pin 5 D4/SDA i/o
+  pin 6 D5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 MTDI i/o
+  also 16 MTDO i/o
+  also 17 EN input
+  also 18 GND ground
+  also 19 MTMS i/o
+  also 20 MTCK i/o
+  also 21 BOOT input
+  also 22 3V3_OUT power
+  also 23 VBAT power
+  also 24 GND ground
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+
+part Boards/Seeed XIAO/XIAO-ESP32-S3
+  description XIAO board, ESP32-S3 (also Sense, with camera): Wi-Fi, Bluetooth LE
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-ESP32-S3-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/A4/SDA i/o
+  pin 6 D5/A5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/A8/SCK i/o
+  pin 10 D9/A9/MISO i/o
+  pin 11 D10/A10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 MTDI i/o
+  also 16 MTDO i/o
+  also 17 EN input
+  also 18 GND ground
+  also 19 MTMS i/o
+  also 20 MTCK i/o
+  also 21 USB_D- i/o
+  also 22 USB_D+ i/o
+  also 23 VBAT power
+  also 24 GND ground
+  also 25 PAD passive
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+  field Output current = 700mA
+
+part Boards/Seeed XIAO/XIAO-ESP32-S3-Plus
+  description XIAO board, ESP32-S3, with nine more pins on its edges: Wi-Fi, Bluetooth LE
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-ESP32-S3-Plus-SMD as SMD
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/A4/SDA i/o
+  pin 6 D5/A5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/A8/SCK i/o
+  pin 10 D9/A9/MISO i/o
+  pin 11 D10/A10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 D11 i/o
+  also 16 D12 i/o
+  also 17 D13 i/o
+  also 18 D14 i/o
+  also 19 D15 i/o
+  also 20 D16 i/o
+  also 21 D19 i/o
+  also 22 D18 i/o
+  also 23 D17 i/o
+  also 24 D14/MTDI i/o
+  also 25 D13/MTDO i/o
+  also 26 EN input
+  also 27 GND ground
+  also 28 D15/MTMS i/o
+  also 29 D12/MTCK i/o
+  also 30 USB_D- i/o
+  also 31 USB_D+ i/o
+  also 32 VBAT power
+  also 33 GND ground
+  also 34 PAD passive
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+  field Output current = 700mA
+
+part Boards/Seeed XIAO/XIAO-RA4M1
+  description XIAO board, Renesas RA4M1 (the Arduino Uno R4 chip)
+  maker Seeed Studio
+  datasheet https://wiki.seeedstudio.com/getting_started_xiao_ra4m1/
+  checked Seeed wiki, pin map; OSHW-XIAO-Series symbols
+  in XIAO-RA4M1-SMD as SMD, XIAO-DIP as DIP
+  layout board
+  pin 1 D0/A0 i/o
+  pin 2 D1/A1 i/o
+  pin 3 D2/A2 i/o
+  pin 4 D3/A3 i/o
+  pin 5 D4/SDA i/o
+  pin 6 D5/SCL i/o
+  pin 7 D6/TX i/o
+  pin 8 D7/RX i/o
+  pin 9 D8/SCK i/o
+  pin 10 D9/MISO i/o
+  pin 11 D10/MOSI i/o
+  pin 12 3V3_OUT output
+  pin 13 GND ground
+  pin 14 VBUS power
+  also 15 D11/RX9 i/o
+  also 16 D12/TX9 i/o
+  also 17 D13 i/o
+  also 18 D14 i/o
+  also 19 D15/SDA0/TXD0/MOSI0 i/o
+  also 20 D16/SCL0/RXD0/MISO0 i/o
+  also 21 D17/SCK0 i/o
+  also 22 D18/CTX0 i/o
+  also 23 SWDIO i/o
+  also 24 SWCLK input
+  also 25 EN input
+  also 26 GND ground
+  also 27 BOOT input
+  also 28 3V3_OUT power
+  also 29 VBAT power
+  also 30 GND ground
+  ports named
+  fact supply 4.5..5.5V on VBUS | 5 V in or out, Seeed wiki
+  fact supply 3..4.2V on VBAT | one 3.7 V lithium cell, Seeed wiki
+
+part Boards/Raspberry Pi/Pico
+  description Raspberry Pi Pico board, RP2040
+  maker Raspberry Pi
+  datasheet https://datasheets.raspberrypi.com/pico/pico-datasheet.pdf
+  checked Pico 2 datasheet, figure 2, whose pins the Pico shares; second ports as its table has them
+  in RaspberryPi_Pico-SMD as SMD, RaspberryPi_Pico-DIP as DIP
+  layout board
+  pin 1 GP0/TX0 i/o
+  pin 2 GP1/RX0 i/o
+  pin 3 GND ground
+  pin 4 GP2 i/o
+  pin 5 GP3 i/o
+  pin 6 GP4/SDA0 i/o
+  pin 7 GP5/SCL0 i/o
+  pin 8 GND ground
+  pin 9 GP6/SDA1 i/o
+  pin 10 GP7/SCL1 i/o
+  pin 11 GP8/TX1 i/o
+  pin 12 GP9/RX1 i/o
+  pin 13 GND ground
+  pin 14 GP10/SCK1 i/o
+  pin 15 GP11/MOSI1 i/o
+  pin 16 GP12/MISO1 i/o
+  pin 17 GP13/CS1 i/o
+  pin 18 GND ground
+  pin 19 GP14 i/o
+  pin 20 GP15 i/o
+  pin 21 GP16/MISO0 i/o
+  pin 22 GP17/CS0 i/o
+  pin 23 GND ground
+  pin 24 GP18/SCK0 i/o
+  pin 25 GP19/MOSI0 i/o
+  pin 26 GP20 i/o
+  pin 27 GP21 i/o
+  pin 28 GND ground
+  pin 29 GP22 i/o
+  pin 30 RUN input
+  pin 31 GP26/ADC0 i/o
+  pin 32 GP27/ADC1 i/o
+  pin 33 AGND ground
+  pin 34 GP28/ADC2 i/o
+  pin 35 ADC_VREF passive
+  pin 36 3V3 output
+  pin 37 3V3_EN input
+  pin 38 GND ground
+  pin 39 VSYS power
+  pin 40 VBUS power
+  also 41 SWCLK input
+  also 42 GND ground
+  also 43 SWDIO i/o
+  ports named
+  fact supply 1.8..5.5V on VSYS | Pico 2 datasheet 3.1
+  fact supply 4.5..5.5V on VBUS | USB, nominally 5 V
+  field Output current = 300mA
+
+part Boards/Raspberry Pi/Pico W
+  description Raspberry Pi Pico W board, RP2040, Wi-Fi and Bluetooth; keep copper and metal away from the antenna, at the end opposite the USB
+  maker Raspberry Pi
+  datasheet https://datasheets.raspberrypi.com/picow/pico-w-datasheet.pdf
+  checked Pico 2 datasheet, figure 2, whose pins the Pico W shares; second ports as its table has them
+  in RaspberryPi_PicoW-SMD as SMD, RaspberryPi_Pico-DIP as DIP
+  layout board
+  pin 1 GP0/TX0 i/o
+  pin 2 GP1/RX0 i/o
+  pin 3 GND ground
+  pin 4 GP2 i/o
+  pin 5 GP3 i/o
+  pin 6 GP4/SDA0 i/o
+  pin 7 GP5/SCL0 i/o
+  pin 8 GND ground
+  pin 9 GP6/SDA1 i/o
+  pin 10 GP7/SCL1 i/o
+  pin 11 GP8/TX1 i/o
+  pin 12 GP9/RX1 i/o
+  pin 13 GND ground
+  pin 14 GP10/SCK1 i/o
+  pin 15 GP11/MOSI1 i/o
+  pin 16 GP12/MISO1 i/o
+  pin 17 GP13/CS1 i/o
+  pin 18 GND ground
+  pin 19 GP14 i/o
+  pin 20 GP15 i/o
+  pin 21 GP16/MISO0 i/o
+  pin 22 GP17/CS0 i/o
+  pin 23 GND ground
+  pin 24 GP18/SCK0 i/o
+  pin 25 GP19/MOSI0 i/o
+  pin 26 GP20 i/o
+  pin 27 GP21 i/o
+  pin 28 GND ground
+  pin 29 GP22 i/o
+  pin 30 RUN input
+  pin 31 GP26/ADC0 i/o
+  pin 32 GP27/ADC1 i/o
+  pin 33 AGND ground
+  pin 34 GP28/ADC2 i/o
+  pin 35 ADC_VREF passive
+  pin 36 3V3 output
+  pin 37 3V3_EN input
+  pin 38 GND ground
+  pin 39 VSYS power
+  pin 40 VBUS power
+  ports named
+  fact supply 1.8..5.5V on VSYS | Pico 2 datasheet 3.1
+  fact supply 4.5..5.5V on VBUS | USB, nominally 5 V
+  field Output current = 300mA
+
+part Boards/Raspberry Pi/Pico 2
+  description Raspberry Pi Pico 2 board, RP2350
+  maker Raspberry Pi
+  datasheet https://datasheets.raspberrypi.com/pico/pico-2-datasheet.pdf
+  checked Pico 2 datasheet, figure 2; second ports as its table has them
+  in RaspberryPi_Pico-SMD as SMD, RaspberryPi_Pico-DIP as DIP
+  layout board
+  pin 1 GP0/TX0 i/o
+  pin 2 GP1/RX0 i/o
+  pin 3 GND ground
+  pin 4 GP2 i/o
+  pin 5 GP3 i/o
+  pin 6 GP4/SDA0 i/o
+  pin 7 GP5/SCL0 i/o
+  pin 8 GND ground
+  pin 9 GP6/SDA1 i/o
+  pin 10 GP7/SCL1 i/o
+  pin 11 GP8/TX1 i/o
+  pin 12 GP9/RX1 i/o
+  pin 13 GND ground
+  pin 14 GP10/SCK1 i/o
+  pin 15 GP11/MOSI1 i/o
+  pin 16 GP12/MISO1 i/o
+  pin 17 GP13/CS1 i/o
+  pin 18 GND ground
+  pin 19 GP14 i/o
+  pin 20 GP15 i/o
+  pin 21 GP16/MISO0 i/o
+  pin 22 GP17/CS0 i/o
+  pin 23 GND ground
+  pin 24 GP18/SCK0 i/o
+  pin 25 GP19/MOSI0 i/o
+  pin 26 GP20 i/o
+  pin 27 GP21 i/o
+  pin 28 GND ground
+  pin 29 GP22 i/o
+  pin 30 RUN input
+  pin 31 GP26/ADC0 i/o
+  pin 32 GP27/ADC1 i/o
+  pin 33 AGND ground
+  pin 34 GP28/ADC2 i/o
+  pin 35 ADC_VREF passive
+  pin 36 3V3 output
+  pin 37 3V3_EN input
+  pin 38 GND ground
+  pin 39 VSYS power
+  pin 40 VBUS power
+  also 41 SWCLK input
+  also 42 GND ground
+  also 43 SWDIO i/o
+  ports named
+  fact supply 1.8..5.5V on VSYS | Pico 2 datasheet 3.1
+  fact supply 4.5..5.5V on VBUS | USB, nominally 5 V
+  field Output current = 300mA
+
+part Boards/Raspberry Pi/Pico 2 W
+  description Raspberry Pi Pico 2 W board, RP2350, Wi-Fi and Bluetooth; keep copper and metal away from the antenna, at the end opposite the USB
+  maker Raspberry Pi
+  datasheet https://datasheets.raspberrypi.com/picow/pico-2-w-datasheet.pdf
+  checked Pico 2 datasheet, figure 2, whose pins the Pico 2 W shares; second ports as its table has them
+  in RaspberryPi_PicoW-SMD as SMD, RaspberryPi_Pico-DIP as DIP
+  layout board
+  pin 1 GP0/TX0 i/o
+  pin 2 GP1/RX0 i/o
+  pin 3 GND ground
+  pin 4 GP2 i/o
+  pin 5 GP3 i/o
+  pin 6 GP4/SDA0 i/o
+  pin 7 GP5/SCL0 i/o
+  pin 8 GND ground
+  pin 9 GP6/SDA1 i/o
+  pin 10 GP7/SCL1 i/o
+  pin 11 GP8/TX1 i/o
+  pin 12 GP9/RX1 i/o
+  pin 13 GND ground
+  pin 14 GP10/SCK1 i/o
+  pin 15 GP11/MOSI1 i/o
+  pin 16 GP12/MISO1 i/o
+  pin 17 GP13/CS1 i/o
+  pin 18 GND ground
+  pin 19 GP14 i/o
+  pin 20 GP15 i/o
+  pin 21 GP16/MISO0 i/o
+  pin 22 GP17/CS0 i/o
+  pin 23 GND ground
+  pin 24 GP18/SCK0 i/o
+  pin 25 GP19/MOSI0 i/o
+  pin 26 GP20 i/o
+  pin 27 GP21 i/o
+  pin 28 GND ground
+  pin 29 GP22 i/o
+  pin 30 RUN input
+  pin 31 GP26/ADC0 i/o
+  pin 32 GP27/ADC1 i/o
+  pin 33 AGND ground
+  pin 34 GP28/ADC2 i/o
+  pin 35 ADC_VREF passive
+  pin 36 3V3 output
+  pin 37 3V3_EN input
+  pin 38 GND ground
+  pin 39 VSYS power
+  pin 40 VBUS power
+  ports named
+  fact supply 1.8..5.5V on VSYS | Pico 2 datasheet 3.1
+  fact supply 4.5..5.5V on VBUS | USB, nominally 5 V
+  field Output current = 300mA
+
+part Boards/Raspberry Pi/Pi 40-pin Header
+  description The Raspberry Pi's 40-pin GPIO header, for a board that plugs onto it (Pi 1 B+ and later, Zero)
+  maker Raspberry Pi
+  datasheet https://www.raspberrypi.com/documentation/computers/raspberry-pi.html
+  checked Raspberry Pi documentation, GPIO and the 40-pin header
+  prefix J
+  in PinHeader_2x20_P2.54mm as -
+  layout board
+  pin 1 3V3 output
+  pin 2 5V power
+  pin 3 GP2/SDA1 i/o
+  pin 4 5V power
+  pin 5 GP3/SCL1 i/o
+  pin 6 GND ground
+  pin 7 GP4 i/o
+  pin 8 GP14/TX i/o
+  pin 9 GND ground
+  pin 10 GP15/RX i/o
+  pin 11 GP17 i/o
+  pin 12 GP18 i/o
+  pin 13 GP27 i/o
+  pin 14 GND ground
+  pin 15 GP22 i/o
+  pin 16 GP23 i/o
+  pin 17 3V3 power
+  pin 18 GP24 i/o
+  pin 19 GP10/MOSI i/o
+  pin 20 GND ground
+  pin 21 GP9/MISO i/o
+  pin 22 GP25 i/o
+  pin 23 GP11/SCLK i/o
+  pin 24 GP8/CS i/o
+  pin 25 GND ground
+  pin 26 GP7/CE1 i/o
+  pin 27 GP0/ID_SD i/o
+  pin 28 GP1/ID_SC i/o
+  pin 29 GP5 i/o
+  pin 30 GND ground
+  pin 31 GP6 i/o
+  pin 32 GP12 i/o
+  pin 33 GP13 i/o
+  pin 34 GND ground
+  pin 35 GP19 i/o
+  pin 36 GP16 i/o
+  pin 37 GP26 i/o
+  pin 38 GP20 i/o
+  pin 39 GND ground
+  pin 40 GP21 i/o
+  ports named
+  fact supply 4.75..5.25V on 5V | 5 V in or out, Raspberry Pi documentation
+  fact max 3.3V on 3, 5, 7, 8, 10, 11, 12, 13, 15, 16, 18, 19, 21, 22, 23, 24, 26, 27, 28, 29, 31, 32, 33, 35, 36, 37, 38, 40 | not 5 V tolerant, Raspberry Pi documentation
+
+part Boards/Arduino/Uno Shield
+  description Arduino Uno R3 headers, for a shield that plugs onto it; A4 and SDA are one pin, as are A5 and SCL
+  maker Arduino
+  datasheet https://docs.arduino.cc/resources/datasheets/A000066-datasheet.pdf
+  checked Arduino UNO R3 datasheet, connector pinouts
+  prefix J
+  in Arduino_Uno_Shield as -
+  layout board
+  pin 1 NC nc
+  pin 2 IOREF passive
+  pin 3 RESET input
+  pin 4 3V3 output
+  pin 5 5V power
+  pin 6 GND ground
+  pin 7 GND ground
+  pin 8 VIN power
+  pin 9 A0 i/o
+  pin 10 A1 i/o
+  pin 11 A2 i/o
+  pin 12 A3 i/o
+  pin 13 A4 i/o
+  pin 14 A5 i/o
+  pin 15 D0/RX i/o
+  pin 16 D1/TX i/o
+  pin 17 D2 i/o
+  pin 18 D3 i/o
+  pin 19 D4 i/o
+  pin 20 D5 i/o
+  pin 21 D6 i/o
+  pin 22 D7 i/o
+  pin 23 D8 i/o
+  pin 24 D9 i/o
+  pin 25 D10/SS i/o
+  pin 26 D11/MOSI i/o
+  pin 27 D12/MISO i/o
+  pin 28 D13/SCK i/o
+  pin 29 GND ground
+  pin 30 AREF passive
+  pin 31 SDA i/o
+  pin 32 SCL i/o
+  ports named
+  fact supply 7..12V on VIN | UNO R3 datasheet 2.1
+  fact supply 4.5..5.5V on 5V | the 5 V rail
+
+part Boards/Arduino/Nano
+  description Arduino Nano board, ATmega328, 5 V pins
+  maker Arduino
+  datasheet https://docs.arduino.cc/resources/datasheets/A000005-datasheet.pdf
+  checked Arduino Nano datasheet, section 5, page 9
+  in Arduino_Nano as -
+  layout board
+  pin 1 D1/TX i/o
+  pin 2 D0/RX i/o
+  pin 3 RESET input
+  pin 4 GND ground
+  pin 5 D2 i/o
+  pin 6 D3 i/o
+  pin 7 D4 i/o
+  pin 8 D5 i/o
+  pin 9 D6 i/o
+  pin 10 D7 i/o
+  pin 11 D8 i/o
+  pin 12 D9 i/o
+  pin 13 D10/SS i/o
+  pin 14 D11/MOSI i/o
+  pin 15 D12/MISO i/o
+  pin 16 D13/SCK i/o
+  pin 17 3V3 output
+  pin 18 AREF passive
+  pin 19 A0 i/o
+  pin 20 A1 i/o
+  pin 21 A2 i/o
+  pin 22 A3 i/o
+  pin 23 A4/SDA i/o
+  pin 24 A5/SCL i/o
+  pin 25 A6 input
+  pin 26 A7 input
+  pin 27 5V power
+  pin 28 RESET input
+  pin 29 GND ground
+  pin 30 VIN power
+  ports named
+  fact supply 4.5..5.5V on 5V | the 5 V rail
+
+part Boards/Espressif/ESP32-DevKitC-V4
+  description ESP32-DevKitC V4 board, ESP32: Wi-Fi, Bluetooth; D0 to D3, CMD and CLK are its flash, leave them
+  maker Espressif
+  datasheet https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html
+  checked user guide, header block; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-DevKitC-V4 as -
+  layout board
+  pin 1 3V3 output
+  pin 2 EN input
+  pin 3 VP input
+  pin 4 VN input
+  pin 5 IO34 input
+  pin 6 IO35 input
+  pin 7 IO32 i/o
+  pin 8 IO33 i/o
+  pin 9 IO25 i/o
+  pin 10 IO26 i/o
+  pin 11 IO27 i/o
+  pin 12 IO14 i/o
+  pin 13 IO12 i/o
+  pin 14 GND ground
+  pin 15 IO13 i/o
+  pin 16 D2 i/o
+  pin 17 D3 i/o
+  pin 18 CMD i/o
+  pin 19 5V power
+  pin 20 GND ground
+  pin 21 IO23/MOSI i/o
+  pin 22 IO22/SCL i/o
+  pin 23 IO1/TX i/o
+  pin 24 IO3/RX i/o
+  pin 25 IO21/SDA i/o
+  pin 26 GND ground
+  pin 27 IO19/MISO i/o
+  pin 28 IO18/SCK i/o
+  pin 29 IO5/CS i/o
+  pin 30 IO17 i/o
+  pin 31 IO16 i/o
+  pin 32 IO4 i/o
+  pin 33 IO0 i/o
+  pin 34 IO2 i/o
+  pin 35 IO15 i/o
+  pin 36 D1 i/o
+  pin 37 D0 i/o
+  pin 38 CLK i/o
+  ports named
+  fact supply 4.5..5.5V on 5V | USB or this pin, one at a time, user guide
+
+part Boards/Espressif/ESP32-S3-DevKitC-1
+  description ESP32-S3-DevKitC-1 board, ESP32-S3: Wi-Fi, Bluetooth LE, USB; 35 to 37 are its memory on the R8 versions
+  maker Espressif
+  datasheet https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html
+  checked user guide v1.1, header block; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-S3-DevKitC-1 as -
+  layout board
+  pin 1 3V3 output
+  pin 2 3V3 power
+  pin 3 RST input
+  pin 4 IO4 i/o
+  pin 5 IO5 i/o
+  pin 6 IO6 i/o
+  pin 7 IO7 i/o
+  pin 8 IO15 i/o
+  pin 9 IO16 i/o
+  pin 10 IO17/TX1 i/o
+  pin 11 IO18/RX1 i/o
+  pin 12 IO8/SDA i/o
+  pin 13 IO3 i/o
+  pin 14 IO46 i/o
+  pin 15 IO9/SCL i/o
+  pin 16 IO10/CS i/o
+  pin 17 IO11/MOSI i/o
+  pin 18 IO12/SCK i/o
+  pin 19 IO13/MISO i/o
+  pin 20 IO14 i/o
+  pin 21 5V power
+  pin 22 GND ground
+  pin 23 GND ground
+  pin 24 IO43/TX i/o
+  pin 25 IO44/RX i/o
+  pin 26 IO1 i/o
+  pin 27 IO2 i/o
+  pin 28 IO42 i/o
+  pin 29 IO41 i/o
+  pin 30 IO40 i/o
+  pin 31 IO39 i/o
+  pin 32 IO38 i/o
+  pin 33 IO37 i/o
+  pin 34 IO36 i/o
+  pin 35 IO35 i/o
+  pin 36 IO0 i/o
+  pin 37 IO45 i/o
+  pin 38 IO48 i/o
+  pin 39 IO47 i/o
+  pin 40 IO21 i/o
+  pin 41 IO20/USB_D+ i/o
+  pin 42 IO19/USB_D- i/o
+  pin 43 GND ground
+  pin 44 GND ground
+  ports named
+  fact supply 4.5..5.5V on 5V | USB or this pin, one at a time, user guide
+
+part Boards/Espressif/ESP32-C3-DevKitM-1
+  description ESP32-C3-DevKitM-1 board, ESP32-C3: Wi-Fi, Bluetooth LE
+  maker Espressif
+  datasheet https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c3/esp32-c3-devkitm-1/user_guide.html
+  checked user guide, header block; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-C3-DevKitM-1 as -
+  layout board
+  pin 1 GND ground
+  pin 2 3V3 output
+  pin 3 3V3 power
+  pin 4 IO2 i/o
+  pin 5 IO3 i/o
+  pin 6 GND ground
+  pin 7 RST input
+  pin 8 GND ground
+  pin 9 IO0 i/o
+  pin 10 IO1 i/o
+  pin 11 IO10 i/o
+  pin 12 GND ground
+  pin 13 5V power
+  pin 14 5V power
+  pin 15 GND ground
+  pin 16 GND ground
+  pin 17 IO21/TX i/o
+  pin 18 IO20/RX i/o
+  pin 19 GND ground
+  pin 20 IO9/SCL i/o
+  pin 21 IO8/SDA i/o
+  pin 22 GND ground
+  pin 23 IO7/CS i/o
+  pin 24 IO6/MOSI i/o
+  pin 25 IO5/MISO i/o
+  pin 26 IO4/SCK i/o
+  pin 27 GND ground
+  pin 28 IO18/USB_D- i/o
+  pin 29 IO19/USB_D+ i/o
+  pin 30 GND ground
+  ports named
+  fact supply 4.5..5.5V on 5V | USB or this pin, one at a time, user guide
+
+part Boards/Espressif/ESP32-C6-DevKitC-1
+  description ESP32-C6-DevKitC-1 board, ESP32-C6: Wi-Fi 6, Bluetooth LE, Zigbee, Thread
+  maker Espressif
+  datasheet https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32c6/esp32-c6-devkitc-1/user_guide.html
+  checked user guide v1.2, header block; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-C6-DevKitC-1 as -
+  layout board
+  pin 1 3V3 output
+  pin 2 RST input
+  pin 3 IO4 i/o
+  pin 4 IO5 i/o
+  pin 5 IO6 i/o
+  pin 6 IO7 i/o
+  pin 7 IO0 i/o
+  pin 8 IO1 i/o
+  pin 9 IO8 i/o
+  pin 10 IO10 i/o
+  pin 11 IO11 i/o
+  pin 12 IO2 i/o
+  pin 13 IO3 i/o
+  pin 14 5V power
+  pin 15 GND ground
+  pin 16 NC nc
+  pin 17 GND ground
+  pin 18 IO16/TX i/o
+  pin 19 IO17/RX i/o
+  pin 20 IO15 i/o
+  pin 21 IO23/SDA i/o
+  pin 22 IO22/SCL i/o
+  pin 23 IO21/SCK i/o
+  pin 24 IO20/MISO i/o
+  pin 25 IO19/MOSI i/o
+  pin 26 IO18/CS i/o
+  pin 27 IO9 i/o
+  pin 28 GND ground
+  pin 29 IO13/USB_D+ i/o
+  pin 30 IO12/USB_D- i/o
+  pin 31 GND ground
+  pin 32 NC nc
+  ports named
+  fact supply 4.5..5.5V on 5V | USB or this pin, one at a time, user guide
+
+part Boards/ESP32/ESP32-CAM
+  description ESP32-CAM board, ESP32 with camera and microSD; made by many, so measure yours first: this is 27 mm wide, rows 22.86 mm apart
+  maker Ai-Thinker and others
+  datasheet https://m.media-amazon.com/images/I/A12ZyNFEJOL.pdf
+  checked ESP32-CAM-MB manual, pages 5 and 6 (schematic V1.6)
+  in ESP32-CAM as -
+  layout board
+  pin 1 IO4 i/o
+  pin 2 IO2 i/o
+  pin 3 IO14 i/o
+  pin 4 IO15 i/o
+  pin 5 IO13 i/o
+  pin 6 IO12 i/o
+  pin 7 GND ground
+  pin 8 5V power
+  pin 9 GND ground
+  pin 10 IO1/TX i/o
+  pin 11 IO3/RX i/o
+  pin 12 VCC power
+  pin 13 GND ground
+  pin 14 IO0 i/o
+  pin 15 IO16 i/o
+  pin 16 3V3 output
+  ports named
+  fact supply 4.5..5.5V on 5V | 5 V supply, manual
+
+part Boards/ESP32/ESP32-S3-Zero
+  description Waveshare ESP32-S3-Zero board, ESP32-S3: Wi-Fi, Bluetooth LE, USB; the pads underneath are left out
+  maker Waveshare
+  datasheet https://www.waveshare.com/wiki/ESP32-S3-Zero
+  checked Waveshare wiki, pinout and 2D size
+  in ESP32-S3-Zero as -
+  layout board
+  pin 1 5V power
+  pin 2 GND ground
+  pin 3 3V3 output
+  pin 4 IO1 i/o
+  pin 5 IO2 i/o
+  pin 6 IO3 i/o
+  pin 7 IO4 i/o
+  pin 8 IO5 i/o
+  pin 9 IO6 i/o
+  pin 10 IO7 i/o
+  pin 11 IO8 i/o
+  pin 12 IO9 i/o
+  pin 13 IO10 i/o
+  pin 14 IO11 i/o
+  pin 15 IO12 i/o
+  pin 16 IO13 i/o
+  pin 17 IO44/RX i/o
+  pin 18 IO43/TX i/o
+  ports named
+  fact supply 3.7..6V on 5V | Waveshare wiki
+
+part Boards/ESP32/LOLIN S2 Mini
+  description LOLIN (WEMOS) S2 Mini board, ESP32-S2: Wi-Fi, USB
+  maker LOLIN
+  datasheet https://www.wemos.cc/en/latest/s2/s2_mini.html
+  checked LOLIN, S2 mini v1.0.0 pin map; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in LOLIN-S2-Mini as -
+  layout board
+  pin 1 EN input
+  pin 2 IO3 i/o
+  pin 3 IO5 i/o
+  pin 4 IO7/SCK i/o
+  pin 5 IO9/MISO i/o
+  pin 6 IO11/MOSI i/o
+  pin 7 IO12/CS i/o
+  pin 8 3V3 output
+  pin 9 IO1 i/o
+  pin 10 IO2 i/o
+  pin 11 IO4 i/o
+  pin 12 IO6 i/o
+  pin 13 IO8 i/o
+  pin 14 IO10 i/o
+  pin 15 IO13 i/o
+  pin 16 IO14 i/o
+  pin 17 IO40 i/o
+  pin 18 IO38 i/o
+  pin 19 IO36 i/o
+  pin 20 IO34 i/o
+  pin 21 IO21 i/o
+  pin 22 IO17 i/o
+  pin 23 GND ground
+  pin 24 IO15 i/o
+  pin 25 IO39 i/o
+  pin 26 IO37 i/o
+  pin 27 IO35/SCL i/o
+  pin 28 IO33/SDA i/o
+  pin 29 IO18 i/o
+  pin 30 IO16 i/o
+  pin 31 GND ground
+  pin 32 VBUS power
+  ports named
+  fact supply 4.5..5.5V on VBUS | USB, 5 V
+
+part Boards/ESP32/LOLIN D1 Mini
+  description LOLIN (WEMOS) D1 mini board, ESP8266: Wi-Fi
+  maker LOLIN
+  datasheet https://www.wemos.cc/en/latest/d1/d1_mini.html
+  checked LOLIN, D1 mini V4.0.0 pin map
+  in LOLIN-D1-Mini as -
+  layout board
+  pin 1 RST input
+  pin 2 A0 input
+  pin 3 D0/IO16 i/o
+  pin 4 D5/IO14/SCK i/o
+  pin 5 D6/IO12/MISO i/o
+  pin 6 D7/IO13/MOSI i/o
+  pin 7 D8/IO15/CS i/o
+  pin 8 3V3 output
+  pin 9 IO1/TX i/o
+  pin 10 IO3/RX i/o
+  pin 11 D1/IO5/SCL i/o
+  pin 12 D2/IO4/SDA i/o
+  pin 13 D3/IO0 i/o
+  pin 14 D4/IO2 i/o
+  pin 15 GND ground
+  pin 16 VBUS power
+  ports named
+  fact supply 4.5..5.5V on VBUS | USB, 5 V
+
+part Boards/Adafruit/Feather
+  description Any Adafruit Feather, or a wing that stacks on one; what a pin can do is up to the Feather
+  maker Adafruit
+  datasheet https://learn.adafruit.com/adafruit-feather/feather-specification
+  checked Feather specification, pin naming
+  in Adafruit_Feather as -
+  layout board
+  pin 1 RST input
+  pin 2 3V3 output
+  pin 3 AREF passive
+  pin 4 GND ground
+  pin 5 A0 i/o
+  pin 6 A1 i/o
+  pin 7 A2 i/o
+  pin 8 A3 i/o
+  pin 9 A4/D24 i/o
+  pin 10 A5/D25 i/o
+  pin 11 SCK i/o
+  pin 12 MO/MOSI i/o
+  pin 13 MI/MISO i/o
+  pin 14 RX/D0 i/o
+  pin 15 TX/D1 i/o
+  pin 16 SPARE passive
+  pin 17 SDA i/o
+  pin 18 SCL i/o
+  pin 19 D5 i/o
+  pin 20 D6 i/o
+  pin 21 D9 i/o
+  pin 22 D10 i/o
+  pin 23 D11 i/o
+  pin 24 D12 i/o
+  pin 25 D13 i/o
+  pin 26 USB power
+  pin 27 EN input
+  pin 28 BAT power
+  ports named
+  fact supply 4.5..5.5V on USB | Feather specification
+  fact supply 3..4.2V on BAT | one lithium cell, Feather specification
+
+part Boards/Adafruit/QT Py
+  description Any Adafruit QT Py; its pins are where a XIAO has them
+  maker Adafruit
+  datasheet https://learn.adafruit.com/adafruit-qt-py/pinouts
+  checked QT Py SAMD21 pinouts and fabrication print
+  in Adafruit_QT_Py as -
+  layout board
+  pin 1 A0 i/o
+  pin 2 A1 i/o
+  pin 3 A2 i/o
+  pin 4 A3 i/o
+  pin 5 SDA i/o
+  pin 6 SCL i/o
+  pin 7 TX i/o
+  pin 8 RX i/o
+  pin 9 SCK i/o
+  pin 10 MI/MISO i/o
+  pin 11 MO/MOSI i/o
+  pin 12 3V3 output
+  pin 13 GND ground
+  pin 14 5V power
+  ports named
+  fact supply 4.5..5.5V on 5V | 5 V from USB, in only through a diode, pinouts page
+  field Output current = 500mA
+
+part Modules/Sensors/Adafruit BME280
+  description Temperature, humidity and pressure sensor breakout (BME280), I2C or SPI, address 0x77
+  maker Adafruit
+  datasheet https://learn.adafruit.com/adafruit-bme280-humidity-barometric-pressure-temperature-sensor-breakout/pinouts
+  checked pinouts page and fabrication print
+  in Adafruit_BME280 as -
+  pin 1 VIN power
+  pin 2 3Vo output
+  pin 3 GND ground
+  pin 4 SCK/SCL input
+  pin 5 SDO output
+  pin 6 SDI/SDA i/o
+  pin 7 CS input
+  ports named
+  fact supply 3..5.5V on VIN | 3 to 5 V, pinouts page
+  field Output current = 100mA
+
+part Modules/Sensors/Adafruit MPU-6050
+  description Accelerometer and gyroscope breakout (MPU-6050), I2C, address 0x68; its other row of pins is left out
+  maker Adafruit
+  datasheet https://learn.adafruit.com/mpu6050-6-dof-accelerometer-and-gyro/pinouts
+  checked pinouts page and fabrication print
+  in Adafruit_MPU6050 as -
+  pin 1 VIN power
+  pin 2 3Vo output
+  pin 3 GND ground
+  pin 4 SCL input
+  pin 5 SDA i/o
+  pin 6 INT output
+  ports named
+  fact supply 3..5.5V on VIN | 3 to 5 V, pinouts page
+  field Output current = 100mA
+
+part Modules/Storage/Adafruit microSD
+  description microSD card breakout, SPI, for 3 or 5 V
+  maker Adafruit
+  datasheet https://learn.adafruit.com/adafruit-micro-sd-breakout-board-card-tutorial
+  checked fabrication print
+  in Adafruit_microSD as -
+  pin 1 5V power
+  pin 2 3V output
+  pin 3 GND ground
+  pin 4 CLK/SCK input
+  pin 5 DO/MISO output
+  pin 6 DI/MOSI input
+  pin 7 CS input
+  pin 8 CD passive
+  ports named
+
+part Modules/Displays/Adafruit OLED 0.96in
+  description OLED display, 0.96 inch, 128x64 (SSD1306), I2C, or SPI by cutting J1 and J2
+  maker Adafruit
+  datasheet https://learn.adafruit.com/monochrome-oled-breakouts/wiring-128x64-oleds
+  checked wiring page and fabrication print
+  in Adafruit_OLED_0.96in as -
+  pin 1 DATA/SDA/MOSI i/o
+  pin 2 CLK/SCL/SCK input
+  pin 3 DC/SA0 input
+  pin 4 RST input
+  pin 5 CS input
+  pin 6 3Vo output
+  pin 7 VIN power
+  pin 8 GND ground
+  ports named
+  fact supply 3..5.5V on VIN | 3 to 5 V, wiring page
+
+part Modules/Espressif/ESP32-WROOM-32E
+  description ESP32 module, Wi-Fi and Bluetooth, own antenna; keep copper off your board under and around the antenna
+  maker Espressif
+  datasheet https://documentation.espressif.com/esp32-wroom-32e_esp32-wroom-32ue_datasheet_en.pdf
+  checked datasheet v2.1, pin definitions; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-WROOM-32E as -
+  pin 1 GND ground
+  pin 2 3V3 power
+  pin 3 EN input
+  pin 4 SENSOR_VP input
+  pin 5 SENSOR_VN input
+  pin 6 IO34 input
+  pin 7 IO35 input
+  pin 8 IO32 i/o
+  pin 9 IO33 i/o
+  pin 10 IO25 i/o
+  pin 11 IO26 i/o
+  pin 12 IO27 i/o
+  pin 13 IO14 i/o
+  pin 14 IO12 i/o
+  pin 15 GND ground
+  pin 16 IO13 i/o
+  pin 17 NC nc
+  pin 18 NC nc
+  pin 19 NC nc
+  pin 20 NC nc
+  pin 21 NC nc
+  pin 22 NC nc
+  pin 23 IO15 i/o
+  pin 24 IO2 i/o
+  pin 25 IO0 i/o
+  pin 26 IO4 i/o
+  pin 27 IO16 i/o
+  pin 28 IO17 i/o
+  pin 29 IO5/CS i/o
+  pin 30 IO18/SCK i/o
+  pin 31 IO19/MISO i/o
+  pin 32 NC nc
+  pin 33 IO21/SDA i/o
+  pin 34 RXD0 i/o
+  pin 35 TXD0 i/o
+  pin 36 IO22/SCL i/o
+  pin 37 IO23/MOSI i/o
+  pin 38 GND ground
+  pin 39 EPAD ground
+  ports named
+  fact supply 3..3.6V on 3V3 | datasheet v2.1, recommended operating conditions
+  fact 100nF on 3V3 | datasheet v2.1, peripheral schematic
+  fact pull-up 10k on EN | datasheet v2.1, peripheral schematic
+
+part Modules/Espressif/ESP32-S3-WROOM-1
+  description ESP32-S3 module, Wi-Fi, Bluetooth LE and USB, own antenna; keep copper off your board under and around the antenna
+  maker Espressif
+  datasheet https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf
+  checked datasheet v1.8, pin definitions; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-S3-WROOM-1 as -
+  pin 1 GND ground
+  pin 2 3V3 power
+  pin 3 EN input
+  pin 4 IO4 i/o
+  pin 5 IO5 i/o
+  pin 6 IO6 i/o
+  pin 7 IO7 i/o
+  pin 8 IO15 i/o
+  pin 9 IO16 i/o
+  pin 10 IO17 i/o
+  pin 11 IO18 i/o
+  pin 12 IO8/SDA i/o
+  pin 13 IO19/USB_D- i/o
+  pin 14 IO20/USB_D+ i/o
+  pin 15 IO3 i/o
+  pin 16 IO46 i/o
+  pin 17 IO9/SCL i/o
+  pin 18 IO10/CS i/o
+  pin 19 IO11/MOSI i/o
+  pin 20 IO12/SCK i/o
+  pin 21 IO13/MISO i/o
+  pin 22 IO14 i/o
+  pin 23 IO21 i/o
+  pin 24 IO47 i/o
+  pin 25 IO48 i/o
+  pin 26 IO45 i/o
+  pin 27 IO0 i/o
+  pin 28 IO35 i/o
+  pin 29 IO36 i/o
+  pin 30 IO37 i/o
+  pin 31 IO38 i/o
+  pin 32 IO39 i/o
+  pin 33 IO40 i/o
+  pin 34 IO41 i/o
+  pin 35 IO42 i/o
+  pin 36 RXD0 i/o
+  pin 37 TXD0 i/o
+  pin 38 IO2 i/o
+  pin 39 IO1 i/o
+  pin 40 GND ground
+  pin 41 EPAD ground
+  ports named
+  fact supply 3..3.6V on 3V3 | datasheet v1.8, recommended operating conditions
+  fact 100nF on 3V3 | datasheet v1.8, peripheral schematic
+  fact pull-up 10k on EN | datasheet v1.8, peripheral schematic
+
+part Modules/Espressif/ESP32-C3-MINI-1
+  description ESP32-C3 module, Wi-Fi and Bluetooth LE, small, own antenna; keep copper off your board under and around the antenna
+  maker Espressif
+  datasheet https://documentation.espressif.com/esp32-c3-mini-1_datasheet_en.pdf
+  checked datasheet v2.3, table 3-1, page 11; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-C3-MINI-1 as -
+  pin 1 GND ground
+  pin 2 GND ground
+  pin 3 3V3 power
+  pin 4 NC nc
+  pin 5 IO2 i/o
+  pin 6 IO3 i/o
+  pin 7 NC nc
+  pin 8 EN input
+  pin 9 NC nc
+  pin 10 NC nc
+  pin 11 GND ground
+  pin 12 IO0 i/o
+  pin 13 IO1 i/o
+  pin 14 GND ground
+  pin 15 NC nc
+  pin 16 IO10 i/o
+  pin 17 NC nc
+  pin 18 IO4/SCK i/o
+  pin 19 IO5/MISO i/o
+  pin 20 IO6/MOSI i/o
+  pin 21 IO7/CS i/o
+  pin 22 IO8/SDA i/o
+  pin 23 IO9/SCL i/o
+  pin 24 NC nc
+  pin 25 NC nc
+  pin 26 IO18/USB_D- i/o
+  pin 27 IO19/USB_D+ i/o
+  pin 28 NC nc
+  pin 29 NC nc
+  pin 30 RXD0 i/o
+  pin 31 TXD0 i/o
+  pin 32 NC nc
+  pin 33 NC nc
+  pin 34 NC nc
+  pin 35 NC nc
+  pin 36 GND ground
+  pin 37 GND ground
+  pin 38 GND ground
+  pin 39 GND ground
+  pin 40 GND ground
+  pin 41 GND ground
+  pin 42 GND ground
+  pin 43 GND ground
+  pin 44 GND ground
+  pin 45 GND ground
+  pin 46 GND ground
+  pin 47 GND ground
+  pin 48 GND ground
+  pin 49 GND ground
+  pin 50 GND ground
+  pin 51 GND ground
+  pin 52 GND ground
+  pin 53 GND ground
+  ports named
+  fact supply 3..3.6V on 3V3 | datasheet v2.3, recommended operating conditions
+  fact 100nF on 3V3 | datasheet v2.3, peripheral schematic
+  fact pull-up 10k on EN | datasheet v2.3, peripheral schematic

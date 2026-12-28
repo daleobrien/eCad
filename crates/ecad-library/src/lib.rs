@@ -1,7 +1,8 @@
 //! The starter library's parts and footprints, made from lists: `list` reads
-//! the text, `package` draws footprints, `part` draws symbols and fills in
-//! details, and `header` makes pin headers, both halves. [`make`] is all of
-//! it; `main.rs` writes the files.
+//! the text, `package` draws chips' footprints and `board` those of whole
+//! boards and modules, `part` draws symbols and fills in details, and
+//! `header` makes pin headers, both halves. [`make`] is all of it; `main.rs`
+//! writes the files.
 //!
 //! Only the files it makes are its business: parts drawn by hand stay as
 //! they are. Making a file again gives the same content, ids included.
@@ -13,6 +14,7 @@ use ecad_core::document;
 use ecad_core::footprint::Footprint;
 use ecad_core::model::Part;
 
+pub mod board;
 pub mod header;
 pub mod list;
 pub mod package;
@@ -94,33 +96,61 @@ pub fn library_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Library")
 }
 
+/// The lists of footprints and of parts, by file name.
+const FOOTPRINTS: [(&str, &str); 2] = [
+    ("packages.txt", include_str!("../lists/packages.txt")),
+    (
+        "board_packages.txt",
+        include_str!("../lists/board_packages.txt"),
+    ),
+];
+const PARTS: [(&str, &str); 2] = [
+    ("parts.txt", include_str!("../lists/parts.txt")),
+    ("boards.txt", include_str!("../lists/boards.txt")),
+];
+
 /// Every file the lists make. `library` gives the hand-drawn parts and
 /// footprints they name.
 pub fn make(library: &Path) -> Result<Vec<Made>> {
-    make_from(
-        include_str!("../lists/packages.txt"),
-        include_str!("../lists/parts.txt"),
-        library,
-    )
+    make_all(&FOOTPRINTS, &PARTS, library)
 }
 
 /// [`make`], from lists given.
 pub fn make_from(packages: &str, parts: &str, library: &Path) -> Result<Vec<Made>> {
+    make_all(
+        &[("packages.txt", packages)],
+        &[("parts.txt", parts)],
+        library,
+    )
+}
+
+fn make_all(
+    footprints: &[(&str, &str)],
+    parts: &[(&str, &str)],
+    library: &Path,
+) -> Result<Vec<Made>> {
     let mut made = Vec::new();
-    for block in list::read(packages).context("packages.txt")? {
-        let at = block.line;
-        let package = package::Package::read(&block)
-            .with_context(|| format!("packages.txt, the package at line {at}"))?;
-        made.push(Made::footprint(package.footprint()));
+    for (file, text) in footprints {
+        for block in list::read(text).with_context(|| file.to_string())? {
+            let footprint = match block.kind.as_str() {
+                "board" => board::footprint(&block),
+                _ => package::Package::read(&block).map(|p| p.footprint()),
+            };
+            let at = block.line;
+            let footprint = footprint.with_context(|| format!("{file}, line {at}"))?;
+            made.push(Made::footprint(footprint));
+        }
     }
-    for block in list::read(parts).context("parts.txt")? {
-        let at = block.line;
-        let more = match block.kind.as_str() {
-            "headers" => header::make(&block),
-            "part" => part::make(&block, &made, library),
-            other => Err(anyhow::anyhow!("\"{other}\" isn't a thing to make")),
-        };
-        made.extend(more.with_context(|| format!("parts.txt, line {at}"))?);
+    for (file, text) in parts {
+        for block in list::read(text).with_context(|| file.to_string())? {
+            let more = match block.kind.as_str() {
+                "headers" => header::make(&block),
+                "part" => part::make(&block, &made, library),
+                other => Err(anyhow::anyhow!("\"{other}\" isn't a thing to make")),
+            };
+            let at = block.line;
+            made.extend(more.with_context(|| format!("{file}, line {at}"))?);
+        }
     }
     for (i, file) in made.iter().enumerate() {
         if made[..i].iter().any(|other| other.path == file.path) {

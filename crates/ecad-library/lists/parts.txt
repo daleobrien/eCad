@@ -10,8 +10,14 @@
 #     checked <where>       the datasheet's revision and page its pins are from
 #     prefix <letters>      U unless given
 #     in <package>, …       from packages.txt, or a footprint in the library
-#                           (pins go down each side in the order given)
+#                           (pins go down each side in the order given);
+#                           <package> as <word> names the file for the word,
+#                           and `as -` adds nothing to its name
+#     layout board          pins down the sides as they are on the board
 #     pin <n> <name> <type> input, output, i/o, power, ground, passive, oc, nc
+#     also <n> <name> <type>   a pin only some of the packages have
+#     port <name> <kind> <role>=<pin> …   an interface: I2C0 I2C SDA=GP4 SCL=GP5
+#     ports named           and those the pins' names show (SDA, SCL)
 #     like <path>           drawn as this part is, its pins matched by name
 #     fact <line>           what the datasheet asks for (docs/using.md)
 #     field <name> = <value>
@@ -20,7 +26,7 @@
 
 # Pin headers. 1x01 to 1x06, 1x08, 1x10 and the 2-row ones were made before
 # this list and stay as they are.
-headers 1x07 1x09 1x11 1x12 1x13 1x14 1x15 1x16 1x17 1x18 1x19 1x20
+headers 1x07 1x09 1x11 1x12 1x13 1x14 1x15 1x16 1x17 1x18 1x19 1x20 2x20
 
 part ICs/Timers/NE555
   description 555 timer, for delays, blinking and pulses

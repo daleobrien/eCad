@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/library_plan.md` (M), M1 to M4 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/library_plan.md` (M), M1 to M5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -43,9 +43,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   the demand maps the `maze-…` routers give Maze (D1); `designed` lays the designer's own copper, and `neat` measures a run's kept boards again (N1); `cross-trials`,
   `improve-more`, `clear`, `breed`, `breed-none` and `thorough` are the breeding plan's (G1, G2, G5).
 - `crates/ecad-library/` — makes `Library/`'s chips, their packages and the longer
-  headers from `lists/parts.txt` and `packages.txt` (M3): after changing a list,
+  headers from `lists/parts.txt` and `packages.txt` (M3), and boards and modules from `boards.txt` and `board_packages.txt` (M5): after changing a list,
   `cargo run -p ecad-library -- build` (a test fails otherwise). `package.rs` draws
-  footprints, `part.rs` symbols, `header.rs` pin headers. Never edit a file it makes.
+  footprints, `board.rs` whole boards', `part.rs` symbols, `header.rs` pin headers. Never edit a file it makes.
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
   `Api::call(Command)`; the command list in `command.rs` makes the enum,
   the replies and the OpenAPI spec (`spec.rs`). After changing a command

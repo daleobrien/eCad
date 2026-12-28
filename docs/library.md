@@ -38,16 +38,39 @@ on the 10 mm grid:
 | Diodes | 1N4148W, B5819W Schottky, BZT52C3V3 Zener, red and green LEDs |
 | Transistors, FET | BC817, BC846AB, BC807AB, BC856, 2N7002, BSS138, AO3400A, M15N60 |
 | Switches | push buttons, toggle SPST, slide SPDT |
-| Connectors | 2.54 mm headers, 1x01 to 1x20 and 2x02 to 2x10, Cortex SWD 2x05, JST PH, screw terminals |
+| Connectors | 2.54 mm headers, 1x01 to 1x20, 2x02 to 2x10 and 2x20, Cortex SWD 2x05, JST PH, screw terminals |
 | ICs | Seeed Studio XIAO nRF54L15 and nRF54LM20A, soldered flat |
 | ICs/Timers, Op Amps, Logic | NE555, LM358, MCP6002, 74HC595: each as DIP (through-hole) and SOIC, the 74HC595 as TSSOP too |
 | ICs/Regulators | AP2112K-3.3, AMS1117-3.3 and AMS1117-5.0 |
+| Boards/Seeed XIAO | 13 XIAOs: SAMD21, RP2040, RP2350, RA4M1, MG24, nRF52840 and Plus, nRF54L15, ESP32-C3, C5, C6, S3 and S3 Plus |
+| Boards/Raspberry Pi | Pico, Pico W, Pico 2, Pico 2 W, and the Pi's 40-pin header |
+| Boards/Arduino | Nano, and an Uno shield |
+| Boards/Espressif | ESP32-DevKitC, S3-DevKitC-1, C3-DevKitM-1, C6-DevKitC-1 |
+| Boards/ESP32 | ESP32-CAM, Waveshare ESP32-S3-Zero, LOLIN S2 Mini and D1 Mini |
+| Boards/Adafruit | Feather and QT Py, for any board of that shape |
+| Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1; Adafruit's BME280, MPU-6050, microSD and 0.96" OLED breakouts |
 | Battery | LiPo cell on a JST PH connector |
 
 A chip that comes in several packages is a part for each, named for it:
 `NE555.DIP-8`. The chips, regulators and small MOSFETs link to their
 datasheets, and most know what those ask for (supply range, capacitors), which
 Check then looks for. A `/` before a pin's name means it's active low.
+
+### Boards and modules
+
+A board's pins are named as it prints them, then for what they're used as
+(`D4/SDA`), and are down its sides as on the real one. Its I²C, SPI and UART
+are declared, so you can connect them by intent.
+
+- `.DIP` is the board on pin headers. `.SMD` is soldered flat, and has the pads
+  underneath too, such as a XIAO's battery pads. A XIAO on headers has only the
+  14 pins on its sides. The two Plus boards are flat only.
+- **3V3** is an output: the board makes it. **VBUS** and **5V** take 5 V or give
+  it, so when your board feeds one, put a power symbol on its net.
+- On an ESP32 most pins can be I²C or SPI. The names show the usual ones.
+- Keep copper away from an antenna. Descriptions say where to; a footprint can't
+  stop a pour, so draw a keep-out on the board.
+- ESP32-CAMs come from many makers and may differ. Measure yours first.
 
 Check pinouts against the datasheet before ordering boards. The diodes put
 the cathode on pin 1. LiPo cells aren't all wired the same way round, so check
@@ -61,7 +84,8 @@ is eCad's, under its MIT licence.
 
 The chips and the headers added since are made from lists,
 `crates/ecad-library/lists`. To add one, write its pins (and its package's
-dimensions, if new) there with the datasheet they came from, then run
+dimensions, if new) there (boards are in `boards.txt` and
+`board_packages.txt`) with the datasheet they came from, then run
 `cargo run -p ecad-library -- build`.
 
 ### Updates

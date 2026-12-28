@@ -220,13 +220,18 @@ pub fn guess_type(name: &str) -> PinType {
 /// labelled with its reference and name.
 pub fn symbol(rows: &[PinRow], name: &str) -> Part {
     let (left, right) = sides(rows);
+    symbol_with_sides(&left, &right, name)
+}
+
+/// [`symbol`], with `left` and `right` down its sides, in order.
+pub fn symbol_with_sides(left: &[&PinRow], right: &[&PinRow], name: &str) -> Part {
     let width = |side: &[&PinRow]| {
         side.iter()
             .map(|r| approx_text_size(&r.name, PIN_FONT_SIZE).0)
             .fold(0.0, f64::max)
     };
     // Room for the names facing each other, on the grid.
-    let inside = ((width(&left) + width(&right) + PITCH) / PITCH).ceil() * PITCH;
+    let inside = ((width(left) + width(right) + PITCH) / PITCH).ceil() * PITCH;
     let inside = inside.max(4.0 * PITCH);
     let tall = left.len().max(right.len()).max(1) as f64;
     let (x0, x1) = (PITCH, PITCH + inside);
@@ -254,8 +259,8 @@ pub fn symbol(rows: &[PinRow], name: &str) -> Part {
             items.push(pin);
         }
     };
-    pins(&left, 0.0, 0.0);
-    pins(&right, x1 + PITCH, std::f64::consts::PI);
+    pins(left, 0.0, 0.0);
+    pins(right, x1 + PITCH, std::f64::consts::PI);
     let info = PartInfo {
         name: name.to_string(),
         ..PartInfo::default()

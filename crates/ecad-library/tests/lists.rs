@@ -101,3 +101,48 @@ fn a_power_pin_is_above_ground() {
     };
     assert!(y("VCC") > y("TRIG") && y("TRIG") > y("GND"));
 }
+
+/// A 2 by 2 board on headers, and flat with two pads more.
+const BOARD: &str = "board B-DIP\n  description d\n  from f\n  size 12 10\n  pitch 2.54\n  holes 1 2 1.6 1 down 1 2\n  holes 11 4.54 1.6 1 up 3 4\nboard B-SMD\n  description d\n  from f\n  size 12 10\n  pitch 2.54\n  pads 1 2 2 1 down 1 2\n  pads 11 4.54 2 1 up 3 4\n  dots 6 2 1 down 5\n";
+const ON_BOARD: &str = "part Boards/B\n  description d\n  maker m\n  datasheet l\n  checked c\n  in B-DIP as -, B-SMD as SMD\n  layout board\n  pin 1 D4/SDA i/o\n  pin 2 D5/SCL i/o\n  pin 3 GND ground\n  pin 4 3V3 output\n  also 5 BAT power\n  ports named\n";
+
+#[test]
+fn a_board_is_drawn_as_it_is_and_has_its_pads_in_each_form() {
+    let made = one(BOARD, ON_BOARD).unwrap();
+    let pins = |path: &str| {
+        let items = part(&made, path).items.iter();
+        let pins = items.filter(|i| i.kind == PrimitiveKind::Pin);
+        let pins: Vec<_> = pins
+            .map(|p| (p.number, p.points[0].x, p.points[0].y))
+            .collect();
+        pins
+    };
+    // The same on headers and flat, but for the pad only the flat one has.
+    let headers = pins("Boards/B.ecadpart");
+    assert_eq!(headers.len(), 4);
+    assert_eq!(pins("Boards/B.SMD.ecadpart").len(), 5);
+    // 1 is level with 4, and 2 below it on the same side.
+    let at = |n: i32| *headers.iter().find(|p| p.0 == n).unwrap();
+    assert!(at(1).1 == at(2).1 && at(3).1 == at(4).1 && at(1).1 < at(4).1);
+    assert!(at(1).2 == at(4).2 && at(2).2 == at(3).2 && at(1).2 > at(2).2);
+
+    let ports = &part(&made, "Boards/B.ecadpart")
+        .info
+        .as_ref()
+        .unwrap()
+        .ports;
+    assert_eq!(ports.len(), 1);
+    assert_eq!((ports[0].kind.as_str(), ports[0].pins.len()), ("I2C", 2));
+}
+
+#[test]
+fn slips_in_a_board_are_refused() {
+    let swap = |from: &str, to: &str| one(BOARD, &ON_BOARD.replace(from, to)).unwrap_err();
+    assert!(swap("also 5", "also 6").contains("aren't the pads"));
+    assert!(swap("also 5 BAT power", "also 5 BAT powr").contains("no type"));
+    assert!(swap("layout board", "layout bord").contains("layout is"));
+    assert!(swap("ports named", "ports all").contains("ports is"));
+    assert!(swap("ports named", "port A I2X SDA=1").contains("no kind"));
+    assert!(swap("ports named", "port A I2C SDA=1 SCL=D9").contains("pins are D9"));
+    assert!(swap("ports named", "port A I2C SDA=1").contains("missing"));
+}

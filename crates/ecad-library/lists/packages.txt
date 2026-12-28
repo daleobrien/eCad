@@ -13,6 +13,22 @@
 #     left <n> <n> …        the left side's pins from the top, `-` for a gap
 #     right <n> <n> …       the right side's, from the bottom up
 #     tab <pin> <across> <along>   one big pad in place of the right side
+#
+#   board <name>            a whole board or module, measured as its drawing
+#                           is: from the outline's top left corner, right and
+#                           down
+#     description, from     as above
+#     size <across> <down>  its outline
+#     outline <x> <y> …     its corners, if it isn't a rectangle
+#     pitch <mm>            between the pins of a run
+#     holes <x> <y> <pad> <drill> <way> <pins>    a run of holes from x y,
+#                           going down, up, left or right: 1 2 3, or 1..3
+#     pads <x> <y> <across> <down> <way> <pins>   a run of flat pads
+#     dots <x> <y> <width> <way> <pins>           a run of round flat pads
+#     hole <x> <y> <width>  a mounting hole to drill
+#     mark <x> <y> <width>  a mounting hole only drawn
+#     usb, antenna, box <x> <y> <across> <down>   drawn on it
+#   A pin given twice is two pads joined; pin 0 joins nothing.
 
 package DIP-8
   description DIP, 8 pins, 7.62 mm between rows, through-hole

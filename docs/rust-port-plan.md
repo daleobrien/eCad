@@ -1341,3 +1341,15 @@ Entries up to 2026-12-19 are in
 - Tried in the app: `4k7 0603` dragged out as R1, 4.7kΩ, and the library's own resistor isn't marked as behind for it. In a narrow panel a long description is cut short, sometimes before the word that matched.
 - Left: no through-hole resistor or capacitor to offer until M6 adds them.
 - No saved field. Tests: in `part_search.rs` and `library_search.rs`; `tests/starter_library.rs` runs both searches on the library itself.
+
+### 2026-12-28 — Boards and modules (M5)
+
+- `ecad-library` reads two more lists, `boards.txt` and `board_packages.txt`, and makes 51 parts and 35 footprints from them: XIAOs, Picos, the Pi header, Arduinos, Espressif's and others' ESP32 boards, Adafruit's outlines and breakouts, and three ESP32 modules. The 2x20 header is new too.
+- `board::footprint` draws a board from a maker's drawing: rows of holes or pads, bare holes, the outline, USB and antenna. Silkscreen keeps off the pads.
+- A part can be named for a word instead of its package (`in X as SMD`), have pins only some packages have (`also`), be laid out as the board is (`layout board`, through `pin_table::symbol_with_sides`), and declare its interfaces (`port`, `ports named`).
+- A board's 3V3 is an output, so Check sees where a supply comes from; a second 3V3 pin is a power pin, as two outputs on a net is an error.
+- Second pass, from the finished files: every XIAO SMD pin and pad against Seeed's symbols and footprints (at most 0.0005 mm out), the Picos against a KiCad library's, the rest read against the makers' tables. Two pin types were wrong (IO34 and IO35 are inputs only on the first ESP32) and are put right.
+- A XIAO carrier and a Pico carrier, joined by their interfaces, routed fully and passed Check. eCad can't print a board, so the 1:1 print was made from the Gerbers; not yet held against real boards.
+- The app's own library update brought in all 52 parts and 36 footprints. The new parts were looked at as pictures, not on screen in the app.
+- Left out: 30-pin DevKit V1, C3 SuperMini, NodeMCU-32S, Pro Mini and the relay module (see the plan).
+- No saved field. Tests: `ecad-library/tests/carriers.rs` (Check, and the drilled holes against the makers' spacing), `tests/lists.rs`, and in `board.rs`.

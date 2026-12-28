@@ -12,10 +12,10 @@ use ecad_core::model::{Primitive, PrimitiveKind, Size};
 use crate::list::Block;
 
 /// Silkscreen line width, and how far its middle keeps from a pad.
-const SILK: f64 = 0.12;
-const SILK_GAP: f64 = 0.26;
+pub(crate) const SILK: f64 = 0.12;
+pub(crate) const SILK_GAP: f64 = 0.26;
 /// How far the courtyard reaches past the part and its pads.
-const COURTYARD: f64 = 0.25;
+pub(crate) const COURTYARD: f64 = 0.25;
 /// Radius of the notch at a DIP's pin 1 end.
 const NOTCH: f64 = 1.0;
 
@@ -255,7 +255,7 @@ pub(crate) fn silk(kind: PrimitiveKind, points: Vec<Pt>) -> FootprintGraphic {
     graphic(FootprintLayer::Silk, kind, points, SILK)
 }
 
-fn graphic(
+pub(crate) fn graphic(
     layer: FootprintLayer,
     kind: PrimitiveKind,
     points: Vec<Pt>,

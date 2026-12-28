@@ -1,6 +1,6 @@
 # Starter library plan (M1–M6)
 
-M1 to M4 are done (2026-12-28); M5 is next.
+M1 to M5 are done (2026-12-28); M6 is next.
 
 Make the library eCad ships with enough for a typical home project: a
 maker's board (XIAO, Pico, ESP32) or a small chip, power, a few passives,
@@ -170,7 +170,16 @@ because without it nobody who already has eCad sees the rest.
   capacitor or inductor in a chip size. The through-hole ones M6 adds need
   their packages in `part_search::SIZES` to be offered too.
 
-### M5: boards and modules
+### M5: boards and modules (done)
+
+Left out, for want of a maker's drawing or pinout that could be read: the
+30-pin ESP32 DevKit V1, the ESP32-C3 SuperMini, the NodeMCU-32S, the Arduino
+Pro Mini and the relay module. The sensor, card and display breakouts are
+Adafruit's, as the unbranded ones vary. A XIAO on headers has its 14 side pins
+only; the nRF54LM20A and the two Plus boards stay flat only, as Seeed has no
+side holes for them. A footprint can't hold a keep-out, so the antenna's is in the
+description. eCad can't print a board itself: the 1:1 print was made from its
+Gerbers, and is still to be tried against real boards.
 
 - Pins named as printed on the board, with the chip's own name after it
   (`D4/SDA`), and interfaces declared (I²C, SPI, UART), so connecting by

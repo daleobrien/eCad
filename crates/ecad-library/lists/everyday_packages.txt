@@ -258,3 +258,86 @@ board JST XH 6P
   size 17.4 5.75
   pitch 2.5
   holes 2.45 2.35 1.7 1 right 1..6
+
+board DHT22
+  description Humidity and temperature sensor standing up, its grille towards the bottom edge
+  from Aosong AM2302, page 2: 15.1 x 7.7 mm, legs 2.54 mm apart. How far back its legs are isn't given, so the outline is near enough
+  size 15.1 7.7
+  pitch 2.54
+  holes 3.74 3.85 1.7 0.9 right 1..4
+
+board Photoresistor 5mm
+  description Photoresistor, 5 mm, legs 3.4 mm apart
+  from API PDV-P8001, rev. 3/30/06
+  size 5.08 4.29
+  pitch 3.4
+  holes 0.84 2.145 1.6 0.8 right 1 2
+
+board Thermistor 3mm
+  description Bead on legs 2.54 mm apart
+  from Vishay NTCLE100E3, 29049, page 2
+  size 3.8 3
+  pitch 2.54
+  holes 0.63 1.5 1.6 0.9 right 1 2
+
+board Buzzer 12mm
+  description Buzzer, 12.2 mm round, legs 5 mm apart
+  from TDK PS1240P02BT, page 4
+  size 12.2 12.2
+  round 12.2
+  pitch 5
+  holes 3.6 6.1 1.8 0.9 right 1 2
+
+board Rotary Encoder PEC11
+  description Rotary encoder with a push switch, 12 mm; the tabs only hold it
+  from Bourns PEC11, page 2, PEC11-4xxxF-S
+  size 12.5 13.2
+  pitch 2.5
+  holes 3.75 14.1 1.8 1 right 1..3
+  holes 3.75 -0.4 1.8 1 right 4
+  holes 8.75 -0.4 1.8 1 right 5
+  slots 0.55 6.6 2.8 3.6 1.8 2.6 right 0
+  slots 11.95 6.6 2.8 3.6 1.8 2.6 right 0
+
+board Relay SRD
+  description Relay, 19 x 15.5 mm, with a changeover contact
+  from Songle SRD, page 1, its drilling taken as seen from below
+  size 19.1 15.5
+  pitch 1
+  holes 1.4 7.75 2.8 1.4 right 1
+  holes 3.4 13.75 2.2 1 right 2
+  holes 15.6 13.75 2.8 1.4 right 3
+  holes 15.6 1.75 2.8 1.4 right 4
+  holes 3.4 1.75 2.2 1 right 5
+
+board Mounting Hole M2
+  description Hole for an M2 screw, with no copper; the ring is about its head's size
+  from ISO 273, medium fit: 2.2 to 2.4 mm
+  size 4 4
+  round 4
+  pitch 1
+  hole 2 2 2.2
+
+board Mounting Hole M2.5
+  description Hole for an M2.5 screw, with no copper; the ring is about its head's size
+  from ISO 273, medium fit: 2.7 to 2.9 mm
+  size 5 5
+  round 5
+  pitch 1
+  hole 2.5 2.5 2.7
+
+board Mounting Hole M3
+  description Hole for an M3 screw, with no copper; the ring is about its head's size
+  from ISO 273, medium fit: 3.2 to 3.4 mm
+  size 6 6
+  round 6
+  pitch 1
+  hole 3 3 3.2
+
+board Test Point 1.5mm
+  description Round bare pad to touch with a probe
+  from no drawing: a pad 1.5 mm across
+  size 1.5 1.5
+  round 1.5
+  pitch 1
+  dots 0.75 0.75 1.5 right 1

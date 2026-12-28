@@ -676,3 +676,122 @@ part Connectors/Pin Socket 2.54mm/1x20
   pin 18 ~ passive
   pin 19 ~ passive
   pin 20 ~ passive
+
+part Mechanical/Mounting Hole M2
+  description Hole for an M2 screw, joined to nothing
+  prefix H
+  value M2
+  like Mounting Hole
+  in Mounting Hole M2 as -
+
+part Mechanical/Mounting Hole M2.5
+  description Hole for an M2.5 screw, joined to nothing
+  prefix H
+  value M2.5
+  like Mounting Hole
+  in Mounting Hole M2.5 as -
+
+part Mechanical/Mounting Hole M3
+  description Hole for an M3 screw, joined to nothing
+  prefix H
+  value M3
+  like Mounting Hole
+  in Mounting Hole M3 as -
+
+part Mechanical/Test Point
+  description Bare pad to touch with a probe; nothing is fitted
+  prefix TP
+  value Test Point
+  like Test Point
+  in Test Point 1.5mm as -
+  pin 1 ~ passive
+
+part Sensors/DHT22
+  description Humidity and temperature sensor (AM2302), its own one-wire bus, not a DS18B20's
+  maker Aosong
+  datasheet https://cdn-shop.adafruit.com/datasheets/Digital+humidity+and+temperature+sensor+AM2302.pdf
+  checked AM2302, page 2, whose table calls pin 3 GND; the wiring uses 4
+  prefix U
+  in DHT22 as -
+  pin 1 VDD power
+  pin 2 DATA i/o
+  pin 3 NC nc
+  pin 4 GND ground
+  fact supply 3.3..5.5V on VDD | page 2
+  fact 100nF on VDD | page 2
+  fact pull-up 4.7k on DATA | usual; page 2 draws 1 kΩ
+
+part Sensors/DS18B20
+  description Temperature sensor on one wire (1-Wire), ±0.5 °C, many to a wire
+  maker Maxim
+  datasheet https://cdn-shop.adafruit.com/datasheets/DS18B20.pdf
+  checked REV: 042208, page 1
+  prefix U
+  in TO-92 as -
+  pin 1 GND ground
+  pin 2 DQ i/o
+  pin 3 VDD power
+  fact supply 3.0..5.5V on VDD | page 1
+  fact pull-up 4.7k on DQ | Figure 5
+
+part Sensors/Photoresistor
+  description Photoresistor (LDR): the more light, the lower its resistance. Put it in a divider with about 10 kΩ
+  maker Advanced Photonix
+  datasheet https://cdn-learn.adafruit.com/assets/assets/000/010/127/original/PDV-P8001.pdf
+  checked Rev. 3/30/06, page 1
+  prefix R
+  value LDR
+  like Photoresistor
+  in Photoresistor 5mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Sensors/Thermistor
+  description Thermistor, 10 kΩ at 25 °C, B 3977: the hotter, the lower its resistance. Put it in a divider with 10 kΩ
+  maker Vishay
+  datasheet https://www.vishay.com/docs/29049/ntcle100.pdf
+  checked 29049, pages 1 and 2, NTCLE100E3103
+  prefix TH
+  value 10kΩ
+  like Thermistor
+  in Thermistor 3mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Sound/Buzzer
+  description Buzzer with no tone of its own: feed it a square wave, loudest at 4 kHz
+  maker TDK
+  datasheet https://product.tdk.com/en/system/files?file=dam/doc/product/sw_piezo/sw_piezo/piezo-buzzer/catalog/piezoelectronic_buzzer_ps_en.pdf
+  checked PS1240P02BT, page 4
+  prefix BZ
+  like Buzzer
+  in Buzzer 12mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Switches/Rotary Encoder
+  description Knob that turns without end, with a push switch (S1, S2). Join C to ground, with a pull-up on A and on B
+  maker Bourns
+  datasheet https://cdn-shop.adafruit.com/datasheets/pec11.pdf
+  checked PEC11-4xxxF-S, page 2
+  prefix SW
+  in Rotary Encoder PEC11 as -
+  pin 1 A passive
+  pin 2 C passive
+  pin 3 B passive
+  pin 4 S1 passive
+  pin 5 S2 passive
+
+part Switches/Relay 5V
+  description Relay, 5 V coil (71 mA), switching up to 7 A at 28 V. Drive its coil with a transistor and a diode across it
+  maker Songle
+  datasheet https://www.circuitbasics.com/wp-content/uploads/2015/11/SRD-05VDC-SL-C-Datasheet.pdf
+  checked SRD-05VDC-SL-C, pages 1 and 2. The sheet doesn't say its drawing is seen from below: try NO and NC with a meter first
+  prefix K
+  like Relay
+  in Relay SRD as -
+  pin 1 COM passive
+  pin 2 COIL1 passive
+  pin 3 NO passive
+  pin 4 NC passive
+  pin 5 COIL2 passive

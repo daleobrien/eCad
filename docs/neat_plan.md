@@ -324,7 +324,7 @@ alone makes the pair less neat. So neighbours move as one.
 - then `held-out`, once: neater, and nothing else worse.
 
 **Tried 2026-12-28, and the gate failed**, so none of it is on `main`. The code
-is on the branch `n3-groups` (`neaten/groups.rs`).
+wasn't kept.
 
 What was built: bends side by side, up to 6 mm apart and turning between the same
 two ways, made a group of up to 8. A group was turned all one way round, put on
@@ -388,7 +388,7 @@ different ways round a part into a bus. Choosing between boards can.
 If only the tie-break passes, keep that and leave the choice out of the app.
 
 **The tie-break was tried 2026-12-28, and its gate failed**, so it isn't on
-`main`; the code is on the branch `n4-ties`. The allowance isn't started.
+`main`, and the code wasn't kept. The allowance isn't started.
 
 `improve` on `core`, 1,000 steps, 52 boards, with and without it at the same time:
 

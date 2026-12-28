@@ -1,13 +1,15 @@
 # Starter library plan (M1–M6)
 
+M1 is done (2026-12-28); M2 is next.
+
 Make the library eCad ships with enough for a typical home project: a
 maker's board (XIAO, Pico, ESP32) or a small chip, power, a few passives,
 connectors and sensors, soldered by hand or assembled by JLCPCB, without
 drawing or importing a part first.
 
-## Where it stands (2026-12-27)
+## Where it stood (2026-12-27)
 
-54 parts and 41 footprints. What's in the way for a home user:
+54 parts and 41 footprints. What was in the way for a home user:
 
 | Gap | Now |
 |---|---|
@@ -19,20 +21,18 @@ drawing or importing a part first.
 | Ordering | No part has an `LCSC` number; one has a datasheet link |
 | Search | Matches folder and file names only, not descriptions: "NPN" works because of the folder, "Bluetooth" finds nothing |
 
-And what's wrong today:
+And what was wrong (M1 has fixed the first four):
 
-- **The XIAO nRF54LM20A would make a bad board.** Its symbol has 46 pins; its
-  footprint is the nRF54L15's, with 34 pads. Pins 35–46 (VBAT, NFC, GND…)
-  have no pad, so their connections never reach the board, and the pads the
-  two share are slightly out of place. Seeed's own nRF54LM20A footprint has
-  all 46.
-- **LiPo has no footprint**, and the M15N60 (a TO-220 switch for mains
+- **The XIAO nRF54LM20A made a bad board.** Its symbol has 46 pins; its
+  footprint was the nRF54L15's, with 34 pads. Pins 35–46 (VBAT, NFC, GND…)
+  had no pad, and most of 23–34 are somewhere else on the nRF54LM20A.
+- **Both push buttons were always pressed.** The two pins on each long side
+  are joined inside the switch, and the footprints numbered them 1 and 2.
+- **LiPo had no footprint**, and the M15N60 (a TO-220 switch for mains
   voltages) is the only MOSFET, an odd one for a home board.
-- **Some footprints say they're approximate** (toggle, small button, QFN-48's
-  exposed pad).
-- **Three may be KiCad's, with no credit:** `KiCadAntenna`, `Kailh_socket…`
-  and `QFN-48-1EP…ThermalVias`. No part uses them. KiCad's library is
-  CC-BY-SA, and this repo says MIT.
+- **Some weren't ours to give.** The 7 mm QFN-48 was KiCad's, the Kailh
+  socket's drawing came from a CC-BY-SA library, and so probably did the
+  LiPo's symbol.
 - **Desktop users never get library updates.** The starter library is copied
   once, on first launch. The web version already updates it without undoing
   the user's changes (`starter_library.rs`); the desktop app doesn't.
@@ -75,7 +75,8 @@ And what's wrong today:
 | Boards/Seeed XIAO | SAMD21, RP2040, RP2350, nRF52840 (and Plus), nRF54L15, nRF54LM20A, ESP32-C3, C5, C6, S3 (and Plus), MG24, RA4M1. Each surface-mounted, and on headers where Seeed has a footprint |
 | Boards/Raspberry Pi | Pico, Pico W, Pico 2, Pico 2 W; the Pi's 40-pin header |
 | Boards/Arduino | Uno shield, Nano, Pro Mini |
-| Boards/Espressif | ESP32-DevKitC, ESP32-S3-DevKitC-1 |
+| Boards/Espressif | ESP32-DevKitC, ESP32-S3-DevKitC-1, ESP32-C3-DevKitM-1, ESP32-C6-DevKitC-1 |
+| Boards/ESP32, other makers | The 30-pin "DevKit V1", NodeMCU-32S (38 pins), ESP32-CAM, ESP32-C3 SuperMini, ESP32-S3-Zero, LOLIN S2 Mini, LOLIN D1 Mini (ESP8266) |
 | Boards/Adafruit | Feather, QT Py outlines |
 | Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1; OLED 0.96" I²C; BME280, MPU-6050 and microSD breakouts; relay module |
 | Power | AMS1117-3.3 and -5, AP2112K-3.3, MCP1700, L7805, MP1584 module, TP4056, MCP73831, USBLC6-2 |
@@ -86,7 +87,9 @@ And what's wrong today:
 | Sensors, sound, other | DHT22, DS18B20, photoresistor, thermistor, buzzer, rotary encoder, relay, 16 MHz and 12 MHz crystals, mounting holes, test points |
 
 Kits come and go, so a board is added only when its maker publishes a
-footprint or a dimensioned drawing.
+footprint or a dimensioned drawing. The unbranded ESP32 boards vary between sellers,
+mostly in the distance between their rows of pins, so each says in its
+description which width it is and to measure yours first.
 
 ## Steps
 
@@ -102,21 +105,23 @@ footprint or a dimensioned drawing.
 M1 and M2 come first: M1 because a bad footprint costs someone a board, M2
 because without it nobody who already has eCad sees the rest.
 
-### M1: right before more
+### M1: right before more (done)
 
-- Import the nRF54LM20A footprint from Seeed's repo and point the part at it.
-  Compare its pin names and pads with Seeed's symbol while there.
-- Give LiPo a JST PH footprint. Keep the M15N60, but add its description.
-- Find where the three unused footprints came from. Redraw any that are
-  KiCad's, or take them out of the starter library.
-- Replace the "approximate" footprints with ones from a named part's datasheet.
-- `crates/ecad-core/tests/starter_library.rs` reads every file and checks:
-  the footprint exists; every pin number has a pad and every numbered pad a
-  pin (exceptions are listed, with why); pin ends are on the 10 mm grid;
-  prefix and description are filled in; no pads overlap; the file is at the
-  current format.
-- Write `Library/LICENSES.md`. `pack_library.py` packs only parts and
-  footprints, so the web build must be taught to carry it as well.
+- The XIAO nRF54LM20A has Seeed's own footprint, with all 46 pads; its pin
+  names were compared with Seeed's symbol.
+- The push buttons' pads are numbered as the switches are joined, and the
+  small one has the Alps SKRP's land pattern.
+- LiPo is drawn again and has a JST PH footprint. The Kailh socket keeps its
+  pads and has a new drawing. The 7 mm QFN-48 is gone.
+- The bare nRF54L15 and its QFN-48 are gone too: the Seeed boards do for now.
+- `crates/ecad-core/tests/starter_library.rs` checks every part: a footprint,
+  a pad for each pin and a pin for each pad, pins on the grid, a prefix and a
+  description, no touching pads, the current format version.
+- `Library/LICENSES.md` says what is Seeed's; the app and the web version
+  carry it.
+- Left: the toggle switch is still approximate (M3 makes it from a
+  datasheet), and it isn't known where `KiCadAntenna` came from. No part uses
+  it.
 
 ### M2: updates that reach people
 

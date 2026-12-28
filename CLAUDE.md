@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/library_plan.md` (M), not started; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/library_plan.md` (M), M1 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -72,7 +72,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   from NewStroke, fitting arcs to it (`fit_arcs.py`); `gerber/font.rs` lays text out.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
-- `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`.
+- `Library/` — parts (`.ecadpart`), footprints in `Library/Footprints`; what isn't ours is in
+  `LICENSES.md`. `ecad-core/tests/starter_library.rs` checks them all.
 - `Resources/` — macOS bundle `Info.plist` and icon (`eCad.icns`, drawn from
   `eCad-icon.svg`, and `eCad-icon-small.svg` for 16 and 32 px).
 

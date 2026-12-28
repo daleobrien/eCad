@@ -191,7 +191,7 @@ def main():
             x, y = P((i, j))
             pen.rectangle([x - d / 2, y - d / 2, x + d / 2, y + d / 2], fill=(160, 160, 160))
 
-    ic = place(part("ICs/Nordic/nRF54L15 QFN48"), (-20, 60), reference="U1")
+    ic = place(part("ICs/XIAO-nRF54LM20A-SMD"), (-100, 150), reference="U1")
     r1 = place(part("Resistors/0402/100kΩ.0402"), (90, 90), reference="R1", value="330Ω")
     d1 = place(part("Diodes/LED/LED Green.0603"), (150, 90), reference="D1")
     sw = place(part("Switches/Push Button 6x6"), (90, 50), reference="SW1")
@@ -225,10 +225,10 @@ def main():
     ground((125, 45))
     power((210, 80), "VDD")
     ground((210, 40))
-    wire((50, 30), (75, 30))
-    net_label((75, 30), "SDA")
     wire((50, 20), (75, 20))
-    net_label((75, 20), "SCL")
+    net_label((75, 20), "SWDIO")
+    wire((50, 10), (75, 10))
+    net_label((75, 10), "SWCLK")
 
     for items in (ic, r1, d1, sw, c1, j1):
         for item in items:

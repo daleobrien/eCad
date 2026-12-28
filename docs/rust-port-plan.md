@@ -1290,3 +1290,13 @@ Entries up to 2026-12-19 are in
 - Measured with Improve, 1,000 steps, `core` (`shared-on3` against `joint-core`, both with the pour charge): 368 open and 31 clean both ways, no rules broken, 17 boards keep a little more or other track, 0.07% more length in all, the same vias. All 52 boards have as many open once saved and loaded as in the eval's line, and so do the two nudged `BLDCM-MCU` runs that didn't.
 - The digit lost on loading is left as it is.
 - Test: `tests/spare_copper.rs`.
+
+### 2026-12-28 — The starter library's faults put right (M1)
+
+- The XIAO nRF54LM20A had the nRF54L15's 34-pad footprint for its 46 pins. It has its own now, `XIAO-nRF54LM20A-SMD`, from Seeed's MIT library. A drawing keeps the footprint it has until its part is given the new one.
+- `Tactile 6x6 mm` and `Tactile 3x4 mm SMD` numbered the two pins that are joined inside the switch 1 and 2, so the button was always pressed. Pads 1 are now one long side and pads 2 the other. The small one has the land pattern of the Alps SKRP (from its product page).
+- LiPo is drawn again, with a JST PH footprint. The Kailh socket keeps its pads and has a new drawing, as its old one was CC-BY-SA. Taken out: KiCad's 7 mm QFN-48, and the bare nRF54L15 with its QFN-48, not wanted for now.
+- `Library/LICENSES.md` says what is Seeed's; `web/pack_library.py` packs it too.
+- `docs/cover.py` draws the XIAO in place of the nRF54L15; `cover.png` itself hasn't been drawn again.
+- Left: the toggle switch is approximate, and where `KiCadAntenna` came from isn't known.
+- No saved field. Tests: `tests/starter_library.rs`, which failed on each of these faults first.

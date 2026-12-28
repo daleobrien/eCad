@@ -38,11 +38,18 @@ on the 10 mm grid:
 | Transistors, FET | BC817, BC846AB, BC807AB, BC856, M15N60 |
 | Switches | push buttons, toggle SPST, slide SPDT |
 | Connectors | 2.54 mm headers 1x01 to 2x10, Cortex SWD 2x05, JST PH, screw terminals |
-| ICs | Nordic nRF54L15 (QFN48), pins grouped by function |
+| ICs | Seeed Studio XIAO nRF54LM20A, soldered flat |
+| Battery | LiPo cell on a JST PH connector |
 
-Check pinouts against the datasheet before ordering boards: the diodes put the
-cathode on pin 1, and the nRF54L15 pin numbers come from a published QFN48 board
-schematic.
+Check pinouts against the datasheet before ordering boards. The diodes put
+the cathode on pin 1. LiPo cells aren't all wired the same way round, so check
+yours against the connector: pin 1 is +. The toggle switch's footprint is
+approximate.
+
+Every part's pins and pads are checked by
+`crates/ecad-core/tests/starter_library.rs`. What came from someone else, and
+its licence, is in [`Library/LICENSES.md`](../Library/LICENSES.md); the rest
+is eCad's, under its MIT licence.
 
 ## Making new parts
 

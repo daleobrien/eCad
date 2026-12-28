@@ -192,7 +192,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 17: a starter library for home projects
 
-- [ ] **M1–M6:** the library eCad ships with, grown from 54 parts to about
+- [ ] **M1–M6** (M1 done)**:** the library eCad ships with, grown from 54 parts to about
   150: passives by value, maker boards (XIAO, Pico, ESP32, Arduino), power,
   connectors and everyday chips. First the faults in today's library, and
   updates that reach people who already have eCad. The plan is

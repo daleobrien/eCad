@@ -1,5 +1,6 @@
 //! Manufacturing export: Gerber X2 copper, mask, paste, silkscreen and outline
-//! layers, an Excellon drill file, and the assembly files (positions + BOM).
+//! layers, an Excellon drill file, and the assembly files (positions + BOM,
+//! with LCSC numbers from `lcsc.rs`).
 //!
 //! Silkscreen text (the footprints' own, as the board view shows it) is
 //! drawn with a stroke font (`font.rs`), mirrored on the bottom face. Its
@@ -8,6 +9,7 @@
 
 mod font;
 mod glyphs;
+mod lcsc;
 mod manufacturing;
 mod path;
 mod writer;

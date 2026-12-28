@@ -316,6 +316,7 @@ board Mounting Hole M2
   size 4 4
   round 4
   pitch 1
+  fitted no
   hole 2 2 2.2
 
 board Mounting Hole M2.5
@@ -324,6 +325,7 @@ board Mounting Hole M2.5
   size 5 5
   round 5
   pitch 1
+  fitted no
   hole 2.5 2.5 2.7
 
 board Mounting Hole M3
@@ -332,6 +334,7 @@ board Mounting Hole M3
   size 6 6
   round 6
   pitch 1
+  fitted no
   hole 3 3 3.2
 
 board Test Point 1.5mm
@@ -340,4 +343,5 @@ board Test Point 1.5mm
   size 1.5 1.5
   round 1.5
   pitch 1
+  fitted no
   dots 0.75 0.75 1.5 right 1

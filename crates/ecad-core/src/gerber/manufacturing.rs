@@ -310,17 +310,7 @@ pub fn manufacturing(
         } else {
             value
         };
-        let lcsc = info
-            .fields
-            .iter()
-            .find(|f| {
-                matches!(
-                    f.name.to_lowercase().as_str(),
-                    "lcsc" | "lcsc part #" | "lcsc part"
-                )
-            })
-            .map(|f| f.value.clone())
-            .unwrap_or_default();
+        let lcsc = lcsc::number(info, &comment);
         let key = format!("{comment}|{}|{lcsc}", info.footprint);
         bom.entry(key)
             .or_insert_with(|| BomLine {

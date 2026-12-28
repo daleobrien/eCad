@@ -22,7 +22,15 @@ const DOT_RADIUS: f64 = 0.15;
 
 /// The footprint of the board `block` describes.
 pub fn footprint(block: &Block) -> Result<Footprint> {
-    let once = ["description", "from", "size", "outline", "round", "pitch"];
+    let once = [
+        "description",
+        "from",
+        "size",
+        "outline",
+        "round",
+        "pitch",
+        "fitted",
+    ];
     let many = [
         "holes", "ovals", "slots", "pads", "dots", "hole", "mark", "line", "text", "usb",
         "antenna", "box",
@@ -59,7 +67,14 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
     if first.is_none() && !only_holes {
         bail!("{} has no pin 1", block.name);
     }
+    let fitted = match block.get("fitted") {
+        None => true,
+        Some("no") => false,
+        Some(other) => bail!("{}: fitted is \"no\", not {other}", block.name),
+    };
     footprint.attributes = FootprintAttributes {
+        exclude_from_bom: !fitted,
+        exclude_from_positions: !fitted,
         through_hole: footprint
             .pads
             .iter()
@@ -562,7 +577,9 @@ mod tests {
     fn a_board_may_be_only_a_hole() {
         let hole = made("  hole 5 5 3.2\n").unwrap();
         assert!(hole.pads.len() == 1 && hole.pads[0].unplated);
-        assert!(!hole.attributes.through_hole);
+        assert!(!hole.attributes.through_hole && !hole.attributes.exclude_from_bom);
+        let bare = made("  fitted no\n  hole 5 5 3.2\n").unwrap().attributes;
+        assert!(bare.exclude_from_bom && bare.exclude_from_positions);
     }
 
     #[test]
@@ -579,6 +596,7 @@ mod tests {
             "  slots 1 2 1.7 1 down 1\n",
             "  holes 1 2 1.7 1 down 1\n  round 1 2 up\n",
             "  holes 1 2 1.7 1 down 1\n  text 1 +\n",
+            "  holes 1 2 1.7 1 down 1\n  fitted yes\n",
         ] {
             assert!(made(wrong).is_err(), "{wrong}");
         }

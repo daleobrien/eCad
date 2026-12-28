@@ -38,6 +38,7 @@
 #     usb, antenna, box <x> <y> <across> <down>   drawn on it
 #     line <x> <y> <x> <y>  a line of ink, kept off the pads
 #     text <x> <y> <words>  words in ink, 1 mm high
+#     fitted no             a bare hole or pad: nothing to buy or place
 #   A pin given twice is two pads joined; pin 0 joins nothing.
 
 package DIP-8

@@ -285,7 +285,7 @@ part Crystals/16MHz
   pin 2 ~ passive
 
 part Connectors/USB/USB-C
-  description USB-C socket with USB 2.0 data. CC1 and CC2 each need their own 5.1 kΩ to ground, or a C to C cable gives no power
+  description USB-C socket with USB 2.0 data. Join both D+ pins, and both D-, so a plug works either way up. CC1 and CC2 each need their own 5.1 kΩ to ground, or a C to C cable gives no power
   maker GCT
   datasheet https://gct.co/files/drawings/usb4105.pdf
   checked USB4105, rev. B4
@@ -293,13 +293,17 @@ part Connectors/USB/USB-C
   in USB-C 2.0 USB4105 as -
   pin 1 GND ground
   pin 2 VBUS passive
-  pin 3 CC1 passive
-  pin 4 D+ passive
+  pin 3 SBU2 passive
+  pin 4 CC1 passive
   pin 5 D- passive
-  pin 6 SBU1 passive
-  pin 7 CC2 passive
-  pin 8 SBU2 passive
-  pin 9 SHIELD passive
+  pin 6 D+ passive
+  pin 7 D- passive
+  pin 8 D+ passive
+  pin 9 SBU1 passive
+  pin 10 CC2 passive
+  pin 11 VBUS passive
+  pin 12 GND ground
+  pin 13 SHIELD passive
   fact pull-down 5.1k on CC1, CC2 | USB Type-C: it asks for 5 V
 
 part Connectors/USB/USB-C power only
@@ -313,7 +317,9 @@ part Connectors/USB/USB-C power only
   pin 2 VBUS passive
   pin 3 CC1 passive
   pin 4 CC2 passive
-  pin 5 SHIELD passive
+  pin 5 VBUS passive
+  pin 6 GND ground
+  pin 7 SHIELD passive
   fact pull-down 5.1k on CC1, CC2 | USB Type-C: it asks for 5 V
 
 part Connectors/USB/Micro-USB
@@ -783,7 +789,7 @@ part Switches/Rotary Encoder
   pin 5 S2 passive
 
 part Switches/Relay 5V
-  description Relay, 5 V coil (71 mA), switching up to 7 A at 28 V. Drive its coil with a transistor and a diode across it
+  description Relay, 5 V coil (71 mA), switching up to 7 A at 28 V. Drive its coil with a transistor and a diode across it. Check NO and NC with a meter first
   maker Songle
   datasheet https://www.circuitbasics.com/wp-content/uploads/2015/11/SRD-05VDC-SL-C-Datasheet.pdf
   checked SRD-05VDC-SL-C, pages 1 and 2. The sheet doesn't say its drawing is seen from below: try NO and NC with a meter first

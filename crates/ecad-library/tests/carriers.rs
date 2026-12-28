@@ -3,121 +3,37 @@
 //! interfaces, pass Check, and the holes made for them are where the makers'
 //! drawings put the pins.
 
+mod common;
+
 use std::collections::HashMap;
 
-use ecad_core::board::{Board, BoardPlacement, Footprint};
+use common::{carrier, Item};
+use ecad_core::board::Footprint;
 use ecad_core::geometry::Pt;
-use ecad_core::model::{Drawing, NetStyle, Page, PrimitiveKind, Size};
-use ecad_core::{checks, document, footprints, gerber, interface, no_connect, pin_net};
+use ecad_core::model::{Drawing, Size};
+use ecad_core::{checks, footprints, gerber};
 use ecad_library::library_folder;
 
-/// A part of the board: its library path, reference, and place on the board.
-type Item = (&'static str, &'static str, i32, Pt);
-
-/// `items` on a sheet and a board of `size`, with `ports` joined and the pins
-/// of each of `nets` on it. The pins left over are marked not connected.
-fn carrier(
-    size: Size,
-    items: &[Item],
-    ports: &[[(&str, &str); 2]],
-    nets: &[(&str, &[(&str, &str)])],
-) -> Drawing {
-    let mut drawing = Drawing::new_drawing();
-    drawing.sheet_size = Size::new(594.0, 420.0);
-    let mut board = Board {
-        outline: Board::rectangle(size, Pt::ORIGIN),
-        ..Board::default()
-    };
-    for (n, (path, prefix, index, at)) in items.iter().enumerate() {
-        let mut part = document::load_part(library_folder().join(path)).unwrap();
-        part.id = uuid::Uuid::new_v4();
-        let middle = Pt::new(110.0 + 170.0 * n as f64, 210.0);
-        for point in part.items.iter_mut().flat_map(|i| &mut i.points) {
-            *point = Pt::new(point.x + middle.x, point.y + middle.y);
-        }
-        let info = part.info.as_mut().unwrap();
-        assert_eq!(info.prefix, *prefix);
-        info.index = Some(*index);
-        board.placements.push(BoardPlacement {
-            id: uuid::Uuid::new_v4(),
-            part: part.id,
-            footprint: info.footprint.clone(),
-            offset: *at,
-            ..BoardPlacement::default()
-        });
-        drawing.pages[0].parts.push(part);
-    }
-    let mut page = Page::new("Board");
-    page.board = Some(board);
-    drawing.pages.push(page);
-
-    for pair in ports {
-        let placed = interface::ports(&drawing);
-        let [a, b] = pair.map(|(reference, port)| {
-            let is_it = |p: &&interface::Placed| p.reference == reference && p.port.name == port;
-            placed.iter().find(is_it).unwrap()
-        });
-        let done = interface::connect(&mut drawing, a, b).unwrap();
-        assert!(done.joined > 0, "{pair:?}: {:?}", done.problems);
-    }
-    let pins = |drawing: &Drawing, reference: &str| {
-        let is_it = |p: &&ecad_core::model::Part| {
-            p.info.as_ref().is_some_and(|i| i.reference() == reference)
-        };
-        let part = drawing.pages[0].parts.iter().find(is_it).unwrap();
-        let pins = part.items.iter().enumerate();
-        let pins = pins.filter(|(_, i)| i.kind == PrimitiveKind::Pin);
-        let pins: Vec<_> = pins.map(|(n, i)| (part.id, n, i.text.clone())).collect();
-        pins
-    };
-    for (net, on) in nets {
-        for (reference, name) in *on {
-            let mut found = false;
-            for (part, item, text) in pins(&drawing, reference) {
-                if text == *name {
-                    let style = match *net {
-                        // Its supply is a pin that takes 5 V or gives it, so
-                        // it takes a symbol to say it's fed.
-                        "5V" => NetStyle::PowerBar,
-                        _ => pin_net::label_style(&drawing, net),
-                    };
-                    found = pin_net::connect_pin(&mut drawing.pages[0], part, item, net, style);
-                    assert!(found, "{reference} {name}");
-                }
-            }
-            assert!(found, "{reference} has no {name}");
-        }
-    }
-    let netlist = ecad_core::netlist::Netlist::new(&drawing);
-    for (_, prefix, index, _) in items {
-        for (part, item, _) in pins(&drawing, &format!("{prefix}{index}")) {
-            let pin = ecad_core::netlist::ItemRef { part, item };
-            let joined = netlist.net_of.get(&pin);
-            if joined.is_none_or(|n| !netlist.nets[*n].is_named) {
-                no_connect::toggle(&mut drawing.pages[0], part, item);
-            }
-        }
-    }
-    drawing
-}
-
 /// A XIAO RP2040 on headers with a temperature sensor.
-pub fn xiao_carrier() -> Drawing {
+fn xiao_carrier() -> Drawing {
     carrier(
+        Size::new(594.0, 420.0),
         Size::new(56.0, 30.0),
         &[
-            (
-                "Boards/Seeed XIAO/XIAO-RP2040.DIP.ecadpart",
-                "U",
-                1,
-                Pt::new(13.0, 15.0),
-            ),
-            (
-                "Modules/Sensors/Adafruit BME280.ecadpart",
-                "U",
-                2,
-                Pt::new(40.0, 15.0),
-            ),
+            Item {
+                path: "Boards/Seeed XIAO/XIAO-RP2040.DIP",
+                index: 1,
+                sheet: Pt::new(110.0, 210.0),
+                board: Pt::new(13.0, 15.0),
+                ..Item::default()
+            },
+            Item {
+                path: "Modules/Sensors/Adafruit BME280",
+                index: 2,
+                sheet: Pt::new(280.0, 210.0),
+                board: Pt::new(40.0, 15.0),
+                ..Item::default()
+            },
         ],
         &[[("U1", "I2C"), ("U2", "I2C")]],
         &[
@@ -128,28 +44,32 @@ pub fn xiao_carrier() -> Drawing {
 }
 
 /// A Pico on headers with a display and a card.
-pub fn pico_carrier() -> Drawing {
+fn pico_carrier() -> Drawing {
     carrier(
+        Size::new(594.0, 420.0),
         Size::new(100.0, 60.0),
         &[
-            (
-                "Boards/Raspberry Pi/Pico.DIP.ecadpart",
-                "U",
-                1,
-                Pt::new(14.0, 30.0),
-            ),
-            (
-                "Modules/Displays/Adafruit OLED 0.96in.ecadpart",
-                "U",
-                2,
-                Pt::new(45.0, 38.0),
-            ),
-            (
-                "Modules/Storage/Adafruit microSD.ecadpart",
-                "U",
-                3,
-                Pt::new(81.0, 30.0),
-            ),
+            Item {
+                path: "Boards/Raspberry Pi/Pico.DIP",
+                index: 1,
+                sheet: Pt::new(110.0, 210.0),
+                board: Pt::new(14.0, 30.0),
+                ..Item::default()
+            },
+            Item {
+                path: "Modules/Displays/Adafruit OLED 0.96in",
+                index: 2,
+                sheet: Pt::new(280.0, 210.0),
+                board: Pt::new(45.0, 38.0),
+                ..Item::default()
+            },
+            Item {
+                path: "Modules/Storage/Adafruit microSD",
+                index: 3,
+                sheet: Pt::new(450.0, 210.0),
+                board: Pt::new(81.0, 30.0),
+                ..Item::default()
+            },
         ],
         &[
             [("U1", "I2C0"), ("U2", "I2C")],

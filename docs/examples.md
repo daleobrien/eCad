@@ -29,7 +29,7 @@ the app shows those built in: raise it only if old apps couldn't read the list.
   which lets any web page read them: with `curl` on a desktop, and `fetch` in a
   browser. GitHub keeps a copy for about five minutes.
 - `Samples/` has copies of the ones built in. After changing one in the repo,
-  copy its `.ecad` and `.svg` and the `index.json`; a test in `ecad-examples`
+  copy its `.ecad` and `.svg`, and its entry in `index.json`; a test in `ecad-examples`
   fails if a picture isn't its drawing's. The built-in list must name only what's
   built in (a test in `examples.rs`).
 - To try a list that isn't pushed, on a desktop:
@@ -43,11 +43,29 @@ the app shows those built in: raise it only if old apps couldn't read the list.
 
 ## Recipes
 
-The first three boards were drawn from code, `ecad-examples/src/recipes.rs`:
+All but XIAO Weather are drawn from text, a file each in
+`ecad-examples/recipes/`: the board's size, then its parts in groups, each with
+its nets.
 
-```bash
-cargo run --release -p ecad-examples -- draw ../ecad-examples night-light
+```
+group Charger
+note 0.6 A: use a cell of 600 mAh or more.
+U1 ICs/Battery Chargers/TP4056.SOIC-8-EP : VCC=VBUS GND=GND PROG=PROG
+R3 r0603 = 2kΩ near U1.PROG : PROG GND
+J2 Connectors/JST PH/JST PH 2P @ 30 T : BAT GND
 ```
 
-It draws and routes the board afresh, over what's there. A new example can as
-well be drawn by hand in eCad.
+What can be said, and the short names for common parts, are at the top of
+`src/recipe.rs`. A part with no `@` is placed by what it connects to.
+
+```bash
+cargo run --release -p ecad-examples -- place ../ecad-examples lipo-power
+cargo run --release -p ecad-examples -- draw ../ecad-examples lipo-power
+```
+
+`place` shows where the parts go, in a second or two. `draw` routes it as well,
+over what's there, trying other placements until Check has nothing to say; it
+prints what's still wrong if none will do. With no name after the folder it
+does them all, which takes several minutes. Then run `build`.
+
+A new example can as well be drawn by hand in eCad.

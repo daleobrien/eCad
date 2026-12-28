@@ -1426,3 +1426,44 @@ part Modules/Espressif/ESP32-C3-MINI-1
   fact supply 3..3.6V on 3V3 | datasheet v2.3, recommended operating conditions
   fact 100nF on 3V3 | datasheet v2.3, peripheral schematic
   fact pull-up 10k on EN | datasheet v2.3, peripheral schematic
+
+part Modules/Motor Drivers/A4988 Carrier
+  description Stepper motor driver module (A4988, DRV8825 or TMC2209 of the same size), 8 to 35 V; put a big capacitor by VMOT
+  maker Pololu
+  datasheet https://www.pololu.com/product/1182
+  checked dimension diagram 0J1082 and product page
+  in A4988_Carrier as -
+  pin 1 EN input
+  pin 2 MS1 input
+  pin 3 MS2 input
+  pin 4 MS3 input
+  pin 5 RST input
+  pin 6 SLP input
+  pin 7 STEP input
+  pin 8 DIR input
+  pin 9 GND ground
+  pin 10 VDD power
+  pin 11 1B output
+  pin 12 1A output
+  pin 13 2A output
+  pin 14 2B output
+  pin 15 GND ground
+  pin 16 VMOT power
+  fact supply 3..5.5V on VDD | product page
+  fact supply 8..35V on VMOT | product page
+  fact 47uF on VMOT | product page
+
+part Modules/Sound/Adafruit MAX98357
+  description I2S amplifier breakout, 3 W for one speaker, which joins its own terminals
+  maker Adafruit
+  datasheet https://learn.adafruit.com/adafruit-max98357-i2s-class-d-mono-amp/pinouts
+  checked pinouts page and board file
+  in Adafruit_MAX98357 as -
+  pin 1 LRC input
+  pin 2 BCLK input
+  pin 3 DIN input
+  pin 4 GAIN input
+  pin 5 SD input
+  pin 6 GND ground
+  pin 7 VIN power
+  fact supply 2.5..5.5V on VIN | pinouts page

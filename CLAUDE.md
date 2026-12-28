@@ -48,7 +48,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `cargo run -p ecad-library -- build` (a test fails otherwise). `package.rs` draws
   footprints, `board.rs` whole boards', `part.rs` symbols, `symbol.rs` those drawn line by line in `symbols.txt`, `header.rs` pin headers. `tests/sample.rs` checks `Samples/xiao-weather`; `carrier.rs` puts parts on a sheet and a board from code. Never edit a file it makes.
 - `crates/ecad-examples/` — makes and checks the example boards, kept in a repo of their own
-  (`docs/examples.md`): `draw` from `recipes.rs`, `build` their pictures and `index.json`, `check`.
+  (`docs/examples.md`): `draw` from `recipes/*.txt` (read by `recipe.rs`; `sheet.rs` lays out the sheet, `place.rs` places the parts, `joints.rs` squares off sharp joints once it's routed), `build` their pictures and `index.json`, `check`.
   `Samples/` has copies of those built into the app. The app gets them with `examples.rs`
   and shows them with `sheet_view/examples_picker.rs`; the list is read by `ecad-core`'s `examples.rs`.
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):

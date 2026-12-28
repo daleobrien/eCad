@@ -1,0 +1,40 @@
+title Garage Door Controller
+board 76 56
+keepout Antenna 26 26 8 17
+holes M3 4
+power 5V 3V3
+gnd-gap 0.4
+width 5V=0.6 COM=1.5 NO=1.5
+
+group D1 Mini
+note Powered from its own USB socket.
+U1 Boards/ESP32/LOLIN D1 Mini @ L1 34 r3 : VBUS=5V GND=GND 3V3=3V3 D1/IO5/SCL=RELAY D5/IO14/SCK=SHUT D6/IO12/MISO=OPEN D2/IO4/SDA=BUTTON D7/IO13/MOSI=BEEP
+C1 cel = 100µF near U1.VBUS : 5V GND
+C2 c0603 = 100nF near U1.3V3 : 3V3 GND
+SW1 button @ 60 49 : BUTTON GND
+
+group Relay
+note Joins the two wires of the opener's wall button. Low voltage only.
+K1 Switches/Relay 5V @ 61 26 r1 : COM=COM NO=NO COIL1=5V COIL2=COIL
+J1 screw2 @ 61 B : COM NO
+Q1 nfet : G=GATE S=GND D=COIL
+R1 r0603 = 100Ω near Q1.G : RELAY GATE
+R2 r0603 = 10kΩ near Q1.G : GATE GND
+D1 Diodes/Signal/1N4148W near K1.COIL2 : 5V COIL
+R3 r0603 = 1kΩ : 5V ON
+D2 led : COIL ON
+
+group Door sensors
+note Reed switches that close when the door is shut, and when it's open.
+J2 screw2 @ 14 B : IN1 GND
+J3 screw2 @ 32 B : IN2 GND
+R4 r0603 = 10kΩ : 3V3 IN1
+R5 r0603 = 1kΩ : IN1 SHUT
+C3 c0603 = 100nF : SHUT GND
+R6 r0603 = 10kΩ : 3V3 IN2
+R7 r0603 = 1kΩ : IN2 OPEN
+C4 c0603 = 100nF : OPEN GND
+
+group Warning beep
+BZ1 Sound/Buzzer : BUZZ GND
+R8 r0603 = 100Ω : BEEP BUZZ

@@ -435,7 +435,7 @@ mod tests {
         let shown = picker.shown();
         assert!(!shown.is_empty());
         assert!(shown.iter().all(|e| picker.pictures.contains_key(&e.id)));
-        picker.edit.insert("blinker");
+        picker.edit.insert("macro pad");
         assert_eq!(picker.shown().len(), 1);
         assert!(picker.says().contains("Looking"));
         picker.from = Source::Web;

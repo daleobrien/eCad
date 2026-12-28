@@ -1,0 +1,44 @@
+title Plant Waterer
+seed 40
+gap 0.8
+board 72 54
+holes M3 4
+power 5V VBUS 3V3 VXIAO
+current VBUS=2 5V=2 PUMP1=0.6 PUMP2=0.6 VXIAO=0.5
+pour VBUS top 5.5 21 9 12
+
+group Power
+note 5 V from USB-C, for the pumps too. D1 keeps it out of a computer on the XIAO's own socket.
+J1 usbc-power @ L0.5 27 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+F1 Fuses/2A.1206 near J1.VBUS : VBUS 5V
+C1 cel = 100µF : 5V GND
+D1 Diodes/Schottky/SS14.SMA : VXIAO 5V
+
+group XIAO
+U1 Boards/Seeed XIAO/XIAO-ESP32-C3.DIP @ 36 T1 : VBUS=VXIAO GND=GND 3V3_OUT=3V3 D1/A1=SOIL1 D2/A2=SOIL2 D3/A3=FLOAT D4/SDA=RUN1 D5/SCL=RUN2 D7/RX=BUTTON D10/MOSI=STATUS
+C2 c0805 = 10µF near U1.3V3_OUT : 3V3 GND
+SW1 button @ 62 27 r1 : BUTTON GND
+R3 r0603 = 1kΩ : STATUS LED
+D2 led near R3.#2 : GND LED
+
+group Sensors
+note Capacitive soil sensors, 3.3 V. The float switch closes while there's water.
+J2 Connectors/JST PH/JST PH 3P @ 16 T : GND 3V3 SOIL1
+J3 Connectors/JST PH/JST PH 3P @ 56 T : GND 3V3 SOIL2
+J4 Connectors/JST PH/JST PH 2P @ R 38 r1 : FLOAT GND
+R4 r0603 = 10kΩ : 3V3 FLOAT
+
+group Pumps
+note Small 5 V pumps, up to 0.6 A each. The diodes take their kick.
+Q1 nfet : G=GATE1 S=GND D=PUMP1
+R5 r0603 = 100Ω near Q1.G : RUN1 GATE1
+R6 r0603 = 10kΩ near Q1.G : GATE1 GND
+D3 Diodes/Schottky/SS14.SMA near J5.#2 : 5V PUMP1
+J5 screw2 @ 24 B : 5V PUMP1
+Q2 nfet : G=GATE2 S=GND D=PUMP2
+R7 r0603 = 100Ω near Q2.G : RUN2 GATE2
+R8 r0603 = 10kΩ near Q2.G : GATE2 GND
+D4 Diodes/Schottky/SS14.SMA near J6.#2 : 5V PUMP2
+J6 screw2 @ 48 B : 5V PUMP2

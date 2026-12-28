@@ -1,0 +1,27 @@
+title Battery Temperature Sensor
+board 44 58
+holes M2.5 3
+power VBAT 3V3 BAT
+width VBAT=0.6 BAT=0.6 3V3=0.4
+
+group XIAO
+note Charges the battery from its own USB-C socket.
+U1 Boards/Seeed XIAO/XIAO-ESP32-C6.SMD @ 22 T1 : 3V3_OUT=3V3 GND=GND D4/SDA=SDA D5/SCL=SCL D0/A0=LEVEL D1/A1=BUTTON VBAT=VBAT
+C1 c0805 = 10µF near U1.#12 : 3V3 GND
+SW2 tiny-button : BUTTON GND
+
+group Battery
+note One 3.7 V LiPo cell with its own protection. Check which way round its plug is.
+J1 Connectors/JST PH/JST PH 2P @ L 24 r3 : BAT GND
+SW1 Switches/Slide SPDT : #2=BAT #1=VBAT
+
+group Battery level
+note Half the battery's voltage, for A0 to read.
+R1 r0603 = 220kΩ : VBAT LEVEL
+R2 r0603 = 220kΩ : LEVEL GND
+C2 c0603 = 100nF : LEVEL GND
+
+group Sensor
+note Away from the XIAO, whose warmth would spoil the reading.
+U2 Modules/Sensors/Adafruit BME280 @ 22 B : VIN=3V3 GND=GND SCK/SCL=SCL SDI/SDA=SDA
+J2 qwiic @ R-0.4 30 r1 : GND 3V3 SDA SCL

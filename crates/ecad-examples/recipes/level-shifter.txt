@@ -1,0 +1,28 @@
+title Level Shifter
+seed 40
+board 30 24
+power LV HV
+width LV=0.4 HV=0.4
+
+group Low side
+note 1.8 to 3.3 V.
+J1 Connectors/Pin Header 2.54mm/1x06 @ L-0.3 12 : LV GND L1 L2 L3 L4
+
+group High side
+note 3.3 to 5 V.
+J2 Connectors/Pin Header 2.54mm/1x06 @ R-0.3 12 r2 : H4 H3 H2 H1 GND HV
+
+group Shifters
+note Either side pulling low turns its MOSFET on and pulls the other low. For I2C, or other signals up to about 400 kHz.
+Q1 FET/N Channel/BSS138.SOT-23 : G=LV S=L1 D=H1
+R1 r0603 = 10kΩ near Q1.S : LV L1
+R2 r0603 = 10kΩ near Q1.D : HV H1
+Q2 FET/N Channel/BSS138.SOT-23 : G=LV S=L2 D=H2
+R3 r0603 = 10kΩ near Q2.S : LV L2
+R4 r0603 = 10kΩ near Q2.D : HV H2
+Q3 FET/N Channel/BSS138.SOT-23 : G=LV S=L3 D=H3
+R5 r0603 = 10kΩ near Q3.S : LV L3
+R6 r0603 = 10kΩ near Q3.D : HV H3
+Q4 FET/N Channel/BSS138.SOT-23 : G=LV S=L4 D=H4
+R7 r0603 = 10kΩ near Q4.S : LV L4
+R8 r0603 = 10kΩ near Q4.D : HV H4

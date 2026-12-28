@@ -1,0 +1,50 @@
+title Three-Axis Stepper Board
+board 100 92
+holes M3 4
+power 12V 5V
+current 12V=4 5V=0.3
+pour 12V top
+
+group Power
+note 12 V. The Nano's own regulator makes the 5 V for the driver modules.
+J1 screw2 @ L 58 r3 : 12V GND
+C1 cel8 = 470µF : 12V GND
+R1 r0805 = 2.2kΩ : 12V PWR
+D1 led : GND PWR
+
+group Nano
+note Its pins are the ones GRBL uses.
+U1 Boards/Arduino/Nano @ 50 T1 : VIN=12V 5V=5V GND=GND D2=STEPX D3=STEPY D4=STEPZ D5=DIRX D6=DIRY D7=DIRZ D8=EN D9=STOPX D10/SS=STOPY D12/MISO=STOPZ D11/MOSI=SPINDLE
+R2 r0603 = 10kΩ : 5V EN
+J2 Connectors/Pin Header 2.54mm/1x02 @ 71 88.5 r1 : SPINDLE GND
+
+group X axis
+note A4988 or DRV8825 modules, on sockets. The jumpers choose its microsteps: all three give sixteenths.
+U2 Modules/Motor Drivers/A4988 Carrier @ 20 32 : EN=EN MS1=MSAX MS2=MSBX MS3=MSCX RST=RSTX SLP=RSTX STEP=STEPX DIR=DIRX GND=GND VDD=5V VMOT=12V 1A=A1X 1B=B1X 2A=A2X 2B=B2X
+C2 cel = 47µF near U2.VMOT : 12V GND
+C3 c0603 = 100nF near U2.VDD : 5V GND
+J3 Connectors/Pin Header 2.54mm/2x03 near U2.MS2 : 5V MSAX 5V MSBX 5V MSCX
+J4 Connectors/JST XH/JST XH 4P @ 23 B1 : B2X A2X A1X B1X
+J5 Connectors/JST XH/JST XH 2P @ 16 T1 r2 : STOPX GND
+C8 c0603 = 100nF near J5.#1 : STOPX GND
+
+group Y axis
+note As the X axis.
+U3 Modules/Motor Drivers/A4988 Carrier @ 50 32 : EN=EN MS1=MSAY MS2=MSBY MS3=MSCY RST=RSTY SLP=RSTY STEP=STEPY DIR=DIRY GND=GND VDD=5V VMOT=12V 1A=A1Y 1B=B1Y 2A=A2Y 2B=B2Y
+C4 cel = 47µF near U3.VMOT : 12V GND
+C5 c0603 = 100nF near U3.VDD : 5V GND
+J6 Connectors/Pin Header 2.54mm/2x03 near U3.MS2 : 5V MSAY 5V MSBY 5V MSCY
+J7 Connectors/JST XH/JST XH 4P @ 53 B1 : B2Y A2Y A1Y B1Y
+J8 Connectors/JST XH/JST XH 2P @ 30 T1 r2 : STOPY GND
+C9 c0603 = 100nF near J8.#1 : STOPY GND
+
+group Z axis
+note As the X axis.
+U4 Modules/Motor Drivers/A4988 Carrier @ 80 32 : EN=EN MS1=MSAZ MS2=MSBZ MS3=MSCZ RST=RSTZ SLP=RSTZ STEP=STEPZ DIR=DIRZ GND=GND VDD=5V VMOT=12V 1A=A1Z 1B=B1Z 2A=A2Z 2B=B2Z
+C6 cel = 47µF near U4.VMOT : 12V GND
+C7 c0603 = 100nF near U4.VDD : 5V GND
+J9 Connectors/Pin Header 2.54mm/2x03 near U4.MS2 : 5V MSAZ 5V MSBZ 5V MSCZ
+J10 Connectors/JST XH/JST XH 4P @ 83 B1 : B2Z A2Z A1Z B1Z
+J11 Connectors/JST XH/JST XH 2P @ 84 T1 r2 : STOPZ GND
+C10 c0603 = 100nF near J11.#1 : STOPZ GND
+

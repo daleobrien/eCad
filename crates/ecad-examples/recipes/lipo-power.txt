@@ -1,0 +1,37 @@
+title LiPo Charger and 5 V Supply
+board 60 34
+holes M2.5 3.2
+power VBUS BAT BSW 5V
+current VBUS=1 BAT=2 BSW=2 SW=2 5V=1
+
+group USB-C in
+J1 usbc-power @ L0.5 17 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+
+group Charger
+note 0.6 A: use a cell of 600 mAh or more. For 1 A make R3 1.2 kΩ. Red is charging, green is full.
+U1 ICs/Battery Chargers/TP4056.SOIC-8-EP : VCC=VBUS CE=VBUS GND=GND TEMP=GND PROG=PROG BAT=BAT /CHRG=CHRG /STDBY=FULL PAD=GND
+R3 r0603 = 2kΩ near U1.PROG : PROG GND
+C1 c0805 = 10µF near U1.VCC : VBUS GND
+C2 c0805 = 10µF near U1.BAT : BAT GND
+R4 r0603 = 1kΩ : VBUS LED1
+D1 Diodes/LED/LED Red.0603 : CHRG LED1
+R5 r0603 = 1kΩ : VBUS LED2
+D2 led : FULL LED2
+
+group Battery
+note One 3.7 V LiPo cell. It must have its own protection: nothing here stops it running too low. Check which way round its plug is.
+J2 Connectors/JST PH/JST PH 2P @ 30 T : BAT GND
+SW1 Switches/Toggle SPST @ 32 7 : BAT BSW
+
+group 5 V out
+note Up to about 0.8 A.
+U2 ICs/Regulators/MT3608.SOT-23-6 : VIN=BSW EN=BSW GND=GND SW=SW FB=FB
+L1 Inductors/Power/22µH near U2.SW : BSW SW
+D3 Diodes/Schottky/SS34.SMC near U2.SW : 5V SW
+C3 c1206 = 22µF near U2.VIN : BSW GND
+C4 c1206 = 22µF near D3.#1 : 5V GND
+R6 r0603 = 110kΩ near U2.FB : 5V FB
+R7 r0603 = 15kΩ near U2.FB : FB GND
+J3 screw2 @ R 17 r1 : 5V GND

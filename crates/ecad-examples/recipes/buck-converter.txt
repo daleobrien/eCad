@@ -1,0 +1,25 @@
+title Adjustable Buck Converter
+board 64 38
+holes M3 4
+power VIN VOUT
+current VIN=3 VOUT=3 SW=3
+
+group In
+note 5 to 28 V, at least 2 V above what comes out.
+J1 screw2 @ L 19 r3 : VIN GND
+C1 cel8 = 470µF 35V near U1.VIN : VIN GND
+C2 c1206 = 1µF near U1.VIN : VIN GND
+
+group Converter
+note RV1 sets it, from 1.2 to 13 V. Up to 2 A as it is, 3 A with a heatsink.
+U1 ICs/Regulators/LM2596S-ADJ.TO-263-5 @ 24 28 r1 : VIN=VIN OUT=SW GND=GND FB=FB ON//OFF=GND TAB=GND
+D1 Diodes/Schottky/SS34.SMC near U1.OUT : SW GND
+L1 Inductors/Power/33µH near U1.OUT : SW VOUT
+R1 r0805 = 1kΩ near U1.FB : FB GND
+RV1 Resistors/Variable/Trimmer = 10kΩ near U1.FB : VOUT FB FB
+
+group Out
+J2 screw2 @ R 19 r1 : VOUT GND
+C3 cel8 = 470µF 35V near J2.#1 : VOUT GND
+R2 r0805 = 2.2kΩ : VOUT PWR
+D2 led : GND PWR

@@ -33,19 +33,20 @@ on the 10 mm grid:
 | ------ | ----- |
 | Resistors | Any value in 0402, 0603, 0805, 1206 or on legs; a trimmer and a potentiometer |
 | Capacitors | Ceramics of any value in 0402 to 1206 or on legs (5 and 2.5 mm); 10µF, 100µF and 470µF electrolytics |
-| Inductors, Ferrite Beads, Fuses | 2.2µH to 10µH, 600Ω @ 100 MHz, 500mA and 2A |
+| Inductors, Ferrite Beads, Fuses | 2.2µH to 10µH; 22µH 1.5 A and 33µH 3 A for power, 600Ω @ 100 MHz, 500mA and 2A |
 | Crystals | 32 MHz (2016), 32.768 kHz (2012), 12 and 16 MHz on legs |
-| Diodes | 1N4148, 1N4007, 1N5819 and SS14; 1N4148W, B5819W Schottky, BZT52C3V3 Zener |
+| Diodes | 1N4148, 1N4007, 1N5819, SS14 and SS34; 1N4148W, B5819W Schottky, BZT52C3V3 Zener |
 | Diodes/LED | red, green, yellow, blue and white in 0603, 3 mm and 5 mm; RGB 5 mm; WS2812B |
 | Transistors, FET | 2N3904, 2N3906, BC547, BC557, SS8050, BC817, BC846AB, BC807AB, BC856; 2N7002, BSS138, AO3400A, AO3401A, IRLZ44N, M15N60 |
-| Switches | push buttons, toggle SPST, slide SPDT, rotary encoder, 5 V relay |
+| Switches | push buttons, key switch (MX, in a hot-swap socket), thumbstick, toggle SPST, slide SPDT, rotary encoder, 5 V relay |
 | Connectors | 2.54 mm headers, 1x01 to 1x20, 2x02 to 2x10 and 2x20, sockets for them, Cortex SWD 2x05, JST PH, JST XH 2 to 6 pins, JST SH (Qwiic, STEMMA QT), screw terminals, barrel jack, 3.5 mm audio, microSD |
 | Connectors/USB | USB-C with USB 2.0, USB-C for power only, micro-USB |
 | ICs | Seeed Studio XIAO nRF54L15 and nRF54LM20A, soldered flat |
-| ICs/Timers, Op Amps, Comparators | NE555, LM358, MCP6002, LM393 |
-| ICs/Logic, IO Expanders, Memory | 74HC595, 74HC165, 74AHCT125, TXS0108E, PCF8574, MCP23017, 24LC256 |
-| ICs/Microcontrollers, Clocks, Drivers | ATmega328P, ATtiny85, DS3231, ULN2003A, DRV8833 |
-| ICs/Regulators | AP2112K-3.3, AMS1117-3.3 and -5.0, MCP1700-3.3, L7805 |
+| ICs/Timers, Op Amps, Comparators | NE555, LM358, MCP6002, TL072H, NE5532, LM393 |
+| ICs/Logic, IO Expanders, Memory | 74HC595, 74HC165, 74AHCT125, 74HC4051, TXS0108E, PCF8574, MCP23017, 24LC256 |
+| ICs/Microcontrollers, Clocks, Drivers | ATmega328P, ATtiny85, DS3231, ULN2003A, DRV8833, PCA9685 |
+| ICs/USB | CH340C (USB to serial), CH224K (asks a USB-C charger for more volts) |
+| ICs/Regulators | AP2112K-3.3, AMS1117-3.3 and -5.0, MCP1700-3.3, L7805; LM2596S-ADJ steps down, MT3608 up |
 | ICs/Battery Chargers, Protection | TP4056, MCP73831, USBLC6-2 |
 | Boards/Seeed XIAO | 13 XIAOs: SAMD21, RP2040, RP2350, RA4M1, MG24, nRF52840 and Plus, nRF54L15, ESP32-C3, C5, C6, S3 and S3 Plus |
 | Boards/Raspberry Pi | Pico, Pico W, Pico 2, Pico 2 W, and the Pi's 40-pin header |
@@ -53,9 +54,9 @@ on the 10 mm grid:
 | Boards/Espressif | ESP32-DevKitC, S3-DevKitC-1, C3-DevKitM-1, C6-DevKitC-1 |
 | Boards/ESP32 | ESP32-CAM, Waveshare ESP32-S3-Zero, LOLIN S2 Mini and D1 Mini |
 | Boards/Adafruit | Feather and QT Py, for any board of that shape |
-| Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1; Adafruit's BME280, MPU-6050, microSD and 0.96" OLED breakouts |
-| Battery | LiPo cell on a JST PH connector |
-| Sensors, Sound | DHT22, DS18B20, photoresistor, thermistor, buzzer |
+| Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1; Adafruit's BME280, MPU-6050, microSD and 0.96" OLED breakouts, and MAX98357 amplifier; A4988 stepper driver carrier |
+| Battery | LiPo cell on a JST PH connector, CR2032 holder |
+| Sensors, Sound | DHT22, DS18B20, TCRT5000, photoresistor, thermistor, buzzer |
 | Mechanical | mounting holes for M2, M2.5 and M3, test point |
 
 A chip that comes in several packages is a part for each, named for it:
@@ -97,11 +98,16 @@ the cathode on pin 1. LiPo cells aren't all wired the same way round, so check
 yours against the connector: pin 1 is +. Try these with a meter or a real
 part first, as their makers' drawings leave room for doubt:
 
-- the **relay**: which of its contacts is NO and which NC;
 - the **audio jack**: which pin is the tip and which the ring;
 - the **DHT22**: how deep its body is, and pin 3, which its datasheet calls
   both unused and ground;
 - the **toggle switch**: its footprint is approximate.
+
+The key switch's socket is soldered on the back, so flip the part to the back of
+the board: its box is then the switch, on the front. The thumbstick's four switch
+legs aren't said to be joined in pairs: use SWA and SWD, corner to corner. The
+stepper driver's pin names are the A4988's; others of its size name some
+differently.
 
 ### USB-C
 

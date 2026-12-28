@@ -24,7 +24,7 @@ pub struct Example {
     pub title: String,
     /// A sentence on what it is and what it shows.
     pub summary: String,
-    /// The heading it's listed under ("First boards").
+    /// The heading it's listed under ("Home and Wi-Fi").
     pub group: String,
     /// Other words it's found by.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::geometry::Pt;
 use crate::model::{Drawing, NetStyle, PrimitiveKind};
-use crate::netlist::{ItemRef, Netlist};
+use crate::netlist::{ItemRef, Net, Netlist};
 use crate::units::group_id;
 
 use crate::checks::Fix;
@@ -473,6 +473,19 @@ fn near(got: Option<f64>, wanted: Option<f64>) -> bool {
     }
 }
 
+/// Whether a USB-C socket's CC pin goes to a chip's own CC pin: one that
+/// asks for a voltage has the pull-downs inside.
+fn has_its_own(drawing: &Drawing, net: &Net, part: Uuid, pin: &str) -> bool {
+    matches!(pin, "CC" | "CC1" | "CC2")
+        && net.pins.iter().filter(|on| on.part != part).any(|on| {
+            let mut parts = drawing.pages.iter().flat_map(|page| &page.parts);
+            parts.find(|p| p.id == on.part).is_some_and(|p| {
+                let chip = p.info.as_ref().is_some_and(|info| info.prefix == "U");
+                chip && p.items[on.item].text.starts_with("CC")
+            })
+        })
+}
+
 /// Where the schematic in `drawing` falls short of what its parts know.
 pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
     let passives = passives(drawing, netlist);
@@ -680,6 +693,7 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
                                 to.ground
                             }
                         });
+                        let met = met || (!up && has_its_own(drawing, pin_net, part, &name));
                         if !met {
                             let size = ohms
                                 .map(|r| format!("{} ", show_value(r, "Ω")))

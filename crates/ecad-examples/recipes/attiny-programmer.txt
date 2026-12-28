@@ -1,0 +1,31 @@
+title ATtiny Programmer Shield
+board 53.34 68.58
+power 5V
+width 5V=0.6
+
+group Arduino Uno
+note Load Arduino's ArduinoISP sketch first, then fit J3.
+J1 Boards/Arduino/Uno Shield @ 26.67 37.465 open : 5V=5V GND=GND D13/SCK=SCK D12/MISO=MISO D11/MOSI=MOSI D10/SS=TARGET D9=BEAT D8=ERROR D7=BUSY RESET=UNO
+
+group ATtiny
+note The dot goes to the notch. A DIP-8 socket saves the chips' legs.
+U1 ICs/Microcontrollers/ATtiny85.DIP-8 @ 27 40 : VCC=5V GND=GND PB0/SDA=MOSI PB1=MISO PB2/SCL=SCK PB5//RESET=TARGET PB4=TEST
+C1 c0603 = 100nF near U1.VCC : 5V GND
+R1 r0805 = 10kΩ near U1.#1 : 5V TARGET
+J2 Connectors/Pin Header 2.54mm/2x03 @ 27 16 r1 : MISO 5V SCK MOSI TARGET GND
+
+group Stop the Uno resetting
+note With J3 fitted, C2 holds the Uno's reset while it programs.
+C2 cel = 10µF : HOLD GND
+J3 Connectors/Pin Header 2.54mm/1x02 : UNO HOLD
+
+group Lights
+note Ready, trouble, busy, and one on the ATtiny's PB4 to try a program with.
+R2 r0805 = 1kΩ : BEAT A1
+D1 Diodes/LED/LED Green.3mm @ 11 46 : GND A1
+R3 r0805 = 1kΩ : ERROR A2
+D2 Diodes/LED/LED Red.3mm @ 11 40 : GND A2
+R4 r0805 = 1kΩ : BUSY A3
+D3 Diodes/LED/LED Yellow.3mm @ 11 34 : GND A3
+R5 r0805 = 1kΩ : TEST A4
+D4 Diodes/LED/LED Blue.3mm @ 11 28 : GND A4

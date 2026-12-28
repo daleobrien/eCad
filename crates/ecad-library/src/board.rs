@@ -30,6 +30,7 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
         "round",
         "pitch",
         "fitted",
+        "courtyard",
     ];
     let many = [
         "holes", "ovals", "slots", "pads", "dots", "hole", "mark", "line", "text", "usb",
@@ -168,8 +169,14 @@ pub fn footprint(block: &Block) -> Result<Footprint> {
         let dot = dot.map(|at| circle(at, DOT_RADIUS));
         footprint.graphics.extend(dot);
     }
-    let courtyard = courtyard(&footprint);
-    footprint.graphics.push(courtyard);
+    match block.get("courtyard") {
+        None => {
+            let area = courtyard(&footprint);
+            footprint.graphics.push(area);
+        }
+        Some("no") => {}
+        Some(other) => bail!("{}: courtyard is \"no\", not {other}", block.name),
+    }
     Ok(footprint)
 }
 

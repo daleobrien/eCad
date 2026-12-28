@@ -39,6 +39,8 @@
 #     usb, antenna, box <x> <y> <across> <down>   drawn on it
 #     line <x> <y> <x> <y>  a line of ink, kept off the pads
 #     text <x> <y> <words>  words in ink, 1 mm high
+#     courtyard no          other parts may go inside its outline, as in a
+#                           shield
 #     fitted no             a bare hole or pad: nothing to buy or place
 #   A pin given twice is two pads the part itself joins, so no track has to:
 #   a socket's shell, but not its two VBUS contacts. Pin 0 joins nothing.
@@ -230,3 +232,32 @@ board SOT and TO/TO-92
   round 5.2 1.6 down
   pitch 2.54
   holes 0.06 2.6 1.6 0.8 right 1 2 3
+
+package ICs/TSSOP-28
+  description TSSOP, 28 pins, 0.65 mm pitch, 4.4 mm wide body
+  from JEDEC MO-153 AE, as NXP SOT361-1; pads as TI's PW packages, on TSSOP-16
+  pins 28
+  pitch 0.65
+  rows 5.8
+  pad 1.5 0.45
+  body 4.4 9.7
+
+package ICs/ESSOP-10
+  description SSOP, 10 pins, 1 mm pitch, with a pad under it to join to ground
+  from WCH ESSOP10, in CH224 datasheet 1F, page 8; pads as SOIC's, whose rows are as far apart
+  pins 10
+  pitch 1
+  rows 5.4
+  pad 1.55 0.6
+  body 3.9 5
+  middle 11 2.3 3.2
+
+package SOT and TO/TO-263-5
+  description TO-263-5 (D2PAK), 5 pins, 1.7 mm pitch, on a big pad for its heat
+  from TI KTT0005B, land pattern, in SNVS124G, page 45
+  pitch 1.7
+  rows 10.675
+  pad 2.16 1.07
+  body 8.64 10.16
+  left 1 2 3 4 5
+  tab 6 6.99 10.8

@@ -8,6 +8,7 @@ use std::path::Path;
 
 use anyhow::{bail, ensure, Context, Result};
 use ecad_core::examples::{read_index, write_index, Example, INDEX};
+use ecad_core::model::Drawing;
 use ecad_core::{checks, document, footprints, gerber, pour};
 use ecad_library::library_folder;
 use serde::Deserialize;
@@ -90,14 +91,21 @@ fn one(folder: &Path, id: &str) -> Result<(Example, String)> {
 fn examine(id: &str, bytes: &[u8]) -> Result<String> {
     let drawing = document::read_drawing(bytes)?;
     let footprints = footprints::for_board(&drawing, Some(&library_folder()));
-    let fills = pour::fill_board(&drawing, &footprints);
-    let report = checks::run(&drawing, &footprints, Some(&fills));
-    let open: Vec<_> = report.open.iter().map(|i| i.message.as_str()).collect();
-    ensure!(open.is_empty(), "Check finds:\n{}", open.join("\n"));
-    ensure!(report.unrouted == 0, "{} to route", report.unrouted);
+    let wrong = problems(&drawing);
+    ensure!(wrong.is_empty(), "Check finds:\n{}", wrong.join("\n"));
     ensure!(drawing.swapped.is_empty(), "swapped pins still marked");
     gerber::manufacturing(&drawing, &footprints, id).context("its manufacturing files")?;
     picture::draw(&drawing, &footprints)
+}
+
+/// What Check has to say, and what's left to route.
+pub fn problems(drawing: &Drawing) -> Vec<String> {
+    let footprints = footprints::for_board(drawing, Some(&library_folder()));
+    let fills = pour::fill_board(drawing, &footprints);
+    let report = checks::run(drawing, &footprints, Some(&fills));
+    let open = report.open.iter().map(|i| i.message.clone());
+    let left = (0..report.unrouted).map(|_| "a connection to route".to_string());
+    open.chain(left).collect()
 }
 
 /// The files in `folder` that aren't as [`make`] has them.
@@ -112,7 +120,7 @@ pub fn behind(folder: &Path, made: &[Made]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{draw, recipes};
+    use crate::{draw, recipe};
 
     /// Those that come with eCad, copies of the repo's.
     #[test]
@@ -132,13 +140,21 @@ mod tests {
     /// With the parts and nets joined, before a track is laid.
     #[test]
     fn every_recipe_passes_check_but_for_its_routes() {
-        for recipe in recipes::all() {
-            let drawing = draw::unrouted(&recipe);
-            let footprints = footprints::for_board(&drawing, Some(&library_folder()));
-            let report = checks::run(&drawing, &footprints, None);
-            let open: Vec<_> = report.open.iter().map(|i| &i.message).collect();
-            assert!(open.is_empty(), "{}: {open:#?}", recipe.id);
-            assert!(report.unrouted > 0);
-        }
+        let recipes = recipe::all().unwrap();
+        // A second or two each, so a few at a time.
+        std::thread::scope(|scope| {
+            for some in recipes.chunks(recipes.len().div_ceil(6)) {
+                scope.spawn(move || some.iter().for_each(passes_unrouted));
+            }
+        });
+    }
+
+    fn passes_unrouted(recipe: &recipe::Recipe) {
+        let drawing = draw::unrouted(recipe, 0).unwrap();
+        let footprints = footprints::for_board(&drawing, Some(&library_folder()));
+        let report = checks::run(&drawing, &footprints, None);
+        let open: Vec<_> = report.open.iter().map(|i| &i.message).collect();
+        assert!(open.is_empty(), "{}: {open:#?}", recipe.id);
+        assert!(report.unrouted > 0);
     }
 }

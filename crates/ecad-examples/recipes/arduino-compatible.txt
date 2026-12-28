@@ -1,0 +1,65 @@
+title Arduino-Compatible Board
+board 53.34 68.58
+power 5V VIN VBUS VBARREL 3V3
+current 5V=0.8 VIN=0.8 VBUS=0.5 VBARREL=0.8
+
+group USB
+note D1 keeps the board's 5 V out of the computer.
+J2 usbc @ 38.1 T0.5 r2 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 D+=D+ D-=D- SHIELD=GND
+R1 r0603 = 5.1kΩ near J2.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J2.CC2 : CC2 GND
+D1 Diodes/Schottky/SS14.SMA : 5V VBUS
+
+group USB to serial
+U2 cusb near J2.D+ : GND=GND VCC=5V V3=V3 UD+=D+ UD-=D- TXD=TXO RXD=RXO DTR#=DTR
+C1 c0603 = 100nF near U2.VCC : 5V GND
+C2 c0603 = 100nF near U2.V3 : V3 GND
+R3 r0603 = 1kΩ : TXO D0
+R4 r0603 = 1kΩ : RXO D1
+
+group Power
+note 7 to 12 V, + in the middle. D2 is for a plug the wrong way round.
+J3 Connectors/Barrel Jack @ 9 T1 r2 : VBARREL GND -
+D2 Diodes/Schottky/SS14.SMA : VIN VBARREL
+U3 ICs/Regulators/AMS1117-5.0.SOT-223 : VIN=VIN VOUT=5V GND=GND
+C3 c0805 = 10µF near U3.VIN : VIN GND
+C4 c1206 = 22µF near U3.VOUT : 5V GND
+
+group 3.3 V
+U4 ICs/Regulators/AP2112K-3.3.SOT-23-5 : VIN=5V EN=5V GND=GND VOUT=3V3
+C5 c0603 = 1µF near U4.VIN : 5V GND
+C6 c0603 = 1µF near U4.VOUT : 3V3 GND
+
+group Lights
+R5 r0603 = 1kΩ : 5V PWR
+D3 led : GND PWR
+R7 r0603 = 1kΩ : D13 LED
+D4 led : GND LED
+
+group ATmega328P
+note Give a blank chip its bootloader through J4, from another Arduino.
+U1 ICs/Microcontrollers/ATmega328P.TQFP-32 @ 27 30 : VCC=5V AVCC=5V GND=GND AREF=AREF PC6//RESET=RESET PB6/XTAL1=X1 PB7/XTAL2=X2 PD0/RXD=D0 PD1/TXD=D1 PD2=D2 PD3=D3 PD4=D4
+  PD5=D5 PD6=D6 PD7=D7 PB0=D8 PB1=D9 PB2//SS=D10 PB3/MOSI=D11 PB4/MISO=D12 PB5/SCK=D13 PC0=A0 PC1=A1 PC2=A2 PC3=A3 PC4/SDA=A4 PC5/SCL=A5
+C7 c0603 = 100nF near U1.#4 : 5V GND
+C8 c0603 = 100nF near U1.AVCC : 5V GND
+C9 c0603 = 100nF near U1.AREF : AREF GND
+
+group Clock and reset
+Y1 Crystals/16MHz.HC-49S near U1.PB6/XTAL1 : X1 X2
+C10 c0603 = 22pF near Y1.#1 : X1 GND
+C11 c0603 = 22pF near Y1.#2 : X2 GND
+R6 r0603 = 10kΩ : 5V RESET
+C12 c0603 = 100nF : DTR RESET
+SW1 button @ 26.7 50 : RESET GND
+
+group Headers
+note In an Uno's places, so its shields fit.
+J1 Connectors/Pin Socket 2.54mm/1x08 @ 2.54 31.75 : - 5V RESET 3V3 5V GND GND VIN
+J5 Connectors/Pin Socket 2.54mm/1x06 @ 2.54 11.43 : A0 A1 A2 A3 A4 A5
+J6 Connectors/Pin Socket 2.54mm/1x08 @ 50.8 13.97 r2 : D0 D1 D2 D3 D4 D5 D6 D7
+J7 Connectors/Pin Socket 2.54mm/1x10 @ 50.8 38.354 r2 : D8 D9 D10 D11 D12 D13 GND AREF A4 A5
+J4 Connectors/Pin Header 2.54mm/2x03 @ 27 12 r1 : D12 5V D13 D11 RESET GND
+
+group Mounting holes
+H1 Mechanical/Mounting Hole M3 @ 35.56 2.54 open
+H2 Mechanical/Mounting Hole M3 @ 7.62 2.54 open

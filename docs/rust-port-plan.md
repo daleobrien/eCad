@@ -1403,3 +1403,13 @@ Entries up to 2026-12-19 are in
 - `sheet_view/overlay.rs` is what the picker shares with the command palette.
 - Tried on a Mac and in a browser with a list on this computer, with the list missing, and with an entry too new. The repo is public, and both read the list, pictures and drawings from it; the website itself isn't deployed with this yet. None of the boards has been made, and the dice's program hasn't been compiled.
 - No saved field. Tests: in `examples.rs` (both), `examples_picker.rs`, `ecad-examples/src/list.rs`.
+
+### 2026-12-29 — Thirty examples people build
+
+- The three starter boards made way for 30: home and Wi-Fi, keyboards and controls, dev boards and tools, robots and motors, power, sound and displays. XIAO Weather stays. `Samples/` has four: LED Strip Controller, XIAO Weather, Macro Pad and Breadboard Power Supply.
+- `ecad-examples` draws them from text, `recipes/*.txt` (`recipe.rs` says how they're written), in place of `recipes.rs`. `sheet.rs` lays out the sheet in groups, two parts joined only to each other drawn end to end; `place.rs` places the parts by annealing; `draw.rs` routes, trying other placements until Check has nothing to say; `joints.rs` squares off tracks that meet at less than a right angle.
+- 17 parts more in the library, from their makers' datasheets (`docs/library.md`). The relay's NO and NC are sure now: Omron's G5LE-1, the same size and pins, says its drawing is from below. A shield's footprint can go without a courtyard (`courtyard no`), as parts go inside it.
+- `pin_net::label_at` turned a plain name on an upright pin back over its wire: a label's angle goes clockwise. Test: `a_plain_name_runs_on_past_the_stub_whichever_way_it_goes`.
+- Check no longer asks for 5.1 kΩ on a USB-C socket's CC pin that goes to a chip's own CC pin, as such a chip has them inside (`knowledge::has_its_own`). Test: `a_power_delivery_chip_has_the_pull_downs_inside`.
+- None of the boards has been made. Not pushed: the public list still has the first four.
+- No saved field.

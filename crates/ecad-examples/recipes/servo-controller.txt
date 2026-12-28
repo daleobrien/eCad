@@ -1,0 +1,65 @@
+title 16-Servo Controller
+board 104 46
+holes M3 4
+power 3V3 V+
+current V+=5
+pour V+ top
+
+group Servo power
+note 5 to 6 V, with enough current for the servos. Check + and - before switching on: nothing here stops it the wrong way round.
+J1 screw2 @ L 27 r3 : V+ GND
+C1 cel8 = 470µF @ 22 34 : V+ GND
+
+group Controller
+note Reached over I2C at 0x40. A jumper on J2 adds 1, 2 or 4, so up to eight boards share a bus.
+U1 ICs/Drivers/PCA9685.TSSOP-28 @ 56 31 r1 : VDD=3V3 VSS=GND SCL=SCL SDA=SDA OE=OE EXTCLK=GND A0=A0 A1=A1 A2=A2 A3=GND A4=GND A5=GND
+  LED0=OUT0 LED1=OUT1 LED2=OUT2 LED3=OUT3 LED4=OUT4 LED5=OUT5 LED6=OUT6 LED7=OUT7 LED8=OUT8 LED9=OUT9 LED10=OUT10 LED11=OUT11 LED12=OUT12 LED13=OUT13 LED14=OUT14 LED15=OUT15
+C2 c0603 = 100nF near U1.VDD : 3V3 GND
+C3 c0805 = 10µF near U1.VDD : 3V3 GND
+R17 r0603 = 10kΩ : OE GND
+R18 r0603 = 10kΩ : A0 GND
+R19 r0603 = 10kΩ : A1 GND
+R20 r0603 = 10kΩ : A2 GND
+J2 Connectors/Pin Header 2.54mm/2x03 @ 82 38 r1 : 3V3 A0 3V3 A1 3V3 A2
+
+group I2C
+note 3.3 V in, from what's driving it. The pull-ups are 10 kΩ.
+J3 Connectors/Pin Header 2.54mm/1x06 @ 44 T-0.4 r1 : GND OE SCL SDA 3V3 V+
+J4 qwiic @ R-0.4 27 r1 : GND 3V3 SDA SCL
+R21 r0603 = 10kΩ : 3V3 SDA
+R22 r0603 = 10kΩ : 3V3 SCL
+
+group Servos
+note Signal, +, ground: the brown or black wire is at the edge.
+J5 Connectors/Pin Header 2.54mm/1x03 @ 12.00 5 : PWM0 V+ GND
+R1 r0603 = 220Ω near J5.#1 : OUT0 PWM0
+J6 Connectors/Pin Header 2.54mm/1x03 @ 17.08 5 : PWM1 V+ GND
+R2 r0603 = 220Ω near J6.#1 : OUT1 PWM1
+J7 Connectors/Pin Header 2.54mm/1x03 @ 22.16 5 : PWM2 V+ GND
+R3 r0603 = 220Ω near J7.#1 : OUT2 PWM2
+J8 Connectors/Pin Header 2.54mm/1x03 @ 27.24 5 : PWM3 V+ GND
+R4 r0603 = 220Ω near J8.#1 : OUT3 PWM3
+J9 Connectors/Pin Header 2.54mm/1x03 @ 33.59 5 : PWM4 V+ GND
+R5 r0603 = 220Ω near J9.#1 : OUT4 PWM4
+J10 Connectors/Pin Header 2.54mm/1x03 @ 38.67 5 : PWM5 V+ GND
+R6 r0603 = 220Ω near J10.#1 : OUT5 PWM5
+J11 Connectors/Pin Header 2.54mm/1x03 @ 43.75 5 : PWM6 V+ GND
+R7 r0603 = 220Ω near J11.#1 : OUT6 PWM6
+J12 Connectors/Pin Header 2.54mm/1x03 @ 48.83 5 : PWM7 V+ GND
+R8 r0603 = 220Ω near J12.#1 : OUT7 PWM7
+J13 Connectors/Pin Header 2.54mm/1x03 @ 55.18 5 : PWM8 V+ GND
+R9 r0603 = 220Ω near J13.#1 : OUT8 PWM8
+J14 Connectors/Pin Header 2.54mm/1x03 @ 60.26 5 : PWM9 V+ GND
+R10 r0603 = 220Ω near J14.#1 : OUT9 PWM9
+J15 Connectors/Pin Header 2.54mm/1x03 @ 65.34 5 : PWM10 V+ GND
+R11 r0603 = 220Ω near J15.#1 : OUT10 PWM10
+J16 Connectors/Pin Header 2.54mm/1x03 @ 70.42 5 : PWM11 V+ GND
+R12 r0603 = 220Ω near J16.#1 : OUT11 PWM11
+J17 Connectors/Pin Header 2.54mm/1x03 @ 76.77 5 : PWM12 V+ GND
+R13 r0603 = 220Ω near J17.#1 : OUT12 PWM12
+J18 Connectors/Pin Header 2.54mm/1x03 @ 81.85 5 : PWM13 V+ GND
+R14 r0603 = 220Ω near J18.#1 : OUT13 PWM13
+J19 Connectors/Pin Header 2.54mm/1x03 @ 86.93 5 : PWM14 V+ GND
+R15 r0603 = 220Ω near J19.#1 : OUT14 PWM14
+J20 Connectors/Pin Header 2.54mm/1x03 @ 92.01 5 : PWM15 V+ GND
+R16 r0603 = 220Ω near J20.#1 : OUT15 PWM15

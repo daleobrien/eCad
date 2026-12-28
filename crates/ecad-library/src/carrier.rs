@@ -1,11 +1,10 @@
 //! Drawings built from the library's parts alone: for the tests that use the
-//! library as someone drawing a board would, and for the example boards
-//! (`ecad-examples`). They panic on a part or pin that isn't there.
+//! library as someone drawing a board would. They panic on a part or pin that isn't there.
 
 use crate::library_folder;
 use ecad_core::board::{Board, BoardPlacement};
 use ecad_core::geometry::Pt;
-use ecad_core::model::{Drawing, NetStyle, Page, Part, Primitive, PrimitiveKind, Size};
+use ecad_core::model::{Drawing, NetStyle, Page, Part, PrimitiveKind, Size};
 use ecad_core::primitive::Transform;
 use ecad_core::{document, interface, no_connect, pin_net};
 
@@ -25,8 +24,6 @@ pub struct Item {
     pub labels: bool,
     /// Quarter turns on the board.
     pub turns: u8,
-    /// Quarter turns anticlockwise on the sheet.
-    pub sheet_turns: u8,
 }
 
 /// `items` on a sheet and a board of `size`, with `ports` joined and the pins
@@ -38,18 +35,6 @@ pub fn carrier(
     items: &[Item],
     ports: &[[(&str, &str); 2]],
     nets: &[(&str, &[(&str, &str)])],
-) -> Drawing {
-    wired(sheet, size, items, ports, nets, &[])
-}
-
-/// [`carrier`], with `wires` drawn on the sheet through the points given.
-pub fn wired(
-    sheet: Size,
-    size: Size,
-    items: &[Item],
-    ports: &[[(&str, &str); 2]],
-    nets: &[(&str, &[(&str, &str)])],
-    wires: &[&[(f64, f64)]],
 ) -> Drawing {
     let mut drawing = Drawing::new_drawing();
     drawing.sheet_size = sheet;
@@ -63,8 +48,6 @@ pub fn wired(
         let file = library_folder().join(format!("{}.ecadpart", item.path));
         let mut part = document::load_part(file).unwrap();
         part.id = uuid::Uuid::new_v4();
-        let turn = f64::from(item.sheet_turns) * std::f64::consts::FRAC_PI_2;
-        part.rotate(turn, Pt::ORIGIN);
         part.move_by(item.sheet);
         let info = part.info.as_mut().unwrap();
         info.index = Some(item.index);
@@ -132,11 +115,6 @@ pub fn wired(
             }
             assert!(found, "{reference} has no {name}");
         }
-    }
-    for wire in wires {
-        let points = wire.iter().map(|&(x, y)| Pt::new(x, y)).collect();
-        let wire = Primitive::new(PrimitiveKind::Wire, points);
-        drawing.pages[0].parts.push(Part::new(vec![wire], None));
     }
     let netlist = ecad_core::netlist::Netlist::new(&drawing);
     for reference in references {

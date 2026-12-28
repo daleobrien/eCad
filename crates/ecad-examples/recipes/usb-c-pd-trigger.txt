@@ -1,0 +1,27 @@
+title USB-C Power Trigger
+board 44 24
+power VBUS
+current VBUS=3
+pour VBUS top
+
+group USB-C
+note Needs a charger with Power Delivery. It gives 5 V until it agrees to more.
+J1 usbc @ L0.5 12 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 D+=D+ D-=D- SHIELD=GND
+
+group Asks for the voltage
+note Put one jumper on J2 first: with none it asks for 20 V.
+U1 ICs/USB/CH224K.ESSOP-10 : VDD=VDD CC1=CC1 CC2=CC2 DP=D+ DM=D- VBUS=SENSE CFG1=CFG1 PG=PG GND=GND
+R1 r0805 = 1kΩ near U1.VDD : VBUS VDD
+C1 c0603 = 1µF near U1.VDD : VDD GND
+R2 r0603 = 10kΩ near U1.VBUS : VBUS SENSE
+R3 r0603 = 6.8kΩ : SET9 GND
+R4 r0603 = 24kΩ : SET12 GND
+R5 r0603 = 56kΩ : SET15 GND
+J2 Connectors/Pin Header 2.54mm/2x03 @ 26 T-0.4 r1 : CFG1 SET9 CFG1 SET12 CFG1 SET15
+
+group Out
+note J2 from the left: 9 V, 12 V, 15 V. The light means the charger agreed.
+C2 c1206 = 10µF near J3.#1 : VBUS GND
+R6 r0805 = 10kΩ : VBUS LED
+D1 led : PG LED
+J3 screw2 @ R 12 r1 : VBUS GND

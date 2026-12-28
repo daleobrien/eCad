@@ -21,7 +21,6 @@ pub fn sample() -> Drawing {
         sheet: Pt::new(sheet.0, sheet.1),
         board: Pt::new(board.0, board.1),
         turns,
-        sheet_turns: 0,
         // The boxes.
         labels: value.is_empty() && sheet.1 >= 130.0,
     };

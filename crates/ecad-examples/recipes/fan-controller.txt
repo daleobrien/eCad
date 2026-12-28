@@ -1,0 +1,44 @@
+title PWM Fan Controller
+board 78 54
+holes M3 4
+power 12V 5V 3V3 VXIAO
+current 12V=3 5V=0.5 VXIAO=0.5
+pour 12V top
+
+group Power
+note 12 V, + in the middle, for the fans too: up to 3 A between them.
+J1 Connectors/Barrel Jack @ L1 36 r3 : 12V GND -
+C1 cel = 100µF : 12V GND
+U2 ICs/Regulators/L7805.TO-220 @ 28 45 : 12V GND 5V
+C2 c0603 = 330nF near U2.VIN : 12V GND
+C3 c0603 = 100nF near U2.VOUT : 5V GND
+D1 Diodes/Schottky/SS14.SMA : VXIAO 5V
+
+group XIAO
+U1 Boards/Seeed XIAO/XIAO-RP2040.DIP @ 52 T1 : VBUS=VXIAO GND=GND 3V3_OUT=3V3 D0/A0=RUN1 D1/A1=RUN2 D2/A2=RUN3 D3/A3=TEMP D4/SDA=SDA D5/SCL=SCL D6/TX=RUN4 D7/RX=TACH4 D8/SCK=TACH3 D9/MISO=TACH2 D10/MOSI=TACH1
+C4 c0805 = 10µF near U1.3V3_OUT : 3V3 GND
+J2 qwiic @ R-0.4 22 r1 : GND 3V3 SDA SCL
+
+group Temperature
+note A DS18B20 on a lead; several can share it.
+J3 Connectors/JST XH/JST XH 3P @ R1 38 r1 : GND TEMP 3V3
+R1 r0603 = 4.7kΩ near J3.#2 : 3V3 TEMP
+
+group Fans
+note Ordinary four-pin PC fans. Each transistor pulls the fan's speed pin down; with none it runs flat out.
+J4 Connectors/Pin Header 2.54mm/1x04 @ 15 4 r1 : GND 12V TACH1 PWM1
+Q1 FET/N Channel/2N7002.SOT-23 near J4.#4 : G=RUN1 S=GND D=PWM1
+R2 r0603 = 10kΩ near Q1.G : RUN1 GND
+R3 r0603 = 10kΩ near J4.#3 : 3V3 TACH1
+J5 Connectors/Pin Header 2.54mm/1x04 @ 31 4 r1 : GND 12V TACH2 PWM2
+Q2 FET/N Channel/2N7002.SOT-23 near J5.#4 : G=RUN2 S=GND D=PWM2
+R4 r0603 = 10kΩ near Q2.G : RUN2 GND
+R5 r0603 = 10kΩ near J5.#3 : 3V3 TACH2
+J6 Connectors/Pin Header 2.54mm/1x04 @ 47 4 r1 : GND 12V TACH3 PWM3
+Q3 FET/N Channel/2N7002.SOT-23 near J6.#4 : G=RUN3 S=GND D=PWM3
+R6 r0603 = 10kΩ near Q3.G : RUN3 GND
+R7 r0603 = 10kΩ near J6.#3 : 3V3 TACH3
+J7 Connectors/Pin Header 2.54mm/1x04 @ 63 4 r1 : GND 12V TACH4 PWM4
+Q4 FET/N Channel/2N7002.SOT-23 near J7.#4 : G=RUN4 S=GND D=PWM4
+R8 r0603 = 10kΩ near Q4.G : RUN4 GND
+R9 r0603 = 10kΩ near J7.#3 : 3V3 TACH4

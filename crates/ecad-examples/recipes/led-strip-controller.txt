@@ -1,0 +1,35 @@
+title LED Strip Controller
+board 84 66
+keepout Antenna 27 23 9 20
+holes M3 4
+power 5V VIN 3V3
+current VIN=5 5V=5
+pour 5V top
+pour VIN top 0 26 17 14
+
+group Power
+note 5 V in. The fuse is for the strips: match it to your supply, 5 A at most.
+J1 screw2 @ L 33 r3 : VIN GND
+F1 Fuses/2A.1206 = 5A @ 16 33 : VIN 5V
+C1 cel8 = 470µF : 5V GND
+C2 c0805 = 10µF near U1.5V : 5V GND
+R1 r0805 = 1kΩ near D1.#2 : 5V PWR
+D1 led : GND PWR
+
+group ESP32
+note For WLED: outputs on IO18 and IO19, button on IO0.
+U1 Boards/Espressif/ESP32-DevKitC-V4 @ R1 33 r1 : 5V=5V GND=GND 3V3=3V3 IO18/SCK=DATA1 IO19/MISO=DATA2 IO0=BUTTON
+SW1 button @ 72 8 : BUTTON GND
+C3 c0603 = 100nF near U1.3V3 : 3V3 GND
+
+group Level shifter
+note Lifts the ESP32's 3.3 V data to the 5 V the strips want.
+U2 ICs/Logic/74AHCT125.SOIC-14 : VCC=5V GND=GND /1OE=GND /2OE=GND 1A=DATA1 2A=DATA2 1Y=OUT1 2Y=OUT2
+  /3OE=5V /4OE=5V 3A=GND 4A=GND
+C4 c0603 = 100nF near U2.VCC : 5V GND
+R2 r0805 = 33Ω near U2.1Y : OUT1 STRIP1
+R3 r0805 = 33Ω near U2.2Y : OUT2 STRIP2
+
+group Strips
+J2 screw3 @ 46 T r2 : 5V STRIP1 GND
+J3 screw3 @ 64 T r2 : 5V STRIP2 GND

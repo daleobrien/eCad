@@ -1,0 +1,31 @@
+title Raspberry Pi Add-on
+board 65 56
+holes M2.5 3.5
+power 5V 3V3
+width 5V=1 3V3=0.5 FAN=1
+
+group Raspberry Pi
+J1 Boards/Raspberry Pi/Pi 40-pin Header @ 32.5 52.5 r1 : 3V3=3V3 5V=5V GND=GND GP2/SDA1=SDA GP3/SCL1=SCL GP4=TEMP GP18=RUN GP17=BUTTON GP27=STATUS
+
+group Fan
+note A 5 V fan, up to 0.5 A, its speed set by PWM on GPIO 18.
+Q1 nfet : G=GATE S=GND D=FAN
+R1 r0603 = 100Ω near Q1.G : RUN GATE
+R2 r0603 = 10kΩ near Q1.G : GATE GND
+D1 Diodes/Schottky/SS14.SMA near J2.#2 : 5V FAN
+C1 c0805 = 10µF near J2.#1 : 5V GND
+J2 Connectors/JST XH/JST XH 2P @ 14 B : 5V FAN
+
+group Temperature
+note On GPIO 4, where Raspberry Pi OS looks for it.
+U1 Sensors/DS18B20 @ 54 B-2 : GND TEMP 3V3
+R3 r0603 = 4.7kΩ : 3V3 TEMP
+C2 c0603 = 100nF : 3V3 GND
+
+group Button and light
+SW1 button @ 40 14 : BUTTON GND
+R4 r0603 = 1kΩ : STATUS LED
+D2 led @ 48 14 : GND LED
+
+group I2C
+J3 qwiic @ L-0.4 28 r3 : GND 3V3 SDA SCL

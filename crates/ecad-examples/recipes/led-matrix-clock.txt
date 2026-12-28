@@ -1,0 +1,46 @@
+title LED Matrix Clock
+board 80 54
+holes M3 4
+power 5V VBUS 3V3 VXIAO VBAT
+current VBUS=1.5 5V=1.5 VXIAO=0.5
+
+group Power
+note 5 V from USB-C. D1 keeps it out of a computer on the XIAO's own socket.
+J1 usbc-power @ L0.5 27 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+F1 Fuses/2A.1206 near J1.VBUS : VBUS 5V
+C1 cel = 100µF : 5V GND
+D1 Diodes/Schottky/SS14.SMA : VXIAO 5V
+
+group XIAO
+note Gets the time over Wi-Fi, when there is any.
+U1 Boards/Seeed XIAO/XIAO-ESP32-C3.DIP @ 30 T1 : VBUS=VXIAO GND=GND 3V3_OUT=3V3 D0/A0=LIGHT D1/A1=BUZZ D2/A2=BTN1 D3/A3=BTN2 D4/SDA=SDA D5/SCL=SCL D7/RX=CS D8/SCK=CLK D10/MOSI=DATA
+C2 c0805 = 10µF near U1.3V3_OUT : 3V3 GND
+
+group Clock
+note BT1 keeps the time when it's unplugged.
+U2 ICs/Clocks/DS3231SN.SOIC-16W : VCC=3V3 GND=GND VBAT=VBAT SDA=SDA SCL=SCL #5=GND #6=GND #7=GND #8=GND #9=GND #10=GND #11=GND #12=GND
+C3 c0603 = 100nF near U2.VCC : 3V3 GND
+C4 c0603 = 100nF near U2.VBAT : VBAT GND
+R3 r0603 = 4.7kΩ : 3V3 SDA
+R4 r0603 = 4.7kΩ : 3V3 SCL
+BT1 Battery/CR2032 Holder @ 62 27 : VBAT GND
+
+group Display
+note Four or more 8x8 modules with a MAX7219 each, in a row. U3 makes the 5 V signals they want.
+U3 ICs/Logic/74AHCT125.SOIC-14 : VCC=5V GND=GND /1OE=GND /2OE=GND /3OE=GND /4OE=5V 1A=DATA 2A=CS 3A=CLK 4A=GND 1Y=DIN5 2Y=CS5 3Y=CLK5
+C5 c0603 = 100nF near U3.VCC : 5V GND
+J2 Connectors/Pin Header 2.54mm/1x05 @ 30 4 r1 : 5V GND DIN5 CS5 CLK5
+
+group Light and sound
+note R5 dims it at night. The buzzer is an alarm.
+R5 Sensors/Photoresistor @ 55 49 : 3V3 LIGHT
+R6 r0603 = 10kΩ : LIGHT GND
+BZ1 Sound/Buzzer @ 14 11 : BZ+ GND
+R7 r0603 = 100Ω near BZ1.#1 : BUZZ BZ+
+
+group Buttons
+note Each joins its pin to ground; the XIAO's own pull-ups hold it high.
+SW1 button @ 50 6 : BTN1 GND
+SW2 button @ 64 6 : BTN2 GND

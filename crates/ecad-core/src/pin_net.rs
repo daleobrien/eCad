@@ -67,7 +67,8 @@ pub(crate) fn label_at(at: Pt, name: &str, style: NetStyle, out: Pt) -> Primitiv
     label.text = name.to_string();
     label.net_style = Some(style);
     label.angle = match style {
-        NetStyle::Label => out.angle(),
+        // A label's angle goes clockwise.
+        NetStyle::Label => -out.angle(),
         // Supply symbols point down at no angle: a power one turns up.
         NetStyle::PowerBar | NetStyle::PowerArrow => std::f64::consts::PI,
         _ => 0.0,
@@ -102,6 +103,7 @@ pub fn label_style(drawing: &Drawing, name: &str) -> NetStyle {
 mod tests {
     use super::*;
     use crate::netlist::{ItemRef, Netlist};
+    use crate::primitive::Extent;
 
     fn pt(x: f64, y: f64) -> Pt {
         Pt::new(x, y)
@@ -165,6 +167,16 @@ mod tests {
         let label = &d.pages[0].parts[2].items[0];
         assert_eq!(label.points[0], pt(-20.0, 0.0));
         assert_eq!(label.text, "TX");
+    }
+
+    #[test]
+    fn a_plain_name_runs_on_past_the_stub_whichever_way_it_goes() {
+        for out in [pt(1.0, 0.0), pt(-1.0, 0.0), pt(0.0, 1.0), pt(0.0, -1.0)] {
+            let label = label_at(Pt::ORIGIN, "RESET", NetStyle::Label, out);
+            let middle = label.bounds().center();
+            let past = middle.x * out.x + middle.y * out.y;
+            assert!(past > 5.0, "{out:?}: {middle:?}");
+        }
     }
 
     #[test]

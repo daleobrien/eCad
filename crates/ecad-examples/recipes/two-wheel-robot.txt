@@ -1,0 +1,50 @@
+title Two-Wheel Robot
+board 78 84
+holes M3 4
+power 3V3 BATT VM VSYS
+pour VM top 36.4 29.5 7 6
+current BATT=2 BSW=2 VM=2 MA1=1 MA2=1 MB1=1 MB2=1 VSYS=0.4 VINT=0.1
+
+group Power
+note Three AA cells or one protected LiPo cell. Q1 is for a battery the wrong way round.
+J1 Connectors/JST XH/JST XH 2P @ 14 B1 : BATT GND
+SW1 Switches/Toggle SPST @ 30 10 : BATT BSW
+Q1 pfet : G=GND S=VM D=BSW
+C1 cel8 = 470µF : VM GND
+D1 Diodes/Schottky/SS14.SMA : VSYS VM
+
+group Pico
+note Its USB socket is at the back; the battery needn't be off to use it.
+U1 Boards/Raspberry Pi/Pico.DIP @ L1 60 r1 : VSYS=VSYS GND=GND AGND=GND 3V3=3V3 GP2=AIN1 GP3=AIN2 GP4/SDA0=BIN1 GP5/SCL0=BIN2 GP6/SDA1=SLEEP GP14=TRIG GP15=ECHO
+  GP16/MISO0=BUTTON GP17/CS0=STATUS GP26/ADC0=LINE1 GP27/ADC1=LINE2 GP28/ADC2=LINE3
+C2 c0805 = 10µF near U1.3V3 : 3V3 GND
+SW2 button @ 60 12 : BUTTON GND
+R1 r0603 = 1kΩ : STATUS LED
+D2 led : GND LED
+
+group Motors
+note Each gives a motor up to 1 A: R2 and R3 set that.
+U2 ICs/Drivers/DRV8833.HTSSOP-16 @ 34 34 : nSLEEP=SLEEP AOUT1=MA1 AOUT2=MA2 AISEN=SENSEA BOUT1=MB1 BOUT2=MB2 BISEN=SENSEB AIN1=AIN1 AIN2=AIN2 BIN1=BIN1 BIN2=BIN2 VM=VM VCP=VCP VINT=VINT GND=GND PAD=GND
+C3 c1206 = 10µF @ 41.5 34 : VM GND
+C4 c0603 = 10nF @ 39.6 30.8 r1 : VCP VM
+C5 c0603 = 2.2µF @ 40.6 36.8 : VINT GND
+R2 r1206 = 0.2Ω near U2.AISEN : SENSEA GND
+R3 r1206 = 0.2Ω near U2.BISEN : SENSEB GND
+J2 Connectors/JST XH/JST XH 2P @ L1 32 r3 : MA1 MA2
+J3 Connectors/JST XH/JST XH 2P @ R1 20 r1 : MB1 MB2
+
+group Line sensors
+note On the back, looking at the floor. More light back means a lower voltage.
+U3 Sensors/TCRT5000 @ 66 38 r1 back : A=IR1 K=GND C=LINE1 E=GND
+R4 r0603 = 150Ω near U3.A : 3V3 IR1
+R5 r0603 = 10kΩ near U3.C : 3V3 LINE1
+U4 Sensors/TCRT5000 @ 66 53 r1 back : A=IR2 K=GND C=LINE2 E=GND
+R6 r0603 = 150Ω near U4.A : 3V3 IR2
+R7 r0603 = 10kΩ near U4.C : 3V3 LINE2
+U5 Sensors/TCRT5000 @ 66 68 r1 back : A=IR3 K=GND C=LINE3 E=GND
+R8 r0603 = 150Ω near U5.A : 3V3 IR3
+R9 r0603 = 10kΩ near U5.C : 3V3 LINE3
+
+group Distance sensor
+note For a 3.3 V one, such as an HC-SR04P. An HC-SR04 needs 5 V.
+J4 Connectors/Pin Socket 2.54mm/1x04 @ 74.5 53 : 3V3 TRIG ECHO GND

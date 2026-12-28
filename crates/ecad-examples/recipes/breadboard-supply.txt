@@ -1,0 +1,33 @@
+title Breadboard Power Supply
+board 46 34
+power VBUS 5V 3V3 RAIL
+width 5V=0.8 3V3=0.8 RAIL=0.8
+current VBUS=1 5V=1 3V3=0.6 RAIL=1
+pour VBUS top 5.5 11 9 12
+
+group USB-C
+J1 usbc-power @ L0.5 17 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+F1 Fuses/2A.1206 = 1A near J1.VBUS : VBUS 5V
+C1 c0805 = 10µF : 5V GND
+
+group 3.3 V
+note Up to 0.6 A.
+U1 ICs/Regulators/AP2112K-3.3.SOT-23-5 : VIN=5V EN=5V GND=GND VOUT=3V3
+C2 c0603 = 1µF near U1.VIN : 5V GND
+C3 c0603 = 1µF near U1.VOUT : 3V3 GND
+
+group Rail
+note SW1 picks 5 V or 3.3 V.
+SW1 Switches/Slide SPDT @ 25 T : 5V RAIL 3V3
+R3 r0603 = 1kΩ : RAIL PWR
+D1 led : GND PWR
+C4 c0805 = 10µF : RAIL GND
+
+group Outputs
+note J2 and J3 go down into a breadboard's + and - rail. J4 and J5 have both voltages for wires.
+J2 Connectors/Pin Header 2.54mm/1x02 @ 14 B : RAIL GND
+J3 Connectors/Pin Header 2.54mm/1x02 @ 39.4 B : RAIL GND
+J4 Connectors/Pin Header 2.54mm/1x03 @ R 10 : 5V 3V3 GND
+J5 Connectors/Pin Header 2.54mm/1x03 @ R 25 : 5V 3V3 GND

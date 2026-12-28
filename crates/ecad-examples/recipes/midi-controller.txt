@@ -1,0 +1,42 @@
+title MIDI Controller
+board 100 122
+holes M3 4
+power 3V3
+width 3V3=0.4
+
+group Pico
+note USB MIDI, with CircuitPython or Arduino. Its socket is at the left edge.
+U1 Boards/Raspberry Pi/Pico.DIP @ L1 96 r1 : GND=GND AGND=GND 3V3=3V3 GP0/TX0=MIDI GP2=PAD1 GP3=PAD2 GP4/SDA0=PAD3 GP5/SCL0=PAD4 GP6/SDA1=PAD5 GP7/SCL1=PAD6 GP8/TX1=PAD7 GP9/RX1=PAD8
+  GP16/MISO0=S0 GP17/CS0=S1 GP18/SCK0=S2 GP26/ADC0=KNOBS
+C1 c0805 = 10µF near U1.#36 : 3V3 GND
+
+group Knob reader
+U2 ICs/Logic/74HC4051.SOIC-16 @ 66 96 : VCC=3V3 GND=GND VEE=GND /E=GND S0=S0 S1=S1 S2=S2 COM=KNOBS A0=KNOB1 A1=KNOB2 A2=KNOB3 A3=KNOB4 A4=KNOB5 A5=KNOB6 A6=KNOB7 A7=KNOB8
+C2 c0603 = 100nF near U2.VCC : 3V3 GND
+
+group MIDI out
+note A TRS socket, type A, driven at 3.3 V: 33 Ω feeds it and 10 Ω sends.
+J1 Connectors/Audio Jack 3.5mm @ R 100 r1 : TIP=TIP RING=RING SLEEVE=GND
+R1 r0805 = 33Ω near J1.RING : 3V3 RING
+R2 r0805 = 10Ω near J1.TIP : MIDI TIP
+
+group Knobs
+RV1 Resistors/Variable/Potentiometer = 10kΩ @ 20 76 : GND KNOB1 3V3
+RV2 Resistors/Variable/Potentiometer = 10kΩ @ 40 76 : GND KNOB2 3V3
+RV3 Resistors/Variable/Potentiometer = 10kΩ @ 60 76 : GND KNOB3 3V3
+RV4 Resistors/Variable/Potentiometer = 10kΩ @ 80 76 : GND KNOB4 3V3
+RV5 Resistors/Variable/Potentiometer = 10kΩ @ 20 56 : GND KNOB5 3V3
+RV6 Resistors/Variable/Potentiometer = 10kΩ @ 40 56 : GND KNOB6 3V3
+RV7 Resistors/Variable/Potentiometer = 10kΩ @ 60 56 : GND KNOB7 3V3
+RV8 Resistors/Variable/Potentiometer = 10kΩ @ 80 56 : GND KNOB8 3V3
+
+group Pads
+note MX switches in hot-swap sockets on the back. The Pico's own pull-ups hold each pin high.
+SW1 key @ 20.795 33.00 back : PAD1 GND
+SW2 key @ 39.845 33.00 back : PAD2 GND
+SW3 key @ 58.895 33.00 back : PAD3 GND
+SW4 key @ 77.945 33.00 back : PAD4 GND
+SW5 key @ 20.795 13.95 back : PAD5 GND
+SW6 key @ 39.845 13.95 back : PAD6 GND
+SW7 key @ 58.895 13.95 back : PAD7 GND
+SW8 key @ 77.945 13.95 back : PAD8 GND

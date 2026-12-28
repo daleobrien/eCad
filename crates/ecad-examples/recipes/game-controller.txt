@@ -1,0 +1,43 @@
+title USB Game Controller
+board 150 74
+holes M3 4
+power 3V3
+width 3V3=0.4
+keepout-top Stick1 41.10 10.10 4.2 12
+keepout-top Stick1-High 38.40 22.20 9.6 2.6
+keepout-top Stick1-Low 38.40 15.20 9.6 2.6
+keepout-top Stick2 101.10 10.10 4.2 12
+keepout-top Stick2-High 98.40 22.20 9.6 2.6
+keepout-top Stick2-Low 98.40 15.20 9.6 2.6
+
+group Pico
+note Shows up as a USB joystick with the GP2040-CE or Arduino joystick code. Its socket is at the top.
+U1 Boards/Raspberry Pi/Pico.DIP @ 75 T1 : GND=GND AGND=GND 3V3=3V3 GP2=UP GP3=DOWN GP4/SDA0=LEFT GP5/SCL0=RIGHT GP6/SDA1=SELECT GP7/SCL1=LSTICK GP8/TX1=LB
+  GP16/MISO0=S0 GP17/CS0=S1 GP18/SCK0=RSTICK GP19/MOSI0=A GP20=B GP21=X GP22=Y GP26/ADC0=AXES GP27/ADC1=RB GP28/ADC2=START
+C1 c0805 = 10µF near U1.3V3 : 3V3 GND
+
+group Sticks
+note The Pico has three analogue pins and the sticks four axes, so U2 takes turns.
+SW1 Switches/Thumbstick @ 45 20 : X1=GND X=X1 X2=3V3 Y1=GND Y=Y1 Y2=3V3 SWA=LSTICK SWD=GND FRAME=GND
+SW2 Switches/Thumbstick @ 105 20 : X1=GND X=X2 X2=3V3 Y1=GND Y=Y2 Y2=3V3 SWA=RSTICK SWD=GND FRAME=GND
+U2 ICs/Logic/74HC4051.SOIC-16 : VCC=3V3 GND=GND VEE=GND /E=GND S0=S0 S1=S1 S2=GND COM=AXES A0=X1 A1=Y1 A2=X2 A3=Y2 A4=GND A5=GND A6=GND A7=GND
+C2 c0603 = 100nF near U2.VCC : 3V3 GND
+
+group Direction pad
+note Each button joins its pin to ground; the Pico's own pull-ups hold it high.
+SW3 button @ 22 60 : UP GND
+SW4 button @ 22 40 : DOWN GND
+SW5 button @ 12 50 : LEFT GND
+SW6 button @ 32 50 : RIGHT GND
+
+group Action buttons
+SW7 button @ 128 40 : A GND
+SW8 button @ 138 50 : B GND
+SW9 button @ 118 50 : X GND
+SW10 button @ 128 60 : Y GND
+
+group Shoulders and middle
+SW11 button @ 50 68 : LB GND
+SW12 button @ 100 68 : RB GND
+SW13 button @ 68 14 : SELECT GND
+SW14 button @ 82 14 : START GND

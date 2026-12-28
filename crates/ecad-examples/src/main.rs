@@ -2,16 +2,20 @@
 //! their own and read from there by the app (`docs/examples.md`).
 //!
 //! - `ecad-examples draw FOLDER [ID…]` draws and routes the boards in
-//!   `recipes.rs` afresh, over what's there: every one, or those named.
+//!   `recipes/` afresh, over what's there: every one, or those named. `place`
+//!   does all but the routing, to look at first.
 //! - `ecad-examples build FOLDER` checks every example in the folder, draws
 //!   its picture and writes the list the app reads.
 //! - `ecad-examples check FOLDER` does the same but changes nothing, and
 //!   fails when a file isn't as `build` would write it.
 
 mod draw;
+mod joints;
 mod list;
 mod picture;
-mod recipes;
+mod place;
+mod recipe;
+mod sheet;
 
 use std::path::Path;
 
@@ -21,15 +25,19 @@ fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        ["draw", folder, ids @ ..] => {
-            let recipes = recipes::all();
+        [how @ ("draw" | "place"), folder, ids @ ..] => {
+            let recipes = recipe::all()?;
             if let Some(id) = ids.iter().find(|id| recipes.iter().all(|r| r.id != **id)) {
                 bail!("no recipe is called {id}");
             }
             for recipe in &recipes {
-                if ids.is_empty() || ids.contains(&recipe.id) {
-                    draw::draw(recipe, Path::new(folder)).context(recipe.id)?;
+                if ids.is_empty() || ids.contains(&recipe.id.as_str()) {
+                    let wrong = draw::draw(recipe, Path::new(folder), *how == "draw")
+                        .with_context(|| recipe.id.clone())?;
                     println!("drawn: {}", recipe.id);
+                    for wrong in wrong.iter().filter(|_| *how == "draw") {
+                        println!("  {wrong}");
+                    }
                 }
             }
         }
@@ -50,7 +58,7 @@ fn main() -> Result<()> {
             }
             println!("every example is good");
         }
-        _ => bail!("usage: ecad-examples draw FOLDER [ID…] | build FOLDER | check FOLDER"),
+        _ => bail!("usage: ecad-examples draw|place FOLDER [ID…] | build FOLDER | check FOLDER"),
     }
     Ok(())
 }

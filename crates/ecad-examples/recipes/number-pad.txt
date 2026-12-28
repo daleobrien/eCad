@@ -1,0 +1,50 @@
+title Number Pad
+board 84 132
+holes M2.5 3.2
+power 3V3
+
+group Pico
+note For QMK, KMK or Arduino. Its USB socket is at the left edge.
+U1 Boards/Raspberry Pi/Pico.DIP @ L1 113 r1 : GND=GND 3V3=3V3 GP2=COL0 GP3=COL1 GP4/SDA0=COL2 GP5/SCL0=COL3 GP16/MISO0=ROW4 GP17/CS0=ROW3 GP18/SCK0=ROW2 GP19/MOSI0=ROW1 GP20=ROW0 GP22=NUM
+C1 c0805 = 10µF @ 62 118 r1 : 3V3 GND
+
+group Num Lock light
+R1 r0805 = 1kΩ @ 62 108 : NUM LED
+D18 Diodes/LED/LED Green.3mm @ 72 108 : GND LED
+
+group Keys
+note MX switches in hot-swap sockets on the back. The + , Enter and 0 keys are two keys wide or tall: use plate stabilisers.
+SW1 key @ 12.795 88.2 back : COL0 K1
+D1 diode @ 13.425 78.7 back : ROW4 K1
+SW2 key @ 31.845 88.2 back : COL1 K2
+D2 diode @ 32.475 78.7 back : ROW4 K2
+SW3 key @ 50.895 88.2 back : COL2 K3
+D3 diode @ 51.525 78.7 back : ROW4 K3
+SW4 key @ 69.945 88.2 back : COL3 K4
+D4 diode @ 70.575 78.7 back : ROW4 K4
+SW5 key @ 12.795 69.15 back : COL0 K5
+D5 diode @ 13.425 59.65 back : ROW3 K5
+SW6 key @ 31.845 69.15 back : COL1 K6
+D6 diode @ 32.475 59.65 back : ROW3 K6
+SW7 key @ 50.895 69.15 back : COL2 K7
+D7 diode @ 51.525 59.65 back : ROW3 K7
+SW8 key @ 12.795 50.1 back : COL0 K8
+D8 diode @ 13.425 40.6 back : ROW2 K8
+SW9 key @ 31.845 50.1 back : COL1 K9
+D9 diode @ 32.475 40.6 back : ROW2 K9
+SW10 key @ 50.895 50.1 back : COL2 K10
+D10 diode @ 51.525 40.6 back : ROW2 K10
+SW11 key @ 12.795 31.05 back : COL0 K11
+D11 diode @ 13.425 21.55 back : ROW1 K11
+SW12 key @ 31.845 31.05 back : COL1 K12
+D12 diode @ 32.475 21.55 back : ROW1 K12
+SW13 key @ 50.895 31.05 back : COL2 K13
+D13 diode @ 51.525 21.55 back : ROW1 K13
+SW14 key @ 22.32 12.0 back : COL0 K14
+D14 diode @ 22.95 2.5 back : ROW0 K14
+SW15 key @ 50.895 12.0 back : COL2 K15
+D15 diode @ 51.525 2.5 back : ROW0 K15
+SW16 key @ 69.945 59.625 back : COL3 K16
+D16 diode @ 70.575 50.125 back : ROW3 K16
+SW17 key @ 69.945 21.525 back : COL3 K17
+D17 diode @ 70.575 12.025 back : ROW1 K17

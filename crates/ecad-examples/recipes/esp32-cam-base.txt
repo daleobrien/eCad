@@ -1,0 +1,31 @@
+title ESP32-CAM Base
+board 68 62
+holes M3 4
+power VBUS 5V VIN
+current VBUS=1.5 5V=1.5 VIN=1.5 LAMP=0.5
+pour VBUS top 5.5 34 9 12
+
+group Power
+J1 usbc-power @ L0.5 40 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+F1 Fuses/2A.1206 near J1.VBUS : VBUS VIN
+SW1 Switches/Slide SPDT : #2=VIN #1=5V
+C1 cel8 = 470µF : 5V GND
+C2 c0805 = 10µF near U1.5V : 5V GND
+
+group Camera
+U1 Boards/ESP32/ESP32-CAM @ 38 38 : 5V=5V GND=GND IO0=BOOT IO1/TX=TX IO3/RX=RX IO13=LIGHT IO14=MOTION
+
+group Programming
+note Hold SW2 while switching on to load a program. The adapter's 5 V isn't used, but its signals must be 3.3 V.
+J2 Connectors/Pin Header 2.54mm/1x06 @ 36 B-1 : GND - - RX TX -
+SW2 button @ 60 46 r1 : BOOT GND
+
+group Light and motion sensor
+note A 5 V light, up to 0.5 A, and a PIR sensor.
+Q1 nfet : G=GATE S=GND D=LAMP
+R3 r0603 = 100Ω near Q1.G : LIGHT GATE
+R4 r0603 = 10kΩ near Q1.G : GATE GND
+J3 screw2 @ R 16 r1 : 5V LAMP
+J4 Connectors/JST PH/JST PH 3P @ R 32 r1 : 5V MOTION GND

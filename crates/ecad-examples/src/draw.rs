@@ -5,41 +5,22 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use ecad_api::{Api, Config};
-use ecad_core::geometry::Pt;
-use ecad_core::model::{Drawing, Part, Primitive, PrimitiveKind, Size, TitleBlock};
+use ecad_core::model::Drawing;
 use ecad_core::{document, footprints};
-use ecad_library::{carrier, library_folder};
+use ecad_library::library_folder;
 use serde_json::{json, Value};
 
-use crate::picture;
-use crate::recipes::Recipe;
+use crate::recipe::Recipe;
+use crate::{joints, list, picture, place, sheet};
 
-/// A3, in millimetres.
-const SHEET: Size = Size::new(420.0, 297.0);
+/// How many ways of placing a board are tried.
+const TRIES: u64 = 12;
 
-/// The example with nothing routed.
-pub fn unrouted(recipe: &Recipe) -> Drawing {
-    let mut drawing = carrier::wired(
-        SHEET,
-        recipe.board,
-        &recipe.items,
-        &[],
-        recipe.nets,
-        recipe.wires,
-    );
-    for ((x, y), words) in recipe.notes {
-        let mut note = Primitive::template(PrimitiveKind::Text);
-        note.points = vec![Pt::new(*x, *y)];
-        // Straight, not round an arc.
-        note.radius = 0.0;
-        note.text = (*words).to_string();
-        drawing.pages[0].parts.push(Part::new(vec![note], None));
-    }
-    drawing.title_block = Some(TitleBlock {
-        title: recipe.title.to_string(),
-        ..TitleBlock::default()
-    });
-    drawing
+/// The example with nothing routed, its parts placed from `seed`.
+pub fn unrouted(recipe: &Recipe, seed: u64) -> Result<Drawing> {
+    let mut drawing = sheet::draw(recipe).context("its sheet")?;
+    place::place(recipe, &mut drawing, seed).context("its board")?;
+    Ok(drawing)
 }
 
 /// Route the board in `file`, and save it there.
@@ -70,19 +51,47 @@ pub fn route(file: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Draw and route `recipe` into its folder in `examples`, with its picture.
-pub fn draw(recipe: &Recipe, examples: &Path) -> Result<()> {
-    let folder = examples.join(recipe.id);
+/// Draw `recipe` into its folder in `examples`, with its picture, and route
+/// it unless it's only to be looked at. A few ways of placing its parts are
+/// tried until Check has nothing to say, and the best is kept. Says what's
+/// wrong with it still.
+pub fn draw(recipe: &Recipe, examples: &Path, routed: bool) -> Result<Vec<String>> {
+    let folder = examples.join(&recipe.id);
     std::fs::create_dir_all(&folder)?;
     let file = folder.join(format!("{}.ecad", recipe.id));
-    document::save_drawing(&unrouted(recipe), &file)?;
-    route(&file)?;
-    let mut drawing = document::load_drawing(&file)?;
-    // The pins routing swapped are how it was drawn, so none is marked.
-    drawing.swapped.clear();
+    let mut best: Option<(Vec<String>, Drawing)> = None;
+    for seed in 0..if routed { TRIES } else { 1 } {
+        let mut drawing = unrouted(recipe, seed)?;
+        if routed {
+            document::save_drawing(&drawing, &file)?;
+            route(&file)?;
+            drawing = document::load_drawing(&file)?;
+            let before = list::problems(&drawing);
+            if !before.is_empty() {
+                let mut squared = drawing.clone();
+                for board in squared.pages.iter_mut().filter_map(|p| p.board.as_mut()) {
+                    joints::square(&mut board.tracks);
+                }
+                if list::problems(&squared).len() < before.len() {
+                    drawing = squared;
+                }
+            }
+        }
+        // The pins routing swapped are how it was drawn, so none is marked.
+        drawing.swapped.clear();
+        let wrong = list::problems(&drawing);
+        let done = wrong.is_empty();
+        if best.as_ref().is_none_or(|(b, _)| wrong.len() < b.len()) {
+            best = Some((wrong, drawing));
+        }
+        if done {
+            break;
+        }
+    }
+    let (wrong, drawing) = best.context("nothing drawn")?;
     document::save_drawing(&drawing, &file)?;
     let footprints = footprints::for_board(&drawing, Some(&library_folder()));
     let picture = picture::draw(&drawing, &footprints)?;
     std::fs::write(folder.join(format!("{}.svg", recipe.id)), picture)?;
-    Ok(())
+    Ok(wrong)
 }

@@ -301,7 +301,7 @@ board Switches/Rotary Encoder PEC11
 
 board Switches/Relay SRD
   description Relay, 19 x 15.5 mm, with a changeover contact
-  from Songle SRD, page 1, its drilling taken as seen from below
+  from Songle SRD, page 1, its drilling seen from below, as Omron's G5LE-1 says of the same one
   size 19.1 15.5
   pitch 1
   holes 1.4 7.75 2.8 1.4 right 1
@@ -345,3 +345,79 @@ board Mechanical/Test Point 1.5mm
   pitch 1
   fitted no
   dots 0.75 0.75 1.5 right 1
+
+# A socket goes on the back, so this is drawn as seen from there, as its
+# maker's is. The holes are Cherry MX's: 4 mm for the switch's stem housing,
+# 1.7 mm for the pegs of a five-legged switch.
+board Switches/MX Hot-swap Socket
+  description Socket for an MX key switch, soldered on the back of the board; the box is the switch, on the front
+  from Kailh CPG151101S11, KHA-PG1511-319EN, pages 1 and 9; Cherry MX data sheet for the switch's own holes
+  size 14 14
+  pitch 1
+  pads 14.36 4.46 2.55 2.5 right 1
+  pads 0.9 1.92 2.55 2.5 right 2
+  hole 10.81 4.46 3
+  hole 4.46 1.92 3
+  hole 7 7 4
+  hole 1.92 7 1.7
+  hole 12.08 7 1.7
+
+board Switches/Thumbstick RKJXV
+  description Thumbstick with a push switch, Alps RKJXV; keep tracks out from under its middle on the top
+  from Alps Alpine RKJXV catalogue page, update 2510, drawing 1
+  size 18.2 21.7
+  pitch 2.5
+  holes 4.8 2.12 1.7 1 right 1 2 3
+  holes 16.03 8.35 1.7 1 down 4 5 6
+  ovals 4.05 16.6 1.8 1.8 1.2 right 7
+  ovals 4.05 21.1 1.8 1.8 1.2 right 8
+  ovals 10.55 16.6 1.8 1.8 1.2 right 9
+  ovals 10.55 21.1 1.8 1.8 1.2 right 10
+  holes 0.975 5.85 2.4 1.5 right 11
+  holes 13.625 5.85 2.4 1.5 right 11
+  holes 0.975 15.85 2.4 1.5 right 11
+  holes 13.625 15.85 2.4 1.5 right 11
+  hole 3 10.85 1.6
+  hole 11.6 10.85 1.6
+
+board Sensors/TCRT5000
+  description TCRT5000 reflective sensor, on legs, with the holes for its peg and clips
+  from Vishay TCRT5000, 83760 rev. 1.7, page 5
+  size 10.2 5.8
+  pitch 2.54
+  holes 7.85 1.63 1.8 1 down 1 2
+  holes 2.35 1.63 1.8 1 down 3 4
+  hole 5.1 1 2.5
+  hole 5.1 4.8 2.5
+  hole 0.45 5.35 1
+
+board Battery/CR2032 Retainer
+  description Holder for a CR2032 coin cell, + up, soldered flat; its middle pad is the cell's -
+  from Keystone 3034, catalogue M65, page 9
+  size 21.2 20
+  pitch 1
+  pads -0.8 10 2.2 5.4 right 1
+  pads 22 10 2.2 5.4 right 1
+  pads 10.6 10 5 5 right 2
+
+board Diodes/SMC
+  description SMC (DO-214AB); the line is at pin 1, the cathode
+  from Vishay SMC, in 88751, page 3; pads longer than its smallest, to solder by hand
+  size 6.9 5.9
+  pitch 6.8
+  pads 0.05 2.95 2.2 3.4 right 1 2
+  line 1.6 0 1.6 5.9
+
+board Passives/Inductor 6x6
+  description Power inductor, 6 x 6 mm
+  from Bourns SRN6045, recommended layout
+  size 6 6
+  pitch 4.3
+  pads 0.85 3 2 6 right 1 2
+
+board Passives/Inductor 12.5x12.5
+  description Power inductor, 12.5 x 12.5 mm
+  from Bourns SRR1260, page 2
+  size 12.5 12.5
+  pitch 9.7
+  pads 1.4 6.25 2.9 5.4 right 1 2

@@ -1,0 +1,50 @@
+title Four-Relay Board
+board 110 88
+keepout Antenna 53 55 9 20
+holes M3 4
+power 5V 3V3
+gnd-gap 0.5
+width 5V=1.2 COM1=2.5 NO1=2.5 NC1=2.5 COM2=2.5 NO2=2.5 NC2=2.5 COM3=2.5 NO3=2.5 NC3=2.5 COM4=2.5 NO4=2.5 NC4=2.5
+
+group Power
+note 5 V, 1 A. Low voltage only: nothing here is spaced or tested for mains.
+J1 screw2 @ L 66 r3 : 5V GND
+C1 cel = 100µF : 5V GND
+C2 c0805 = 10µF near U1.5V : 5V GND
+R1 r0805 = 1kΩ near D1.#2 : 5V PWR
+D1 led : GND PWR
+
+group ESP32
+note Relays on IO16, IO17, IO18 and IO19: high turns one on.
+U1 Boards/Espressif/ESP32-DevKitC-V4 @ R1 65 r1 : 5V=5V GND=GND 3V3=3V3 IO16=IN1 IO17=IN2 IO18/SCK=IN3 IO19/MISO=IN4
+C3 c0603 = 100nF near U1.3V3 : 3V3 GND
+
+group Driver
+note Its own diodes, through COM, take the coils' kick.
+U2 ICs/Drivers/ULN2003A.SOIC-16 @ 50 43.5 r1 : 1B=IN1 2B=IN2 3B=IN3 4B=IN4 5B=GND 6B=GND 7B=GND E=GND COM=5V
+  1C=COIL1 2C=COIL2 3C=COIL3 4C=COIL4
+C4 c0603 = 100nF near U2.COM : 5V GND
+
+group Relay 1
+K1 Switches/Relay 5V @ 18.0 27 r1 : COM=COM1 NO=NO1 NC=NC1 COIL1=5V COIL2=COIL1
+J2 screw3 @ 18.0 B : NC1 COM1 NO1
+R2 r0805 = 1kΩ near D2.#2 : 5V ON1
+D2 led near K1.COIL2 : COIL1 ON1
+
+group Relay 2
+K2 Switches/Relay 5V @ 42.5 27 r1 : COM=COM2 NO=NO2 NC=NC2 COIL1=5V COIL2=COIL2
+J3 screw3 @ 42.5 B : NC2 COM2 NO2
+R3 r0805 = 1kΩ near D3.#2 : 5V ON2
+D3 led near K2.COIL2 : COIL2 ON2
+
+group Relay 3
+K3 Switches/Relay 5V @ 67.0 27 r1 : COM=COM3 NO=NO3 NC=NC3 COIL1=5V COIL2=COIL3
+J4 screw3 @ 67.0 B : NC3 COM3 NO3
+R4 r0805 = 1kΩ near D4.#2 : 5V ON3
+D4 led near K3.COIL2 : COIL3 ON3
+
+group Relay 4
+K4 Switches/Relay 5V @ 91.5 27 r1 : COM=COM4 NO=NO4 NC=NC4 COIL1=5V COIL2=COIL4
+J5 screw3 @ 91.5 B : NC4 COM4 NO4
+R5 r0805 = 1kΩ near D5.#2 : 5V ON4
+D5 led near K4.COIL2 : COIL4 ON4

@@ -1,0 +1,30 @@
+title USB to Serial Adapter
+board 42 20
+power VBUS 5V 3V3 VCC
+current VBUS=0.5 5V=0.5 VCC=0.5 3V3=0.5
+
+group USB-C
+J1 usbc @ L0.5 10 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 D+=D+ D-=D- SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+F1 Fuses/500mA.0805 : VBUS 5V
+
+group 3.3 V
+U2 ICs/Regulators/AP2112K-3.3.SOT-23-5 : VIN=5V EN=5V GND=GND VOUT=3V3
+C1 c0603 = 1µF near U2.VIN : 5V GND
+C2 c0603 = 1µF near U2.VOUT : 3V3 GND
+
+group USB to serial
+note It runs on 3.3 V, so that's what it sends. D1 and R3 let it hear 5 V boards safely.
+U1 cusb : GND=GND VCC=3V3 V3=3V3 UD+=D+ UD-=D- TXD=TX RXD=RXIN DTR#=DTR
+C3 c0603 = 100nF near U1.VCC : 3V3 GND
+C4 c0603 = 100nF near U1.V3 : 3V3 GND
+D1 Diodes/Schottky/B5819W : RX RXIN
+R3 r0603 = 10kΩ : 3V3 RXIN
+R4 r0603 = 1kΩ : 3V3 PWR
+D2 led : GND PWR
+
+group Header
+note An FTDI cable's order. J3 picks what VCC gives: 3.3 V or 5 V.
+J2 Connectors/Pin Header 2.54mm/1x06 @ R-0.4 10 : GND - VCC TX RX DTR
+J3 Connectors/Pin Header 2.54mm/1x03 @ 26 T-0.4 r1 : 3V3 VCC 5V

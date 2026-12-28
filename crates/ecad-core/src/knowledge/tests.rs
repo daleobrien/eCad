@@ -406,3 +406,18 @@ fn a_crystal_wants_a_load_capacitor_on_each_side() {
     assert_eq!(apply_fixes(&mut d), 1);
     assert!(found(&d).is_empty());
 }
+
+#[test]
+fn a_power_delivery_chip_has_the_pull_downs_inside() {
+    let pins = vec![(1, "CC1".to_string())];
+    let fact = parse("pull-down 5.1k on CC1 | USB Type-C", &pins).unwrap();
+    let socket = || part("J", 1, 0.0, "", &["CC1"], vec![fact.clone()]);
+    let alone = wired(vec![socket()], &[(0, 0, "CC1")]);
+    assert_eq!(found(&alone).len(), 1);
+    // A chip with another sort of pin there hasn't.
+    for (name, wrong) in [("CC1", 0), ("IO4", 1)] {
+        let chip = part("U", 1, 100.0, "", &[name], Vec::new());
+        let d = wired(vec![socket(), chip], &[(0, 0, "CC1"), (1, 0, "CC1")]);
+        assert_eq!(found(&d).len(), wrong, "{name}");
+    }
+}

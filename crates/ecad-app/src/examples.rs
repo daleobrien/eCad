@@ -31,14 +31,14 @@ macro_rules! built_in {
 
 built_in!(
     "index.json",
-    "555-blinker/555-blinker.ecad",
-    "555-blinker/555-blinker.svg",
-    "night-light/night-light.ecad",
-    "night-light/night-light.svg",
-    "attiny85-dice/attiny85-dice.ecad",
-    "attiny85-dice/attiny85-dice.svg",
+    "led-strip-controller/led-strip-controller.ecad",
+    "led-strip-controller/led-strip-controller.svg",
     "xiao-weather/xiao-weather.ecad",
     "xiao-weather/xiao-weather.svg",
+    "macro-pad/macro-pad.ecad",
+    "macro-pad/macro-pad.svg",
+    "breadboard-supply/breadboard-supply.ecad",
+    "breadboard-supply/breadboard-supply.svg",
 );
 
 /// A file that's built in.

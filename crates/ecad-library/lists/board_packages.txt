@@ -253,6 +253,7 @@ board Boards/Arduino/Arduino_Uno_Shield
   hole 2.54 13.97 3.2
   hole 35.56 66.04 3.2
   hole 7.62 66.04 3.2
+  courtyard no
   usb 32.385 -6.35 11.43 15.875
   box 3.175 -1.905 8.89 13.335
 
@@ -494,3 +495,20 @@ board Modules/ESP32-C3-MINI-1
   pads 0.65 15.95 0.7 0.7 down 52
   pads 0.65 6.05 0.7 0.7 down 53
   antenna 0 0 13.2 5.4
+
+board Modules/A4988_Carrier
+  description Stepper driver module, Pololu A4988 carrier size, 15.2 x 20.3 mm
+  from Pololu dimension diagram 0J1082; pins as printed on its underside
+  size 15.24 20.32
+  pitch 2.54
+  holes 1.27 1.27 1.7 1 down 1..8
+  holes 13.97 19.05 1.7 1 up 9..16
+
+board Modules/Adafruit_MAX98357
+  description Adafruit MAX98357 I2S amplifier breakout (3006), 7 pins, 17.8 x 19.1 mm
+  from Adafruit, Adafruit MAX98357 Breakout.brd
+  size 17.78 19.05
+  pitch 2.54
+  holes 1.27 16.51 1.7 1 right 1..7
+  hole 2.54 2.54 2.5
+  hole 15.24 2.54 2.5

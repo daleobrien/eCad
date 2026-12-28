@@ -1,0 +1,38 @@
+title Guitar Overdrive
+board 74 60
+holes M3 4
+power 9V VREF
+width 9V=0.4 VREF=0.4
+
+group Power
+note 9 V, centre negative, as pedal supplies are. D1 is for the wrong one.
+J1 Connectors/Barrel Jack @ 16 T1 r2 : GND 9VIN -
+D1 Diodes/Schottky/1N5819.DO-41 near J1.#2 : 9V 9VIN
+C1 cel = 100µF : 9V GND
+R1 rth = 10kΩ : 9V VREF
+R2 rth = 10kΩ : VREF GND
+C2 cel = 47µF : VREF GND
+C3 cth = 100nF near U1.VCC+ : 9V GND
+
+group Drive
+note D2 and D3 clip the tops of the wave. Try LEDs in their place for a louder, harder sound.
+J2 Connectors/JST XH/JST XH 2P @ R1 44 r1 : IN GND
+C4 cth = 22nF : IN INB
+R3 rth = 1MΩ : INB VREF
+U1 ICs/Op Amps/TL072H.SOIC-8 @ 40 34 : 1IN+=INB 1IN-=FB 1OUT=DRIVE 2IN+=TONE 2IN-=BUF 2OUT=BUF VCC+=9V VCC-=GND
+R4 rth = 4.7kΩ : FB FBC
+C5 cth = 47nF : FBC VREF
+R5 rth = 47kΩ : FB DRV
+RV1 Resistors/Variable/Potentiometer = 500kΩ @ 17 12 : DRV DRIVE DRIVE
+D2 Diodes/Signal/1N4148.DO-35 : FB DRIVE
+D3 Diodes/Signal/1N4148.DO-35 : DRIVE FB
+C6 cth = 100pF : FB DRIVE
+
+group Tone and level
+note The knobs from the left: drive, tone, level.
+R6 rth = 4.7kΩ : DRIVE TONE
+C7 cth = 100nF : TONE TC
+RV2 Resistors/Variable/Potentiometer = 20kΩ @ 37 12 : TC GND GND
+C8 cth = 1µF : BUF VOL
+RV3 Resistors/Variable/Potentiometer = 100kΩ @ 57 12 : GND OUT VOL
+J3 Connectors/JST XH/JST XH 2P @ L1 34 r3 : OUT GND

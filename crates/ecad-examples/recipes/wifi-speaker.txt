@@ -1,0 +1,32 @@
+title Wi-Fi Speaker
+board 72 54
+holes M3 4
+power 5V VBUS 3V3 VXIAO
+current VBUS=1.5 5V=1.5 VXIAO=0.6
+
+group Power
+note 5 V from USB-C, 1 A or more. D1 keeps it out of a computer on the XIAO's own socket.
+J1 usbc-power @ L0.5 27 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+F1 Fuses/2A.1206 near J1.VBUS : VBUS 5V
+C1 cel8 = 470µF : 5V GND
+D1 Diodes/Schottky/SS14.SMA : VXIAO 5V
+
+group XIAO
+note For ESPHome or an ESP32 audio library. Its aerial plugs in: keep it off the board.
+U1 Boards/Seeed XIAO/XIAO-ESP32-S3.DIP @ 30 T1 : VBUS=VXIAO GND=GND 3V3_OUT=3V3 D0/A0=BCLK D1/A1=LRC D2/A2=DIN D3/A3=SHUT D7/RX=UP D8/A8/SCK=PLAY D9/A9/MISO=DOWN D10/A10/MOSI=STATUS
+C2 c0805 = 10µF near U1.3V3_OUT : 3V3 GND
+R3 r0603 = 1kΩ : STATUS LED
+D2 led : GND LED
+
+group Amplifier
+note Adafruit's breakout on a socket or soldered. The speaker, 4 or 8 Ω, joins its own terminals. SD goes low to silence it.
+U2 Modules/Sound/Adafruit MAX98357 @ 54 35 : VIN=5V GND=GND LRC=LRC BCLK=BCLK DIN=DIN SD=SHUT
+C3 c0805 = 10µF near U2.VIN : 5V GND
+
+group Buttons
+note Quieter, play and louder. Each joins its pin to ground; the XIAO's own pull-ups hold it high.
+SW1 button @ 22 8 : DOWN GND
+SW2 button @ 36 8 : PLAY GND
+SW3 button @ 50 8 : UP GND

@@ -1,0 +1,32 @@
+title Air Quality Monitor
+board 74 50
+holes M3 4
+power 3V3
+width 3V3=0.6
+
+group XIAO
+note Powered from its own USB-C socket.
+U1 Boards/Seeed XIAO/XIAO-ESP32-C3.DIP @ L1 25 r1 : GND=GND 3V3_OUT=3V3 D4/SDA=SDA D5/SCL=SCL D1/A1=GOOD D2/A2=FAIR D3/A3=POOR D7/RX=BUTTON D10/MOSI=BEEP D6/TX=RESET
+C1 c0805 = 10µF near U1.3V3_OUT : 3V3 GND
+SW1 button @ 62 10 : BUTTON GND
+
+group Sensors
+note A CO2 sensor (SCD41) plugs into either socket.
+J1 qwiic @ 30 B-0.4 : GND 3V3 SDA SCL
+J2 qwiic @ 44 B-0.4 : GND 3V3 SDA SCL
+R1 r0603 = 4.7kΩ : 3V3 SDA
+R2 r0603 = 4.7kΩ : 3V3 SCL
+
+group Screen
+U2 Modules/Displays/Adafruit OLED 0.96in @ 46 T : VIN=3V3 GND=GND DATA/SDA/MOSI=SDA CLK/SCL/SCK=SCL RST=RESET
+C2 c0603 = 100nF near U2.VIN : 3V3 GND
+
+group Lights and sound
+R3 r0603 = 1kΩ : GOOD LED1
+D1 Diodes/LED/LED Green.0603 @ 40 15.5 : GND LED1
+R4 r0603 = 1kΩ : FAIR LED2
+D2 Diodes/LED/LED Yellow.0603 @ 46 15.5 : GND LED2
+R5 r0603 = 1kΩ : POOR LED3
+D3 Diodes/LED/LED Red.0603 @ 52 15.5 : GND LED3
+BZ1 Sound/Buzzer : BUZZ GND
+R6 r0603 = 100Ω : BEEP BUZZ

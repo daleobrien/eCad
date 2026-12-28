@@ -1,0 +1,47 @@
+title Headphone Amplifier
+board 78 60
+holes M3 4
+power 12V VREF
+width 12V=0.5 VREF=0.4
+
+group Power
+note 12 V, + in the middle. D1 is for a plug the wrong way round. Half of it, VREF, is where the sound sits.
+J1 Connectors/Barrel Jack @ 18 T1 r2 : 12VIN GND -
+D1 Diodes/Schottky/1N5819.DO-41 near J1.#1 : 12V 12VIN
+C1 cel8 = 470µF : 12V GND
+C2 cth = 100nF near U1.VCC+ : 12V GND
+R1 rth = 10kΩ : 12V VREF
+R2 rth = 10kΩ : VREF GND
+C3 cel = 100µF : VREF GND
+R3 rth = 4.7kΩ : 12V PWR
+D2 Diodes/LED/LED Green.3mm @ 39 55 : GND PWR
+
+group Amplifier
+note One half for each ear, three times as loud as what goes in.
+U1 ICs/Op Amps/NE5532.DIP-8 @ 39 30 : 1IN+=INL 1IN-=FBL 1OUT=AMPL 2IN+=INR 2IN-=FBR 2OUT=AMPR VCC+=12V VCC-=GND
+
+group Sockets
+J2 Connectors/Audio Jack 3.5mm @ L 28 r3 : TIP=LINEL RING=LINER SLEEVE=GND
+J3 Connectors/Audio Jack 3.5mm @ R 28 r1 : TIP=EARL RING=EARR SLEEVE=GND
+
+group Left
+note C6 and C10 keep the 6 V out of your headphones.
+C4 cth = 1µF : LINEL TOPL
+RV1 Resistors/Variable/Potentiometer = 10kΩ @ 22 12 : VREF INL TOPL
+R4 rth = 4.7kΩ : FBL AMPL
+R5 rth = 2.2kΩ : FBL LOWL
+C5 cel = 10µF : LOWL GND
+C6 cel8 = 470µF : AMPL CAPL
+R6 rth = 47Ω : CAPL EARL
+R7 rth = 10kΩ : CAPL GND
+
+group Right
+note The same again.
+C8 cth = 1µF : LINER TOPR
+RV2 Resistors/Variable/Potentiometer = 10kΩ @ 56 12 : VREF INR TOPR
+R8 rth = 4.7kΩ : FBR AMPR
+R9 rth = 2.2kΩ : FBR LOWR
+C9 cel = 10µF : LOWR GND
+C10 cel8 = 470µF : AMPR CAPR
+R10 rth = 47Ω : CAPR EARR
+R11 rth = 10kΩ : CAPR GND

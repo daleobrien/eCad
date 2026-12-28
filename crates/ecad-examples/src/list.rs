@@ -111,7 +111,10 @@ pub fn problems(drawing: &Drawing) -> Vec<String> {
 /// The files in `folder` that aren't as [`make`] has them.
 pub fn behind(folder: &Path, made: &[Made]) -> Vec<String> {
     let is_behind = |(name, content): &&Made| {
-        std::fs::read_to_string(folder.join(name)).ok().as_ref() != Some(content)
+        let kept = std::fs::read_to_string(folder.join(name)).ok();
+        !kept.is_some_and(|kept| {
+            kept == *content || (name.ends_with(".svg") && picture::is_same(&kept, content))
+        })
     };
     let behind = made.iter().filter(is_behind);
     behind.map(|(name, _)| name.clone()).collect()
@@ -133,7 +136,11 @@ mod tests {
             let bytes = std::fs::read(folder.join(&example.file)).unwrap();
             let picture = examine(&example.id, &bytes).unwrap();
             let kept = std::fs::read_to_string(folder.join(&example.picture)).unwrap();
-            assert!(picture == kept, "{}: build and copy it again", example.id);
+            assert!(
+                picture::is_same(&picture, &kept),
+                "{}: build and copy it again",
+                example.id
+            );
         }
     }
 

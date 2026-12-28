@@ -14,7 +14,8 @@ added without a new eCad.
 Its `README.md` says how to add one. Its CI runs `ecad-examples check` with
 eCad's `main`: every board passes Check with nothing left to route, makes its
 manufacturing files, has no swapped pins left marked, and has the picture and
-list `build` would write.
+list `build` would write. A picture's numbers may differ in
+their last digit, as computers round a halfway point differently.
 
 ## The list
 

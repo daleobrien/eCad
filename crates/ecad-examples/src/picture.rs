@@ -139,3 +139,46 @@ pub fn draw(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Resul
     svg.push_str("</svg>\n");
     Ok(svg)
 }
+
+/// Whether two pictures are alike but for their numbers' last digit: a point
+/// halfway between two is rounded either way, by the kind of computer.
+pub fn is_same(a: &str, b: &str) -> bool {
+    let (mut a, mut b) = (pieces(a), pieces(b));
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return true,
+            (Some(a), Some(b)) if a == b => {}
+            (Some(a), Some(b)) => match (a.parse::<f64>(), b.parse::<f64>()) {
+                (Ok(a), Ok(b)) if (a - b).abs() < 0.015 => {}
+                _ => return false,
+            },
+            _ => return false,
+        }
+    }
+}
+
+/// `text` cut into its numbers and what's between them.
+fn pieces(text: &str) -> impl Iterator<Item = &str> {
+    let numeric = |c: char| c.is_ascii_digit() || c == '.' || c == '-';
+    text.split_inclusive(move |c| !numeric(c))
+        .flat_map(move |piece| {
+            let end = piece.trim_end_matches(|c| !numeric(c)).len();
+            [&piece[..end], &piece[end..]]
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_same;
+
+    #[test]
+    fn a_last_digit_rounded_the_other_way_is_the_same_picture() {
+        let picture = r##"<path d="M1.25 -0.00L30.10 4.00" fill="#1f6b45"/>"##;
+        assert!(is_same(picture, picture));
+        assert!(is_same(picture, &picture.replace("1.25", "1.26")));
+        assert!(is_same(picture, &picture.replace("-0.00", "0.00")));
+        assert!(!is_same(picture, &picture.replace("1.25", "1.27")));
+        assert!(!is_same(picture, &picture.replace("6b", "6c")));
+        assert!(!is_same(picture, &picture.replace("L30.10 4.00", "")));
+    }
+}

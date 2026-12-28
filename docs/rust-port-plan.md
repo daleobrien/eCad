@@ -1411,5 +1411,6 @@ Entries up to 2026-12-19 are in
 - 17 parts more in the library, from their makers' datasheets (`docs/library.md`). The relay's NO and NC are sure now: Omron's G5LE-1, the same size and pins, says its drawing is from below. A shield's footprint can go without a courtyard (`courtyard no`), as parts go inside it.
 - `pin_net::label_at` turned a plain name on an upright pin back over its wire: a label's angle goes clockwise. Test: `a_plain_name_runs_on_past_the_stub_whichever_way_it_goes`.
 - Check no longer asks for 5.1 kΩ on a USB-C socket's CC pin that goes to a chip's own CC pin, as such a chip has them inside (`knowledge::has_its_own`). Test: `a_power_delivery_chip_has_the_pull_downs_inside`.
-- None of the boards has been made. Not pushed: the public list still has the first four.
+- None of the boards has been made.
+- `ecad-examples check` lets a picture's numbers differ in their last digit (`picture::is_same`): one rounded differently on Linux, and failed the repo's CI.
 - No saved field.

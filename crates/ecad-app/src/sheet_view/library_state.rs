@@ -16,6 +16,9 @@ pub(crate) struct LibraryPanel {
     pub(crate) tab: LibraryTab,
     /// The search box, while it's open.
     pub(crate) search: Option<LibrarySearch>,
+    /// What the parts are searched by, in `entries`' order; read when a
+    /// search is first typed.
+    pub(crate) searched: Option<Vec<ecad_core::part_search::Entry>>,
     /// The drawings behind the library rows' thumbnails.
     pub(crate) thumbs: LibraryThumbs,
     /// Library folders the user has collapsed, by relative path.
@@ -36,6 +39,7 @@ impl LibraryPanel {
             footprints_kept: HashSet::new(),
             tab: LibraryTab::default(),
             search: None,
+            searched: None,
             thumbs: LibraryThumbs::default(),
             collapsed: HashSet::new(),
             default_collapsed,

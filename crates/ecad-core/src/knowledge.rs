@@ -88,8 +88,9 @@ pub fn parse_value(text: &str, unit: &str) -> Option<f64> {
         .chars()
         .filter(|c| !c.is_whitespace())
         .collect::<String>()
-        .replace('Ω', "")
-        .replace('µ', "u");
+        // The Greek letters, and the signs that look the same.
+        .replace(['Ω', '\u{2126}'], "")
+        .replace(['µ', '\u{3bc}'], "u");
     let lower = t.to_lowercase();
     for suffix in [unit, "ohms", "ohm", "r"] {
         if suffix == "r" && unit != "ohm" {

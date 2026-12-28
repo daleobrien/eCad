@@ -191,7 +191,7 @@ impl SheetView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let definition = match ecad_core::document::load_part(&drag.path) {
+        let definition = match drag.read() {
             Ok(part) => part,
             Err(error) => {
                 self.problem(format!("Could not open {}: {error:#}", drag.path.display()));

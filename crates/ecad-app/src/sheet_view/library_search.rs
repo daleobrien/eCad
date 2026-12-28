@@ -1,9 +1,14 @@
 //! Searching the library sidebar: the magnifier beside the Parts / Footprints
 //! switch (or ⌥⌘F) opens a search box under it that narrows the list showing
-//! to the items whose names hold every word typed, ignoring case, with the
-//! matches lit and their folders open. Esc, or the magnifier again, closes it.
+//! to the items that hold every word typed, ignoring case, with the matches
+//! lit and their folders open: footprints by name, parts by what they are
+//! too (`ecad_core::part_search`). A value typed (`4.7k 0603`) offers the
+//! plain parts that could have it at the top, with it filled in as they're
+//! dragged out. Esc, or the magnifier again, closes it.
 
 use std::ops::Range;
+
+use ecad_core::part_search::{fold, fold_char, Entry, Offer, Query};
 
 use super::caret::{click_text, clipboard_key, edit_text, key_mods, FieldSpot, FIELD_FONT};
 use super::*;
@@ -24,34 +29,37 @@ pub(crate) struct LibrarySearch {
     pub(crate) focused: bool,
 }
 
-/// The words of `search`, lower case.
+/// The words of `search`, folded.
 fn words(search: &str) -> Vec<String> {
-    search.split_whitespace().map(str::to_lowercase).collect()
+    search.split_whitespace().map(fold).collect()
 }
 
 /// Whether `name` holds every word of `search`, ignoring case. An empty
 /// search matches everything.
 pub(crate) fn matches_search(name: &str, search: &str) -> bool {
-    let name = name.to_lowercase();
+    let name = fold(name);
     words(search)
         .iter()
         .all(|word| name.contains(word.as_str()))
 }
 
 /// Where the words of `search` appear in `name` (byte ranges, in order and
-/// not overlapping), for lighting them. None when case folding changes the
-/// name's length, so the ranges couldn't be trusted.
+/// not overlapping), for lighting them.
 pub(crate) fn match_ranges(name: &str, search: &str) -> Vec<Range<usize>> {
-    let lower = name.to_lowercase();
-    if lower.len() != name.len() {
-        return Vec::new();
+    let mut lower = String::new();
+    // For each byte of `lower`, the letter of `name` it's from.
+    let mut from_letter: Vec<Range<usize>> = Vec::new();
+    for (at, c) in name.char_indices() {
+        lower.extend(fold_char(c));
+        from_letter.resize(lower.len(), at..at + c.len_utf8());
     }
     let mut ranges: Vec<Range<usize>> = Vec::new();
     for word in words(search) {
         let mut from = 0;
         while let Some(at) = lower[from..].find(word.as_str()) {
             let start = from + at;
-            ranges.push(start..start + word.len());
+            let last = start + word.len() - 1;
+            ranges.push(from_letter[start].start..from_letter[last].end);
             from = start + word.len();
         }
     }
@@ -82,6 +90,38 @@ pub(crate) fn lit_name(name: String, search: &str) -> AnyElement {
 }
 
 impl SheetView {
+    /// Read what the parts say about themselves, if a search needs it and it
+    /// hasn't been since the library was scanned.
+    pub(crate) fn read_for_search(&mut self) {
+        if self.library.searched.is_some() || self.library_query().is_none() {
+            return;
+        }
+        let entries = self.library.entries.as_deref().unwrap_or_default();
+        let thumbs = &mut self.library.thumbs;
+        let read = entries.iter().map(|entry| {
+            thumbs.load_part(&entry.path);
+            let path = entry.rel.strip_suffix(".ecadpart").unwrap_or(&entry.rel);
+            Entry::new(path, thumbs.part(&entry.path).as_deref())
+        });
+        self.library.searched = Some(read.collect());
+    }
+
+    /// The parts matching the search, by index, and the plain ones to offer
+    /// with the value typed filled in. `None` when there's no search.
+    pub(crate) fn part_matches(&self) -> Option<(HashSet<usize>, Vec<Offer>)> {
+        let query = Query::new(self.library_query()?);
+        let entries = self.library.searched.as_deref()?;
+        let offers = query.offers(entries);
+        let mut found: HashSet<usize> = (0..entries.len())
+            .filter(|&i| query.matches(&entries[i]))
+            .collect();
+        // One that has that value already is at the top, not listed twice.
+        for offer in &offers {
+            found.remove(&offer.index);
+        }
+        Some((found, offers))
+    }
+
     /// The search typed, if the box is open with something in it.
     pub(crate) fn library_query(&self) -> Option<&str> {
         self.library
@@ -273,6 +313,8 @@ mod tests {
         assert_eq!(match_ranges("SOT-23-5", "sot"), vec![0..3]);
         assert_eq!(match_ranges("R_0603_0603", "0603"), vec![2..6, 7..11]);
         assert_eq!(match_ranges("abcdef", "cde bcd"), vec![1..5]);
+        // A micro sign is two bytes, and is found by a u.
+        assert_eq!(match_ranges("4.7µF.0805", "7uf 0805"), vec![2..6, 7..11]);
         assert_eq!(
             match_ranges("XIAO", "nope"),
             Vec::<std::ops::Range<usize>>::new()

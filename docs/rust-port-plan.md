@@ -1330,3 +1330,14 @@ Entries up to 2026-12-19 are in
 - `pin_table::symbol` keeps the right side's pins in the table's order, not by number, as the left always did: the 74HC595's QA is on pin 15 but comes first.
 - Left: the toggle switch is still approximate. Not tried in the running app; the symbols and footprints were looked at as pictures.
 - No saved field. Tests: `ecad-library/tests/lists.rs` (the library is as listed) and in each module; `tests/starter_library.rs` checks the new parts too.
+
+### 2026-12-28 — Passives by value, and search by description (M4)
+
+- `part_search` is new: `Entry` is what a library part is searched by (path, name, value, description, maker), `Query::matches` whether it has every word, `Query::offers` the plain chip passives that could have the value typed, 0805 first, and `give_value` fills it in. `4.7k 0603` offers a 0603 resistor of 4.7kΩ; `bluetooth` finds the XIAO boards.
+- A value is a value however it's written (`0.1uF` finds 100nF). One with no unit is a resistor's (k, M, R) or a capacitor's (p, n, u), or an inductor's if the other words say so. A bare number is only text. A part with a maker, datasheet or order number isn't offered with another value.
+- In the app, offers come above the folders and `LibraryDrag::value` carries the value to the preview and the sheet. Rows show the description after the name (`library_rows::named_row`). Letters are lit through a micro sign too: `u` finds µ.
+- `knowledge::parse_value` reads the Greek mu and the ohm sign as well as the letters that look like them.
+- Reading all 81 parts takes 5 ms (21 ms the first time), so it's done as a search is first typed, not on another thread.
+- Tried in the app: `4k7 0603` dragged out as R1, 4.7kΩ, and the library's own resistor isn't marked as behind for it. In a narrow panel a long description is cut short, sometimes before the word that matched.
+- Left: no through-hole resistor or capacitor to offer until M6 adds them.
+- No saved field. Tests: in `part_search.rs` and `library_search.rs`; `tests/starter_library.rs` runs both searches on the library itself.

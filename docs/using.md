@@ -70,18 +70,28 @@ Customise Toolbar sheet is planned.
 The **Library** activity in the left panel (its **Li** button in the activity bar) has a switch
 at the top between **Parts** and **Footprints**, each with its count, which
 stays in view as the list scrolls. The magnifier beside it (or **⌥⌘F**) opens
-a search box: the list shows only the items whose names hold every word
+a search box: the list shows only the items that hold every word
 typed, in any order and ignoring case, with the matches lit and their folders
-open. Enter or a click elsewhere leaves the search in place; **Esc**, the ✕
-or the magnifier again closes it. The library's folder is named quietly at
+open. Footprints are searched by name; parts by their name, folder, value,
+description and maker, so `bluetooth` finds the XIAO boards.
+
+To place a resistor, capacitor or inductor of any value, type the value:
+`4.7k 0603` puts a 0603 resistor of 4.7kΩ at the top of the list, ready to
+drag out with its value filled in. Without a size, each size there is comes
+up, 0805 first. Values can be written `4k7`, `4.7k`, `10R`, `100n`, `0.1uF`
+or `10 uH`. A value ending in just p, n or u is a capacitor, unless you add
+`inductor`; a number with no letter isn't taken as a value.
+
+In the search box, Enter or a click elsewhere leaves the search in place;
+**Esc**, the ✕ or the magnifier again closes it. The library's folder is named quietly at
 the foot (hover for its full path); its pencil, or **File ▸ Library
 Folder…**, picks another folder, remembered between launches. **File ▸ Show
 Library Folder** shows it in Finder. Parts show
 the parts folder as a tree; click a folder to fold it away. Every row starts
 with a small drawing (a part's symbol, or a footprint's pads and silkscreen on
 solder mask) and ends with a pencil that opens it for editing (see below).
-Part rows show the part's name without the `.ecadpart` extension; footprint
-rows show the footprint's name. The top-level categories start folded
+Part rows show the part's name without the `.ecadpart` extension, then
+quietly what it is; footprint rows show the footprint's name. The top-level categories start folded
 in a drawing that has not been viewed before, and the folded folders are
 remembered with the drawing. **Drag a part onto the sheet** to place it: the
 part's symbol follows the pointer at its real size, snapped to the grid, and

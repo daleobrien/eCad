@@ -1,9 +1,11 @@
 //! The library sidebar: a switch between the library's parts and its
 //! footprints, each shown as a folder tree of rows with a small drawing and a
 //! pencil to edit, and the library's folder at the foot. Parts can be dragged
-//! onto the sheet; while dragging, the part's symbol follows the pointer.
+//! onto the sheet; while dragging, the part's symbol follows the pointer. A
+//! search (`library_search.rs`) can put plain parts at the top to be given the
+//! value typed.
 
-use super::library_rows::{edit_pencil, library_row, part_thumb, row_name, LibraryTab};
+use super::library_rows::{edit_pencil, library_row, named_row, part_thumb, LibraryTab};
 use super::library_search::matches_search;
 use super::segmented::{chooser, Choice};
 use super::*;
@@ -28,15 +30,27 @@ pub(crate) struct LibraryDrag {
     /// Which unit of a multi-unit part is being dragged (1 for an ordinary
     /// part).
     pub(crate) unit: usize,
+    /// The value it's to have, rather than the library's.
+    pub(crate) value: Option<String>,
 }
 
 impl LibraryDrag {
+    /// The part as the library has it, but for the value it's to have.
+    pub(crate) fn read(&self) -> anyhow::Result<Part> {
+        let mut part = ecad_core::document::load_part(&self.path)?;
+        if let Some(value) = &self.value {
+            ecad_core::part_search::give_value(&mut part, value);
+        }
+        Ok(part)
+    }
+
     fn new(entry: &LibraryEntry, unit: usize) -> Self {
         Self {
             rel: entry.rel.clone(),
             path: entry.path.clone(),
             name: part_name(&entry.rel),
             unit,
+            value: None,
         }
     }
 }
@@ -59,11 +73,11 @@ struct Folder {
 
 /// The folder tree of library items named by `rels`, their paths within the
 /// library: an item's index in `rels` is filed in its folder, if `keep` keeps
-/// it (a search, say).
-fn build_tree(rels: &[&str], keep: impl Fn(&str) -> bool) -> Folder {
+/// it (a search, say), given its index and path.
+fn build_tree(rels: &[&str], keep: impl Fn(usize, &str) -> bool) -> Folder {
     let mut root = Folder::default();
     for (index, rel) in rels.iter().enumerate() {
-        if !keep(rel) {
+        if !keep(index, rel) {
             continue;
         }
         let segments: Vec<&str> = rel.split('/').collect();
@@ -116,6 +130,7 @@ impl SheetView {
             .map(ecad_core::footprints::names)
             .unwrap_or_default();
         self.library.thumbs.clear();
+        self.library.searched = None;
         self.library.footprints_kept.clear();
         self.library.entries = Some(scan_library(root));
         if self.library.default_collapsed {
@@ -128,7 +143,15 @@ impl SheetView {
     pub(crate) fn library_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.ensure_library();
         let tab = self.library.tab;
-        let tree = self.library_tree(tab);
+        let matches = match tab {
+            LibraryTab::Parts => {
+                self.read_for_search();
+                self.part_matches()
+            }
+            LibraryTab::Footprints => None,
+        };
+        let (found, offers) = matches.map_or((None, Vec::new()), |(f, o)| (Some(f), o));
+        let tree = self.library_tree(tab, found.as_ref());
         // While searching, every folder holding a match is open.
         let searching = self.library_query().is_some();
         let open_all = HashSet::new();
@@ -143,6 +166,7 @@ impl SheetView {
 
         let cx: &Context<Self> = cx;
         let rows = match tab {
+            _ if searching && shown.is_empty() && !offers.is_empty() => div().into_any_element(),
             _ if searching && shown.is_empty() => div()
                 .p(px(6.0))
                 .text_sm()
@@ -152,7 +176,7 @@ impl SheetView {
             LibraryTab::Parts => self.folder_rows(
                 &tree,
                 0,
-                &|this, index, depth| this.part_row(index, depth, cx),
+                &|this, index, depth| this.part_row(index, depth, None, cx),
                 cx,
             ),
             LibraryTab::Footprints => self.folder_rows(
@@ -211,6 +235,11 @@ impl SheetView {
             .gap(px(1.0))
             .children(only_here)
             .children(self.footprint_choice_none_row(cx))
+            .children(
+                offers
+                    .iter()
+                    .map(|offer| self.part_row(offer.index, 0, Some(&offer.value), cx)),
+            )
             .child(rows);
         div()
             .id("ecad-library")
@@ -235,21 +264,18 @@ impl SheetView {
     }
 
     /// The folder tree of the list `tab` shows: the items matching the
-    /// search, if there is one.
-    fn library_tree(&self, tab: LibraryTab) -> Folder {
+    /// search, if there is one (`found`, for the parts).
+    fn library_tree(&self, tab: LibraryTab, found: Option<&HashSet<usize>>) -> Folder {
         let search = self.library_query().unwrap_or_default();
         match tab {
             LibraryTab::Parts => {
                 let entries = self.library.entries.as_deref().unwrap_or_default();
                 let rels: Vec<&str> = entries.iter().map(|e| e.rel.as_str()).collect();
-                build_tree(&rels, |rel| {
-                    let name = rel.strip_suffix(".ecadpart").unwrap_or(rel);
-                    matches_search(name, search)
-                })
+                build_tree(&rels, |index, _| found.is_none_or(|f| f.contains(&index)))
             }
             LibraryTab::Footprints => {
                 let rels: Vec<&str> = self.library.footprints.iter().map(String::as_str).collect();
-                build_tree(&rels, |name| matches_search(name, search))
+                build_tree(&rels, |_, name| matches_search(name, search))
             }
         }
     }
@@ -320,9 +346,16 @@ impl SheetView {
         column.into_any_element()
     }
 
-    /// One part of the library: its symbol, its name and a pencil. The row
-    /// can be dragged onto the sheet.
-    fn part_row(&self, index: usize, depth: usize, cx: &Context<Self>) -> AnyElement {
+    /// One part of the library: its symbol, its name, what it is and a
+    /// pencil. The row can be dragged onto the sheet. With a `value`, it's the
+    /// part offered with that value, which is its name here.
+    fn part_row(
+        &self,
+        index: usize,
+        depth: usize,
+        value: Option<&str>,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let Some(entry) = self.library.entries.as_ref().and_then(|l| l.get(index)) else {
             return div().into_any_element();
         };
@@ -335,17 +368,25 @@ impl SheetView {
             .as_ref()
             .map(|part| self.next_unit_number(&entry.rel, part))
             .unwrap_or(1);
-        let drag = LibraryDrag::new(entry, unit);
+        let mut drag = LibraryDrag::new(entry, unit);
+        if let Some(value) = value {
+            drag.name = value.to_string();
+            drag.value = Some(value.to_string());
+        }
         let label = drag.name.clone();
+        let about = definition.as_ref().and_then(|part| part.info.as_ref());
+        let about = about.map(|info| info.description.clone());
         let sheet = self.view();
-        let edit = self.library_edit.is_none().then(|| {
+        // The pencil and Update are for the library's part, as it is.
+        let as_it_is = self.library_edit.is_none() && value.is_none();
+        let edit = as_it_is.then(|| {
             let rel = entry.rel.clone();
             edit_pencil(("library-edit", index), "Edit", cx, move |this, cx| {
                 this.edit_library_part(&rel, cx)
             })
         });
         // Copies the library file would redraw: Update brings them up.
-        let update = (self.library_edit.is_none() && self.copies_behind(entry) > 0).then(|| {
+        let update = (as_it_is && self.copies_behind(entry) > 0).then(|| {
             let entry = entry.clone();
             super::library_behind::row_action(
                 ("library-part-update", index),
@@ -355,9 +396,17 @@ impl SheetView {
                 move |this, cx| this.update_copies_from_library(&entry, cx),
             )
         });
-        library_row(("library-part", index), depth)
-            .child(part_thumb(self.library.thumbs.part(&entry.path)))
-            .child(row_name(label, self.library_query()))
+        let id = match value {
+            Some(_) => "library-offer",
+            None => "library-part",
+        };
+        library_row((id, index), depth)
+            .child(part_thumb(definition))
+            .child(named_row(
+                label,
+                about.unwrap_or_default(),
+                self.library_query(),
+            ))
             .children(multi.map(|count| {
                 div()
                     .flex_none()
@@ -396,7 +445,7 @@ pub(crate) struct LibraryDragPreview {
 impl LibraryDragPreview {
     fn new(drag: &LibraryDrag, sheet: View) -> Self {
         Self {
-            symbol: ecad_core::document::load_part(&drag.path).ok(),
+            symbol: drag.read().ok(),
             unit: drag.unit,
             sheet,
         }
@@ -513,7 +562,7 @@ mod tests {
                 "Alpha/two.ecadpart",
                 "Beta/sub/three.ecadpart",
             ],
-            |_| true,
+            |_, _| true,
         );
 
         assert_eq!(tree.folders.len(), 2);
@@ -535,7 +584,7 @@ mod tests {
 
     #[test]
     fn flat_names_are_all_at_the_top() {
-        let tree = build_tree(&["SOT-23", "R_0603", "MX_1u"], |_| true);
+        let tree = build_tree(&["SOT-23", "R_0603", "MX_1u"], |_, _| true);
         assert!(tree.folders.is_empty());
         assert_eq!(tree.parts, vec![0, 1, 2]);
     }
@@ -548,7 +597,7 @@ mod tests {
             "ICs/XIAO",
             "R 0603 loose",
         ];
-        let tree = build_tree(&rels, |rel| rel.contains("0603"));
+        let tree = build_tree(&rels, |_, rel| rel.contains("0603"));
         assert_eq!(tree.parts, vec![3]);
         assert_eq!(tree.folders.len(), 1);
         assert_eq!(tree.folders[0].name, "Passives");
@@ -557,7 +606,7 @@ mod tests {
 
     #[test]
     fn only_rows_in_open_folders_are_shown() {
-        let tree = build_tree(&["A/one", "A/two", "B/sub/three", "top"], |_| true);
+        let tree = build_tree(&["A/one", "A/two", "B/sub/three", "top"], |_, _| true);
         let mut all = Vec::new();
         shown_items(&tree, &HashSet::new(), &mut all);
         assert_eq!(all, vec![0, 1, 2, 3]);

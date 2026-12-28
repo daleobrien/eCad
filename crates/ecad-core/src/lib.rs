@@ -66,6 +66,7 @@ pub mod nudges;
 pub(crate) mod pad_polygon;
 pub mod part_edit;
 pub mod part_library;
+pub mod part_search;
 pub mod part_store;
 pub mod path_tidy;
 pub mod pdf;

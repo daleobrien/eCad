@@ -1,6 +1,6 @@
 # Starter library plan (M1–M6)
 
-M1 to M3 are done (2026-12-28); M4 is next.
+M1 to M4 are done (2026-12-28); M5 is next.
 
 Make the library eCad ships with enough for a typical home project: a
 maker's board (XIAO, Pico, ESP32) or a small chip, power, a few passives,
@@ -153,7 +153,7 @@ because without it nobody who already has eCad sees the rest.
 - Made: NE555, LM358, MCP6002, 74HC595, AP2112K-3.3, AMS1117-3.3 and -5.0,
   2N7002, BSS138, AO3400A, and headers 1x07 to 1x20: 27 parts, 19 footprints.
 
-### M4: finding things
+### M4: finding things (done)
 
 - **Values:** a query with a value (`4.7k`, `4k7`, `100n`, `10uF`) puts the
   matching any-value part first, with that value filled in as it's dragged
@@ -161,10 +161,14 @@ because without it nobody who already has eCad sees the rest.
   Values are read with `knowledge::parse_value`, taught any of these forms it
   doesn't know.
 - **Descriptions:** search also looks at each part's description, name,
-  manufacturer and value. They're read once per scan, off the main thread if
-  300 files take over 50 ms.
+  manufacturer and value. They're read once per scan, when a search is first
+  typed. 300 files would take about 20 ms (80 ms the first time), so it's
+  not off the main thread; measure again once the library is that big.
 - Rows show the description quietly after the name, following
   `panel-design.md`.
+- The parts there already serve as the any-value ones: any plain resistor,
+  capacitor or inductor in a chip size. The through-hole ones M6 adds need
+  their packages in `part_search::SIZES` to be offered too.
 
 ### M5: boards and modules
 

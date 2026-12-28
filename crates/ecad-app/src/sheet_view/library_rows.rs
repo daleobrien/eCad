@@ -187,6 +187,31 @@ pub(crate) fn row_name(name: String, search: Option<&str>) -> Div {
     div().flex_1().min_w(px(0.0)).truncate().child(shown)
 }
 
+/// A part's `name`, then quietly what it is (`about`), cut short to what room
+/// is left, and the words of `search` lit in both.
+pub(crate) fn named_row(name: String, about: String, search: Option<&str>) -> Div {
+    let shown = |text: String| match search {
+        Some(search) => lit_name(text, search),
+        None => text.into_any_element(),
+    };
+    div()
+        .flex_1()
+        .min_w(px(0.0))
+        .flex()
+        .items_center()
+        .gap(px(6.0))
+        .child(div().min_w(px(0.0)).truncate().child(shown(name)))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(0.0))
+                .truncate()
+                .text_xs()
+                .text_color(rgb(QUIET))
+                .child(shown(about)),
+        )
+}
+
 /// The pencil at the end of a row, `tip` naming what it does: pressing it
 /// calls `on`, and nothing else (it doesn't start a drag of the row it sits
 /// in).

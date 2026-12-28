@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use ecad_core::document::{inspect, load_part, FOOTPRINT_VERSION, PART_VERSION};
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::footprints;
-use ecad_core::model::{Part, PrimitiveKind};
+use ecad_core::model::{LabelField, Part, PrimitiveKind};
+use ecad_core::part_search::{give_value, Entry, Query};
 
 /// Sheet millimetres between the points a pin's end may be on.
 const PITCH: f64 = 10.0;
@@ -195,5 +196,38 @@ fn files_are_named_for_their_footprint_and_in_todays_format() {
     for path in files(&root, "ecadpart") {
         let info = inspect(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(info.version, PART_VERSION, "{}", path.display());
+    }
+}
+
+#[test]
+fn a_value_and_a_description_both_find_something_to_drag_out() {
+    let root = root();
+    let paths = files(&root, "ecadpart");
+    let parts: Vec<Part> = paths.iter().map(|p| load_part(p).unwrap()).collect();
+    let names = paths.iter().map(|p| p.strip_prefix(&root).unwrap());
+    let entries: Vec<Entry> = names
+        .zip(&parts)
+        .map(|(name, part)| Entry::new(&name.to_string_lossy(), Some(part)))
+        .collect();
+
+    let bluetooth = Query::new("bluetooth");
+    assert!(entries.iter().any(|entry| bluetooth.matches(entry)));
+
+    for (typed, prefix, size, value) in [
+        ("4.7k 0603", "R", "0603", "4.7kΩ"),
+        ("4k7", "R", "0805", "4.7kΩ"),
+        ("100n 0402", "C", "0402", "100nF"),
+        ("22uH", "L", "0805", "22µH"),
+    ] {
+        let offers = Query::new(typed).offers(&entries);
+        let mut part = parts[offers[0].index].clone();
+        give_value(&mut part, &offers[0].value);
+        let info = part.info.as_ref().unwrap();
+        assert_eq!(info.prefix, prefix, "{typed}");
+        assert_eq!(info.footprint, size, "{typed}");
+        assert_eq!(info.value, value, "{typed}");
+        let shown = |i: &&ecad_core::model::Primitive| i.field == Some(LabelField::Value);
+        let label = part.items.iter().find(shown).unwrap();
+        assert_eq!(label.text, value, "{typed}");
     }
 }

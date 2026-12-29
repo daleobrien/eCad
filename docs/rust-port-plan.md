@@ -1529,3 +1529,10 @@ Entries up to 2026-12-19 are in
 - What copper is joined (`board_copper/join.rs`) asks the boxes round it first, side by side in memory. A free space's triangles are filed by where they are without sorting.
 - The same answers to the bit; no saved field. The same 12 runs, 1 thread, side by side: 144.8 → 136.2 s of CPU, 0.939 in the middle, the same copper on all.
 - Tests: `pour/cutout.rs` (an outline kept is as drawn), and those there were.
+
+### 2026-12-29 — What touches what, asked only of new copper
+
+- Which copper is joined is worked out after every route laid or taken up, and each time every pad, track and via was held against every other. A thread now keeps its last answer (`board_copper/touches.rs`) and asks only of the tracks and vias that weren't there. Pads that moved start it again.
+- The same 12 runs, 1 thread, side by side: 127.3 → 122.2 s of CPU, 0.955 in the middle, the same copper on all.
+- Tried and left out: keeping fills for every board of a run, islands and all (no faster), and five times the free spaces kept (0.8% for 100 MB more).
+- No saved field. Tests: `board_copper/touches.rs`, boards changed at random against the same asked afresh.

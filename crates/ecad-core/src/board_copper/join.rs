@@ -4,13 +4,11 @@
 //! check finds it ([`Groups::part_shorts`]). [`links`] says what joins what, for asking what comes apart
 //! without a piece of it.
 
-use super::{
-    joined_inside, pad_box, pads_overlap, pieces_touch, track_box, tracks_overlap, via_box,
-    BoardCopper, Bounds, FiledPiece, ItemBoxes, ALL, RING_SLACK,
-};
+use super::touches::{with_touches, How};
+use super::{pieces_touch, BoardCopper, FiledPiece, ItemBoxes};
 use crate::board::{Board, CopperLayer};
 use crate::fast_hash::FastMap;
-use crate::geometry::{polygon_contains, Geometry};
+use crate::geometry::polygon_contains;
 use crate::netlist::Netlist;
 use crate::pour::Fill;
 
@@ -88,17 +86,6 @@ pub(super) fn links(
     (out, count)
 }
 
-/// Which of `boxes` meet `near`, in order. Asked of the boxes alone, as
-/// nearly all don't.
-fn meeting(boxes: &[Bounds], near: Bounds) -> impl Iterator<Item = usize> + '_ {
-    let meet = move |b: &Bounds| near.intersects(b);
-    boxes
-        .iter()
-        .enumerate()
-        .filter(move |(_, b)| meet(b))
-        .map(|(i, _)| i)
-}
-
 /// The groups as they're made: a union-find over the copper, by index.
 struct Groups {
     parent: Vec<usize>,
@@ -133,121 +120,36 @@ impl Groups {
     fn join_touching(&mut self, copper: &BoardCopper) {
         let track_base = copper.pads.len();
         let via_base = track_base + copper.tracks.len();
-        let track_boxes: Vec<Bounds> = copper.tracks.iter().map(track_box).collect();
-        let pad_boxes: Vec<Bounds> = copper.pads.iter().map(pad_box).collect();
-        let via_boxes: Vec<Bounds> = copper.vias.iter().map(via_box).collect();
-        for (t, track) in copper.tracks.iter().enumerate() {
-            let tb = track_boxes[t];
-            for p in meeting(&pad_boxes, tb) {
-                let pad = &copper.pads[p];
-                if !pad.has_layer(track.layer) {
-                    continue;
+        with_touches(copper, |touches| {
+            for t in 0..copper.tracks.len() {
+                let track = track_base + t;
+                for &(p, how) in &touches.track_pads[t] {
+                    self.meet(track, p, how);
                 }
-                if track.points.iter().any(|pt| pad.contains(*pt)) {
-                    self.join_touch(track_base + t, p);
-                } else if !pad.unplated
-                    && track
-                        .points
-                        .windows(2)
-                        .any(|w| pad.distance_to_segment(w[0], w[1]) <= track.width / 2.0)
-                {
-                    let over_centre = track.points.windows(2).any(|w| {
-                        Geometry::distance_to_segment(pad.center, w[0], w[1]) <= track.width / 2.0
-                    });
-                    self.over.push((track_base + t, p, over_centre));
+                for &(u, how) in &touches.track_tracks[t] {
+                    self.meet(track, track_base + u, how);
+                }
+                for &(v, how) in &touches.track_vias[t] {
+                    self.meet(track, via_base + v, how);
                 }
             }
-            for u in meeting(&track_boxes[t + 1..], tb).map(|u| t + 1 + u) {
-                let other = &copper.tracks[u];
-                if other.layer != track.layer {
-                    continue;
-                }
-                let touches = track
-                    .points
-                    .iter()
-                    .any(|pt| Netlist::is_on(*pt, &other.points))
-                    || other
-                        .points
-                        .iter()
-                        .any(|pt| Netlist::is_on(*pt, &track.points));
-                if touches {
-                    self.join_touch(track_base + t, track_base + u);
-                } else if tracks_overlap(track, other) {
-                    self.over.push((track_base + t, track_base + u, false));
+            for (v, pads) in touches.via_pads.iter().enumerate() {
+                for &(p, how) in pads {
+                    self.meet(via_base + v, p, how);
                 }
             }
-            for v in meeting(&via_boxes, tb) {
-                let via = &copper.vias[v];
-                if !via.on(track.layer) {
-                    continue;
-                }
-                if track
-                    .points
-                    .iter()
-                    .any(|pt| pt.distance(via.at) <= via.diameter / 2.0)
-                {
-                    self.join_touch(track_base + t, via_base + v);
-                } else if track.points.windows(2).any(|w| {
-                    Geometry::distance_to_segment(via.at, w[0], w[1])
-                        <= (via.diameter + track.width) / 2.0
-                }) {
-                    self.over.push((track_base + t, via_base + v, true));
+            for (a, pads) in touches.pad_pads.iter().enumerate() {
+                for &(b, how) in pads {
+                    self.meet(a, b, how);
                 }
             }
-        }
-        // A bare hole's slot may go past its box, so those are always asked.
-        let wide_boxes: Vec<Bounds> = (copper.pads.iter().zip(&pad_boxes))
-            .map(|(pad, b)| {
-                if pad.unplated {
-                    ALL
-                } else {
-                    b.grown(RING_SLACK)
-                }
-            })
-            .collect();
-        for (v, via) in copper.vias.iter().enumerate() {
-            for p in meeting(&wide_boxes, via_boxes[v]) {
-                let pad = &copper.pads[p];
-                if pad.layers & via.layers() == 0 {
-                    continue;
-                }
-                if pad.contains(via.at) {
-                    self.join_touch(via_base + v, p);
-                } else if !pad.unplated
-                    && pad_boxes[p].intersects(&via_boxes[v])
-                    && pad.distance_to_segment(via.at, via.at) <= via.diameter / 2.0
-                {
-                    self.over.push((p, via_base + v, false));
-                }
-            }
-        }
-        // Pads of one footprint with the same number are joined inside it;
-        // other pads whose copper overlaps (two pads stacked on one spot)
-        // join as KiCad joins them.
-        let mut numbered: FastMap<(uuid::Uuid, i32), Vec<usize>> = FastMap::default();
-        for (p, pad) in copper.pads.iter().enumerate() {
-            numbered
-                .entry((pad.placement, pad.number))
-                .or_default()
-                .push(p);
-        }
-        for a in 0..copper.pads.len() {
-            let after = &pad_boxes[a + 1..];
-            let mut others: Vec<usize> = meeting(after, pad_boxes[a]).map(|b| a + 1 + b).collect();
-            let same = &numbered[&(copper.pads[a].placement, copper.pads[a].number)];
-            if same.len() > 1 {
-                others.extend(same.iter().filter(|b| **b > a));
-                others.sort_unstable();
-                others.dedup();
-            }
-            for b in others {
-                let (pa, pb) = (&copper.pads[a], &copper.pads[b]);
-                if joined_inside(pa, pb) {
-                    self.join_touch(a, b);
-                } else if pad_boxes[a].intersects(&pad_boxes[b]) && pads_overlap(pa, pb) {
-                    self.over.push((a, b, false));
-                }
-            }
+        });
+    }
+
+    fn meet(&mut self, a: usize, b: usize, how: How) {
+        match how {
+            How::Joined => self.join_touch(a, b),
+            How::Over(lenient) => self.over.push((a, b, lenient)),
         }
     }
 

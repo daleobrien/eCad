@@ -2,6 +2,7 @@
 //! to route, and the board design rules (spacing, unrouted nets, off-board).
 
 mod join;
+mod touches;
 
 use std::collections::HashMap;
 
@@ -846,7 +847,7 @@ fn joined_inside(a: &PadSite, b: &PadSite) -> bool {
 }
 
 /// An axis-aligned box round a piece of copper, to skip pairs far apart.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Default)]
 struct Bounds {
     min: Pt,
     max: Pt,

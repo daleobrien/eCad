@@ -201,13 +201,15 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 18: neat tracks
 
-- [ ] **N1–N4:** routed tracks that look cared for where it costs nothing:
+- [ ] **N1–N5:** routed tracks that look cared for where it costs nothing:
   neighbours that turn together, bends in line, even gaps. First a measure of
   neatness, checked against designers' boards; then bends slid and flipped;
   then groups of tracks; then neatness between whole boards, as a choice. Each
   step has a gate and stops the work if it fails. (N1, the measure, is done, its
   gate only just passed; N2, bends slid and flipped, is done; N3, groups, and
-  N4's tie-break missed their gates and are left out.) The plan is
+  N4's tie-break missed their gates and are left out; N5, routes laid again in
+  bundles, was chosen blind 8 times of 10; with more bends it meets its marks on
+  `core`, with `held-out` to come.) The plan is
   [`neat_plan.md`](neat_plan.md).
 
 ## Later

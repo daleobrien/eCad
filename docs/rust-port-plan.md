@@ -1441,3 +1441,11 @@ Entries up to 2026-12-19 are in
 - A pad's middle right on a pour's edge now counts as reached (within 1e-6 mm). Which side of it was rounding, and the pour could go as an island.
 - `core`, Route and Improve, 1,000 steps (`maps-after` → `pours-after`): the same copper in 101 of 104 lines, and no rule broken. `sc14cvmdect-devboard`, both, has 3 connections fewer to make: a pour's edge already joins them. `minuet`, Route, 7 → 10 open, so `compare` says worse (open ratio 1.006); it tips where the budget stops it, and at 3,000 steps the copper is the same, 7 open. `baseline.json` isn't written again.
 - No saved field. Tests: `pour/cutout.rs`, and in `pour/tests.rs` a pour in two pieces and one drawn from its pad's middle.
+
+### 2026-12-29 — Routes laid again in bundles, tried (N5)
+
+- Finished routes taken up one at a time and laid again beside their neighbours, kept only where the board is neater and nothing is worse. Of 10 blind pairs Dale chose it 8 times and never the other. The code is a patch in `evals/bundle-pairs`, not on `main`; results and gate are in `docs/neat_plan.md`.
+- Its gate was set, then it was made faster: 2,365 → 517 s on `core` with more bends allowed, 16% on top of Improve's CPU where it was about 73%.
+- `core`, 1% longer at most, against N2: with more bends a neatness ratio of 0.837, every mark met; without, 0.931 for 10.4% more CPU, just missing both of those marks and the worst board's. No board is less neat, or has more open, broken, vias or sharp bends, and no track is tighter.
+- Not done: `held-out`, and timing it against today's Improve, which is faster than the one these shares are of.
+- No saved field. No code changed on `main`.

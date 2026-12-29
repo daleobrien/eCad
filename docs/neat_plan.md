@@ -1,4 +1,4 @@
-# Neat tracks plan (N1–N4)
+# Neat tracks plan (N1–N5)
 
 Make routed boards look as if someone cared, without making them worse:
 tracks that run together turn together, their bends line up, the gaps
@@ -19,6 +19,12 @@ Two gaps in the measure were then closed and N2 run again
 1% neater than N2, and 5% was asked. N4's
 tie-break was tried after it and failed too: boards are hardly ever as good as
 each other. See [N3](#n3-groups), [N4](#n4-neatness-between-whole-boards) and [N2](#n2-slides-and-flips).
+
+**N5 is open (2026-12-29).** Laying finished routes again beside their neighbours
+reads 10% neater than N2, or 20% with more bends, and picked blind Dale chose it 8
+times of 10 and never the other. Made faster, the version with more bends meets its marks
+on `core`; the one without just misses. `held-out` is still to come. See
+[N5](#n5-routes-laid-again-in-bundles).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
 can be measured and whether there's enough free play to be worth using.
@@ -100,6 +106,7 @@ Notes:
 | N2 | Slide a piece, flip a bend | Neater, with nothing else worse |
 | N3 | Groups moved together | Clearly neater than N2 |
 | N4 | Neatness between whole boards, as a choice | It's worth its length |
+| N5 | Finished routes laid again beside their neighbours | It's quick enough, and holds up on `held-out` |
 
 ### N1: the measure
 
@@ -416,6 +423,92 @@ If only the tie-break passes, keep that and leave the choice out of the app.
 **Instead (2026-12-28):** a run that finds nothing better now offers the board
 it was given laid more neatly, where before it was dropped, and says only the
 looks changed. The allowance waits.
+
+### N5: routes laid again in bundles
+
+N2 can't bring tracks together, as which way they go is settled before it. So take
+up one finished route at a time, lay it again, slide it into a lane beside a
+neighbour, and keep it only where the board is neater and nothing is worse.
+
+**Tried 2026-12-29, not on `main`.** The code is a patch, with the pairs, in
+`evals/bundle-pairs` (not in git). For each route, Maze finds another way. Then each of its tracks
+is searched for the best way along exact 45° lines: through its ends, and 0.25, 0.5
+and 0.8 mm off its neighbours. N2's moves follow. Rules broken, connections open,
+vias, sharp bends and pads sharing a way may never go up.
+
+`core`, 52 boards, from those kept in `n2b-after`:
+
+| Longer by, at most | More bends | Neatness ratio | Neater / less neat | Bends | Length |
+|---|---|---|---|---|---|
+| 0% | no | 0.926 | 45 / 0 | the same | 0.5% less |
+| 1% | no | 0.903 | 49 / 0 | the same | 0.4% less |
+| 2% | no | 0.899 | 49 / 0 | the same | 0.4% less |
+| 1% | yes | 0.802 | 50 / 0 | 16% more | 0.5% more |
+| 2% | yes | 0.787 | 50 / 0 | 17% more | 0.6% more |
+
+- **Bends are what hold it back, not length.** 2% gains hardly more than 1%.
+- **A map that makes Maze pay less beside a neighbour does nothing**: 0.907 without
+  it, 0.903 with. Laying again, the lanes and keeping the neater do the work.
+- **Lanes alone, with no route laid again:** 0.969, for 7% more CPU.
+- **Picked blind, a person agrees.** 10 pairs, 1% longer with more bends, on boards
+  drawn by chance from those not in earlier pairs nor used to build it: after 8, can't tell 2, before 0. Seven was
+  set beforehand. Each is where most moved, so a whole board looks less different.
+- **It's slow**: 2,365 s for the run with more bends, about 73% on top of Improve's 3,218 s, though timed
+  on a busy machine. On one board counted, 1 try in 9 was kept.
+- **One rule was left out**: a route laid again could end up tighter to its neighbours
+  than the old one, though never closer than the rules allow.
+- It works to the measure, so reading neater than designers' boards (it does, on most) says
+  little.
+
+To do:
+
+- [x] Quick enough: with more bends, yes, for some of the gain. Without, not quite.
+- [x] No track ends up tighter, as N2 has it.
+- [ ] Brought up to today's `main` and timed against its Improve.
+- [ ] `held-out`, once, logged in `tuning.md`.
+- [ ] Brought to `main` with tests. In the app, without more bends as part of the
+  last pass if that passes; with them, a **Neater** choice by the Route button, off to
+  begin with.
+
+**Gate**, on `core`, 1% longer at most, no track tighter; set before the speed work:
+
+| | Always on, no more bends | A choice, more bends |
+|---|---|---|
+| Neatness ratio against N2 | at most 0.93 | at most 0.85 |
+| CPU on top of Improve's, all boards | at most 10% | at most 25% |
+| CPU on the worst board | at most 50% | at most 100% |
+
+- For both: no board less neat, and none with more open, broken, vias or sharp bends.
+- Then `held-out`, once: neater, and nothing else worse.
+- Either can pass without the other.
+
+**Made faster, 2026-12-29** (`faster.patch`, beside the pairs). `core`, 1% longer at most:
+
+| | No more bends | Mark | More bends | Mark |
+|---|---|---|---|---|
+| Neatness ratio | 0.931 | 0.93, **missed** | 0.837 | 0.85, met |
+| CPU, all boards | 10.4% (336 s) | 10%, **missed** | 16.1% (517 s) | 25%, met |
+| CPU, worst board | 90% | 50%, **missed** | 95% | 100%, met |
+| Neater / less neat | 50 / 0 | | 52 / 0 | |
+| Boards with more open, broken, vias or sharp bends | 0 | 0, met | 0 | 0, met |
+| Tracks tighter | 0 | 0, met | 0 | 0, met |
+| Bends | the same | | 15% more | |
+
+- **The worst boards by share take 0.02 s.** Of those that take a second or more, `zx-multisound` is worst:
+  52% (21 s) without more bends, 80% (32 s) with.
+- **Some of the gain went**: 0.903 → 0.931 and 0.802 → 0.837. The first trial could leave
+  tracks tighter; its run with more bends did so to 530 tracks on 38 boards. How much of the
+  loss is that rule, and how much the shortcuts, wasn't measured.
+- **Tighter tracks were counted apart from the pass**, every gap worked out again from the
+  saved boards. A track laid again is held to the least room its net's old ones had.
+- What made it faster: one router kept up to date, not a new one per try; each try judged
+  on the copper near it; ways looked for in a piece of the board 6 mm round the route; the
+  whole board judged once for every 8 routes kept, and one at a time where that fails;
+  tracks looked at again only when something near them changed.
+- Finding other ways is now the most of it: 141 of 336 s, and 174 of 517 s.
+- **The percentages are of an older Improve.** `n2b-after`'s times are from before Improve's
+  tries ran at once and before free space and pours were kept, and this was timed on a busy
+  machine. Both sides will change on today's `main`, so the CPU marks need checking there.
 
 ## Left out
 

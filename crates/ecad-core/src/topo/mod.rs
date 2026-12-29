@@ -7,6 +7,7 @@
 //! tight into the shortest path that keeps every clearance.
 
 mod guide;
+mod mesh;
 mod search;
 mod space;
 #[cfg(test)]

@@ -1514,3 +1514,11 @@ Entries up to 2026-12-19 are in
 - It holds more memory: at the most 366 → 685 MB on `Cyclometer_v1`, 191 → 352 MB for Improve on `BLDCM-Power`.
 - Tried and left out: `lto = "fat"` in place of `"thin"`, no faster.
 - No saved field. No test: it changes no answer.
+
+### 2026-12-29 — A triangulation of our own
+
+- `topo/mesh.rs` makes a free space's triangles in place of spade, taking the same steps, so the triangles and their numbers are the same and so is every route. It's about 0.6 of spade's time on maps from three boards (some 2,000 corners each): plain arrays, a side that's there already is fixed without a walk, and testing the sides round a new corner carries what's known of their ends. spade still makes the start, up to the first triangle.
+- Where spade's walk to a point goes round for ever among fixed sides, and it panics, ours asks every triangle.
+- 12 runs of Route and Improve, 1,000 steps, 1 thread, side by side: 141.3 → 133.3 s of CPU, 0.943 in the middle, the same copper on all.
+- `robust`, for exact side and circle tests, is asked for by name now; it came with spade.
+- No saved field. Tests: `topo/mesh.rs`, against spade on 300 random boards, number for number.

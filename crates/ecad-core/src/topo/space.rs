@@ -13,9 +13,6 @@
 
 use std::sync::{Arc, LazyLock, Mutex};
 
-use spade::handles::{FixedFaceHandle, InnerTag};
-use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
-
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
@@ -29,10 +26,9 @@ use crate::pour::outlines::{
 use crate::route::{Router, Start};
 use crate::threads::lock;
 
-pub(crate) type Cdt = ConstrainedDelaunayTriangulation<Point2<f64>>;
+use super::mesh::{triangulate, Mesh};
 
-/// A triangle of a layer's free space.
-pub type Face = FixedFaceHandle<InnerTag>;
+pub use super::mesh::Face;
 
 /// A crossing out of a triangle into the next: the side's ends, left and
 /// right as seen going across, and the triangle beyond.
@@ -48,7 +44,7 @@ pub(crate) struct Crossing {
 pub struct FreeSpace {
     pub layer: CopperLayer,
     // Shared by clones: a kept one is handed out over and over.
-    cdt: Arc<Cdt>,
+    mesh: Arc<Mesh>,
     /// Whether each triangle (by its index) is free.
     free: Arc<Vec<bool>>,
     /// Where to start looking for a point.
@@ -61,10 +57,6 @@ pub struct FreeSpace {
 pub(crate) struct Room {
     pub start: Start,
     pub half: f64,
-}
-
-fn pt(p: Point2<f64>) -> Pt {
-    Pt::new(p.x, p.y)
 }
 
 impl FreeSpace {
@@ -90,12 +82,12 @@ impl FreeSpace {
     fn build(layer: CopperLayer, board: &Contour, clip: &[Contour]) -> Self {
         let board = std::slice::from_ref(board);
         let area = cut_out(grid_round(board, clip), board, clip).concat();
-        let (cdt, whole) = triangulate(&area);
-        let free = free_faces(&cdt, &Inside::new(&area), whole);
-        let seeds = Arc::new(Seeds::new(&cdt));
+        let (mesh, whole) = triangulate(&area);
+        let free = free_faces(&mesh, &Inside::new(&area), whole);
+        let seeds = Arc::new(Seeds::new(&mesh));
         Self {
             layer,
-            cdt: Arc::new(cdt),
+            mesh: Arc::new(mesh),
             free: Arc::new(free),
             seeds,
         }
@@ -104,25 +96,20 @@ impl FreeSpace {
     /// A triangle (free or not) that `p` is in or on the side or corner
     /// of; none when it's outside them all. Looks from a triangle near `p`
     /// through the neighbours nearest `p` first, so it always ends, with
-    /// spade's exact side tests deciding.
+    /// exact side tests deciding.
     fn locate(&self, p: Pt) -> Option<Face> {
         use std::cmp::Reverse;
-        let q = Point2::new(p.x, p.y);
         let start = self.seeds.near(p)?;
         let mut seen = std::collections::HashSet::from([start]);
         // Distances aren't negative, so their bits sort as they do.
         let mut heap = std::collections::BinaryHeap::from([Reverse((0u64, start))]);
         while let Some(Reverse((_, face))) = heap.pop() {
-            let edges = self.cdt.face(face).adjacent_edges();
-            if edges
-                .iter()
-                .all(|edge| edge.side_query(q).is_on_left_side_or_on_line())
-            {
+            let sides = self.mesh.sides(face);
+            if sides.iter().all(|e| self.mesh.which_side(*e, p) >= 0.0) {
                 return Some(face);
             }
-            for edge in edges {
-                if let Some(next) = edge.rev().face().as_inner() {
-                    let next = next.fix();
+            for side in sides {
+                if let Some(next) = self.mesh.right(side) {
                     if seen.insert(next) {
                         let far = distance_to_triangle(p, self.corners(next));
                         heap.push(Reverse((far.to_bits(), next)));
@@ -144,23 +131,15 @@ impl FreeSpace {
         let Some(face) = self.locate(p) else {
             return Vec::new();
         };
-        let q = Point2::new(p.x, p.y);
-        let handle = self.cdt.face(face);
-        let corner = handle.vertices().into_iter().find(|v| v.position() == q);
-        let side = handle
-            .adjacent_edges()
-            .into_iter()
-            .find(|edge| edge.side_query(q).is_on_line());
-        let mut faces = if let Some(vertex) = corner {
-            vertex
-                .out_edges()
-                .filter_map(|edge| edge.face().as_inner().map(|face| face.fix()))
-                .collect()
-        } else if let Some(edge) = side {
-            [edge.face(), edge.rev().face()]
-                .into_iter()
-                .filter_map(|face| face.as_inner().map(|face| face.fix()))
-                .collect()
+        let sides = self.mesh.sides(face);
+        let starts_here = |side: &u32| self.mesh.ends(*side)[0] == p;
+        let runs_here = |side: &u32| self.mesh.which_side(*side, p) == 0.0;
+        let mut faces: Vec<Face> = if let Some(side) = sides.into_iter().find(starts_here) {
+            let round = self.mesh.round_start(side);
+            round.filter_map(|side| self.mesh.left(side)).collect()
+        } else if let Some(side) = sides.into_iter().find(runs_here) {
+            let beside = [self.mesh.left(side), self.mesh.right(side)];
+            beside.into_iter().flatten().collect()
         } else {
             vec![face]
         };
@@ -176,34 +155,30 @@ impl FreeSpace {
 
     /// The corners of `face`, anticlockwise.
     pub fn corners(&self, face: Face) -> [Pt; 3] {
-        self.cdt.face(face).vertices().map(|v| pt(v.position()))
+        self.mesh.corners_of(face)
     }
 
     /// The ways out of `face` into free triangles next to it, across sides
     /// that aren't an obstacle's or the board edge's.
     pub(crate) fn crossings(&self, face: Face) -> Vec<Crossing> {
-        self.cdt
-            .face(face)
-            .adjacent_edges()
-            .into_iter()
-            .filter(|edge| !self.cdt.is_constraint_edge(edge.as_undirected().fix()))
-            .filter_map(|edge| {
-                let next = edge.rev().face().as_inner()?.fix();
+        let sides = self.mesh.sides(face).into_iter();
+        sides
+            .filter(|side| !self.mesh.is_fixed(*side))
+            .filter_map(|side| {
+                let next = self.mesh.right(side)?;
                 // The face is on each side's left: going out across it, its
                 // far end is on the left.
-                self.is_free(next).then(|| Crossing {
-                    left: pt(edge.to().position()),
-                    right: pt(edge.from().position()),
-                    next,
-                })
+                let [right, left] = self.mesh.ends(side);
+                let crossing = Crossing { left, right, next };
+                self.is_free(next).then_some(crossing)
             })
             .collect()
     }
 
     /// Every triangle, and whether it's free: for drawing.
     pub fn triangles(&self) -> Vec<([Pt; 3], bool)> {
-        self.cdt
-            .fixed_inner_faces()
+        self.mesh
+            .triangles()
             .map(|face| (self.corners(face), self.is_free(face)))
             .collect()
     }
@@ -352,7 +327,7 @@ impl Spaces {
     }
 
     fn put(&mut self, key: Mark, space: &FreeSpace) {
-        self.corners += space.cdt.num_vertices();
+        self.corners += space.mesh.corners().len();
         self.new.insert(key, space.clone());
         if self.corners > SPACE_CORNERS_KEPT {
             self.old = std::mem::take(&mut self.new);
@@ -376,14 +351,13 @@ struct Seeds {
 }
 
 impl Seeds {
-    fn new(cdt: &Cdt) -> Self {
+    fn new(mesh: &Mesh) -> Self {
         let (mut min, mut max) = (Pt::new(f64::MAX, f64::MAX), Pt::new(f64::MIN, f64::MIN));
-        for v in cdt.vertices() {
-            let p = pt(v.position());
+        for p in mesh.corners() {
             min = Pt::new(min.x.min(p.x), min.y.min(p.y));
             max = Pt::new(max.x.max(p.x), max.y.max(p.y));
         }
-        let faces = cdt.num_inner_faces().max(1) as f64;
+        let faces = mesh.triangles().len().max(1) as f64;
         let (w, h) = ((max.x - min.x).max(0.0), (max.y - min.y).max(0.0));
         let cell = (w * h * 4.0 / faces).sqrt().max(w / 1024.0).max(h / 1024.0);
         let cell = if cell > 0.0 { cell } else { 1.0 };
@@ -398,12 +372,12 @@ impl Seeds {
             starts: Vec::new(),
             faces: Vec::new(),
         };
-        let mut filed: Vec<(usize, Face)> = cdt
-            .inner_faces()
+        let mut filed: Vec<(usize, Face)> = mesh
+            .triangles()
             .map(|face| {
-                let [a, b, c] = face.vertices().map(|v| pt(v.position()));
+                let [a, b, c] = mesh.corners_of(face);
                 let (i, j) = seeds.cell_of((a + b + c) * (1.0 / 3.0));
-                (j * cols + i, face.fix())
+                (j * cols + i, face)
             })
             .collect();
         filed.sort_unstable();
@@ -484,51 +458,29 @@ fn within(contour: &Contour, p: Pt) -> bool {
     shape_contains(std::slice::from_ref(contour), p)
 }
 
-/// A constrained Delaunay triangulation of `area`, its outlines and holes'
-/// sides fixed; and whether every side is (one that crosses another can't
-/// be).
-fn triangulate(area: &[Contour]) -> (Cdt, bool) {
-    let mut cdt = Cdt::new();
-    let mut whole = true;
-    for contour in area {
-        let corners: Vec<_> = contour
-            .iter()
-            .filter_map(|p| cdt.insert(Point2::new(p[0], p[1])).ok())
-            .collect();
-        whole &= corners.len() == contour.len();
-        for (i, &a) in corners.iter().enumerate() {
-            let b = corners[(i + 1) % corners.len()];
-            // None are added when it crosses one there is.
-            whole &= a == b || !cdt.try_add_constraint(a, b).is_empty();
-        }
-    }
-    (cdt, whole)
-}
-
-/// Whether each triangle of `cdt` (by its index) is `inside` the area it's
+/// Whether each triangle of `mesh` (by its index) is `inside` the area it's
 /// made from. When the area's sides are all fixed (`whole`), the triangles
 /// reached from one another without crossing a side are all in it or all
 /// out, so only the largest of them is asked about; else each is.
-fn free_faces(cdt: &Cdt, inside: &Inside, whole: bool) -> Vec<bool> {
-    let corners = |face: Face| cdt.face(face).vertices().map(|v| pt(v.position()));
+fn free_faces(mesh: &Mesh, inside: &Inside, whole: bool) -> Vec<bool> {
     let is_in = |face: Face| {
-        let [a, b, c] = corners(face);
+        let [a, b, c] = mesh.corners_of(face);
         inside.contains((a + b + c) * (1.0 / 3.0))
     };
-    let mut free = vec![false; cdt.num_all_faces()];
+    let mut free = vec![false; mesh.face_count()];
     if !whole {
-        for face in cdt.fixed_inner_faces() {
+        for face in mesh.triangles() {
             free[face.index()] = is_in(face);
         }
         return free;
     }
     let size = |face: Face| {
-        let [a, b, c] = corners(face);
+        let [a, b, c] = mesh.corners_of(face);
         ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)).abs()
     };
-    let mut seen = vec![false; cdt.num_all_faces()];
+    let mut seen = vec![false; mesh.face_count()];
     let mut together: Vec<Face> = Vec::new();
-    for first in cdt.fixed_inner_faces() {
+    for first in mesh.triangles() {
         if std::mem::replace(&mut seen[first.index()], true) {
             continue;
         }
@@ -537,12 +489,11 @@ fn free_faces(cdt: &Cdt, inside: &Inside, whole: bool) -> Vec<bool> {
         let mut next = 0;
         while let Some(&face) = together.get(next) {
             next += 1;
-            for edge in cdt.face(face).adjacent_edges() {
-                if cdt.is_constraint_edge(edge.as_undirected().fix()) {
+            for side in mesh.sides(face) {
+                if mesh.is_fixed(side) {
                     continue;
                 }
-                if let Some(beyond) = edge.rev().face().as_inner() {
-                    let beyond = beyond.fix();
+                if let Some(beyond) = mesh.right(side) {
                     if !std::mem::replace(&mut seen[beyond.index()], true) {
                         together.push(beyond);
                     }
@@ -605,13 +556,13 @@ mod tests {
             square(3.0, 3.0, 5.0, 5.0),
             square(22.0, 0.0, 25.0, 4.0),
         ];
-        let (cdt, whole) = triangulate(&area);
+        let (mesh, whole) = triangulate(&area);
         assert!(whole);
         let inside = Inside::new(&area);
-        let free = free_faces(&cdt, &inside, true);
-        assert_eq!(free, free_faces(&cdt, &inside, false));
+        let free = free_faces(&mesh, &inside, true);
+        assert_eq!(free, free_faces(&mesh, &inside, false));
         let count = |is: bool| {
-            let faces = cdt.fixed_inner_faces();
+            let faces = mesh.triangles();
             faces.filter(|f| free[f.index()] == is).count()
         };
         assert!(count(true) > 0 && count(false) > 0);
@@ -626,7 +577,7 @@ mod tests {
     /// round until it gives up and panics ("Failed to locate position").
     /// `faces_at` finds the point without it.
     #[test]
-    fn faces_at_finds_a_point_spades_walk_loops_on() {
+    fn faces_at_finds_a_point_a_walk_loops_on() {
         let area: Vec<Contour> = vec![
             vec![
                 [84.95685982704163, 24.59724187850952],
@@ -658,40 +609,24 @@ mod tests {
                 [89.29092693328857, 25.186519622802734],
             ],
         ];
-        let target = Point2::new(89.40373349189758, 26.6637438138326);
-        let (cdt, _) = triangulate(&area);
+        let target = Pt::new(89.40373349189758, 26.6637438138326);
+        let (mesh, _) = triangulate(&area);
         let space = FreeSpace {
             layer: CopperLayer::Top,
-            free: Arc::new(vec![true; cdt.num_all_faces()]),
-            seeds: Arc::new(Seeds::new(&cdt)),
-            cdt: Arc::new(cdt),
+            free: Arc::new(vec![true; mesh.face_count()]),
+            seeds: Arc::new(Seeds::new(&mesh)),
+            mesh: Arc::new(mesh),
         };
 
-        // spade's walk loops from some vertices. When it stops doing so,
-        // `faces_at` could go back to `locate`.
-        let hook = std::panic::take_hook();
-        std::panic::set_hook(Box::new(|_| {}));
-        let loops = space
-            .cdt
-            .fixed_vertices()
-            .filter(|&v| {
-                let walk = || space.cdt.locate_with_hint(target, v);
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(walk)).is_err()
-            })
-            .count();
-        std::panic::set_hook(hook);
-        assert!(loops > 0, "spade finds the point from every vertex now");
-
-        let p = pt(target);
+        let p = target;
         let faces = space.faces_at(p);
         assert_eq!(faces.len(), 1);
         assert_eq!(distance_to_triangle(p, space.corners(faces[0])), 0.0);
         // Every corner and every triangle's middle is found too.
-        for v in space.cdt.vertices() {
-            assert!(!space.faces_at(pt(v.position())).is_empty());
+        for corner in space.mesh.corners() {
+            assert!(!space.faces_at(corner).is_empty());
         }
-        for face in space.cdt.inner_faces() {
-            let face = face.fix();
+        for face in space.mesh.triangles() {
             assert!(space.faces_at(space.middle(face)).contains(&face));
         }
         // And nothing off the triangles.

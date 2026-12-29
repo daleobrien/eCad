@@ -47,6 +47,8 @@ i_overlay = "9"
 # Constrained Delaunay triangulation of the board's free space, for the
 # topological router.
 spade = "2.15"
+# Which side of a line and in a circle or not, exactly; what spade uses.
+robust = "1"
 
 # Already in the build through GPUI; the app queues opened files on it.
 async-channel = "2"

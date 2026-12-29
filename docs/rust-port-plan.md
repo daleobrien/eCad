@@ -1551,3 +1551,12 @@ Entries up to 2026-12-19 are in
 - Whether a via fits stops at the first thing in its way, goes by the box round each first, and looks once, not twice, for its own net's copper and others'.
 - The same answers to the bit. The 12 runs, 1 thread, side by side: 113.8 → 106.1 s of CPU, 0.943 in the middle, 0.865 at best, the same copper on all.
 - No saved field. Tests: `copper_index/rows.rs`, against each point's own distance; where no via fits was tested cell by cell already.
+
+### 2026-12-30 — Boards found are tidied while the search goes on
+
+- Each new best board of Improve, Combine and Route on a copy was tidied to show it (spare copper, turns, neat tracks) on the thread that leads the search, which stood still: 30 s of 53 on `BLDCM-Power`, and 37% of Improve on `tGB-prog`. Most were beaten before anyone could look.
+- Now a thread of its own tidies the newest, letting go of any still waiting when a better one comes (`job/improve/tidier.rs`). The last is always done before the run ends. Route's ways, all of which are shown, are tidied in order in the same way (`job/tidier.rs`).
+- A stop is still at once; a board found just before it may come a moment later, unless the job has been started again (`Run::update_late`).
+- The Route button through to Neater, 12 threads: `BLDCM-Power` 52.9 → 26.8 s, `Cyclometer_v1` 22.0 → 19.4, `tGB-prog` 8.8 → 7.2, `MIDI_4_MiSTer` 4.0 → 3.2, `Slimline_Clock` 4.2 → 2.9. Route alone: `BLDCM-Power` 3.9 → 3.3, `laptop__power` 9.6 → 8.4, others less. The same copper on all.
+- The eval doesn't show this: it routes without a job.
+- No saved field. Tests: `job/improve/tidier.rs`, and those there were of stopping and carrying on.

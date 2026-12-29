@@ -15,7 +15,7 @@ use crate::suggest::{improve_steps, lay, shorten_steps, suggest};
 use crate::trim::clear_tracks_and_vias;
 
 /// The crossed board, no tracks on it.
-fn asked() -> Asked {
+pub(super) fn asked() -> Asked {
     asked_of("crossed")
 }
 

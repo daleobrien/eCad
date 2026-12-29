@@ -10,18 +10,21 @@
 //! watchers share is behind one lock, and each run has a number: a thread
 //! told to stop may still be finishing a connection when the next run
 //! starts, and by its number it can change nothing any more.
+//!
+//! What's found is tidied to show and keep on a thread beside the run's
+//! (`tidier`), so the run needn't wait. What it found before a stop may
+//! come a moment after it.
 
 mod course;
 pub mod improve;
 #[cfg(test)]
 mod tests;
+mod tidier;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-use super::candidates::Judge;
-use super::improve::way_with_fewer_turns;
 use super::{candidates_every_from, ways_tried, Candidate, Resume, Suggestion};
 use crate::connections::End;
 use crate::engine::{engines, RouteEngine};
@@ -32,6 +35,7 @@ use crate::threads::lock;
 
 use course::Clock;
 pub use course::{Better, Course};
+use tidier::with_tidier;
 
 /// What a [`Job`] does, fixed for its life.
 pub trait Work: Send + Sync + Sized + 'static {
@@ -309,6 +313,15 @@ impl<W: Work> Run<W> {
         current
     }
 
+    /// [`Self::update`], when the run may have been stopped since too, as long
+    /// as no other has started: for what was found before the stop.
+    fn update_late(&self, change: impl FnOnce(&mut Now<W>)) {
+        let mut now = self.job.now();
+        if now.run == self.id && matches!(now.state, State::Running | State::Stopped) {
+            change(&mut now);
+        }
+    }
+
     /// End the job as `state`, if this run is still the one running, and
     /// tell those waiting.
     fn finish(&self, state: State, change: impl FnOnce(&mut Now<W>)) {
@@ -349,7 +362,10 @@ impl Work for Asked {
 
     fn work(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
         let mut from = None;
+        let mut untidied = Vec::new();
         run.update(|now| {
+            // Stopped, and started again before the last was tidied.
+            untidied = now.kept[now.found.len()..].to_vec();
             from = Some(Resume {
                 found: now.kept.clone(),
                 stages: now.stages,
@@ -363,45 +379,42 @@ impl Work for Asked {
             .push
             .then(|| Pushable::of(&self.drawing, &self.footprints));
         let mut steps = 0;
-        let mut judge = Judge::new(&self.drawing, &self.footprints);
-        candidates_every_from(
-            &self.drawing,
-            &self.footprints,
-            &self.wanted,
-            &self.engines,
-            may.as_ref(),
-            &from,
-            &mut || {
-                if !run.update(|now| now.done += 1) {
-                    return false;
-                }
-                steps += 1;
-                step(steps);
-                true
-            },
-            &mut |way| {
-                let on = (&*self.drawing, &self.footprints);
-                let tidy = way_with_fewer_turns(&mut judge, on, way);
-                run.update(|now| {
-                    now.laying.clear();
-                    now.clock.found(tidy.cost());
-                    now.found.push(tidy);
-                    now.kept.push(way.clone());
-                });
-            },
-            &mut |stages| {
-                run.update(|now| {
-                    now.stages = stages;
-                    now.steps = now.done;
-                });
-            },
-            &mut |suggestion| {
-                run.update(|now| {
-                    if now.found.is_empty() {
-                        now.laying.push(suggestion);
+        with_tidier(self, run, |tidy| {
+            untidied.into_iter().for_each(tidy);
+            candidates_every_from(
+                &self.drawing,
+                &self.footprints,
+                &self.wanted,
+                &self.engines,
+                may.as_ref(),
+                &from,
+                &mut || {
+                    if !run.update(|now| now.done += 1) {
+                        return false;
                     }
-                });
-            },
-        );
+                    steps += 1;
+                    step(steps);
+                    true
+                },
+                &mut |way| {
+                    if run.update(|now| now.kept.push(way.clone())) {
+                        tidy(way.clone());
+                    }
+                },
+                &mut |stages| {
+                    run.update(|now| {
+                        now.stages = stages;
+                        now.steps = now.done;
+                    });
+                },
+                &mut |suggestion| {
+                    run.update(|now| {
+                        if now.kept.is_empty() {
+                            now.laying.push(suggestion);
+                        }
+                    });
+                },
+            );
+        });
     }
 }

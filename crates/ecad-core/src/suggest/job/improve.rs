@@ -6,14 +6,16 @@
 //! still offers the board it was given laid more neatly, but for Shorten.
 //! Asked for [`Asked::neater`], it ends by laying the best board's routes again
 //! in bundles ([`Improved::in_bundles`]); stopped in that, it carries on from
-//! its start.
+//! its start. Each new best board is tidied while the run goes on ([`tidier`]).
 
 #[cfg(test)]
 mod tests;
+mod tidier;
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use self::tidier::{with_tidier, Give};
 use super::{Job, Run, Work};
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
@@ -167,7 +169,12 @@ impl Asked {
 
     /// All of [`Work::work`] but [`Self::bundle`], Route first: the board it
     /// ended with, as it was routed.
-    fn work_thoroughly(&self, run: &Run<Self>, step: &mut dyn FnMut()) -> Option<Improved> {
+    fn work_thoroughly(
+        &self,
+        run: &Run<Self>,
+        step: &mut dyn FnMut(),
+        give: &Give<'_>,
+    ) -> Option<Improved> {
         let mut from = None;
         run.update(|now| from = now.kept.progress.clone());
         let ask = Thorough {
@@ -186,13 +193,7 @@ impl Asked {
             step();
             true
         };
-        let mut found = |better: &Improved| {
-            let better = Arc::new(self.tidied(better));
-            run.update(|now| {
-                now.clock.found(better.after.cost());
-                now.found = Some(better);
-            });
-        };
+        let mut found = |better: &Improved| give(Arc::new(better.clone()));
         let mut kept = |progress: &Progress| {
             let progress = progress.clone();
             run.update(|now| {
@@ -204,7 +205,12 @@ impl Asked {
     }
 
     /// [`Self::work_thoroughly`], for a run with no Route in it.
-    fn work_quickly(&self, run: &Run<Self>, step: &mut dyn FnMut()) -> Option<Improved> {
+    fn work_quickly(
+        &self,
+        run: &Run<Self>,
+        step: &mut dyn FnMut(),
+        give: &Give<'_>,
+    ) -> Option<Improved> {
         let mut from = None;
         run.update(|now| from = now.kept.best.clone());
         let ask = Improve {
@@ -220,11 +226,9 @@ impl Asked {
         };
         let keep = |better: &Improved| {
             let best = Arc::new(better.clone());
-            let found = Arc::new(self.tidied(better));
+            give(best.clone());
             run.update(|now| {
                 now.steps = best.routings.min(self.steps);
-                now.clock.found(found.after.cost());
-                now.found = Some(found);
                 now.kept.best = Some(best);
             });
         };
@@ -266,11 +270,13 @@ impl Work for Asked {
         let (mut over, mut ended) = (false, None);
         run.update(|now| over = now.kept.ended.is_some());
         if !over {
-            ended = if self.effort != Effort::Quick && self.shorten.is_none() {
-                self.work_thoroughly(run, step)
-            } else {
-                self.work_quickly(run, step)
-            };
+            ended = with_tidier(self, run, |give| {
+                if self.effort != Effort::Quick && self.shorten.is_none() {
+                    self.work_thoroughly(run, step, give)
+                } else {
+                    self.work_quickly(run, step, give)
+                }
+            });
             self.only_tidied(run, ended.as_ref());
         }
         if self.neater && self.shorten.is_none() {

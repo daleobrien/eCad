@@ -114,7 +114,9 @@ pub fn reflow_routes(
     reflow_all(drawing, footprints, moved).laid
 }
 
-/// [`reflow_routes`], with the routes left out and why.
+/// [`reflow_routes`], with the routes left out and why. One with no way is
+/// tried again once others are laid, as their old copper can be what's in its
+/// way: a part's pads can land on it.
 pub fn reflow_all(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -139,16 +141,42 @@ pub fn reflow_all(
     let Some(router) = Router::new(drawing, footprints) else {
         return out;
     };
-    let carried = intact
+    let mut carried: Vec<&LaidRoute> = intact
         .into_iter()
-        .filter(|route| route.carried_by(moved) || landed_on(board, &router, route, moved));
+        .filter(|route| route.carried_by(moved) || landed_on(board, &router, route, moved))
+        .collect();
     let stack = CopperLayer::stack(board.layer_count);
-    for route in carried {
-        match reflow_one(board, &router, &stack, route) {
-            Some(reflowed) => out.laid.push(reflowed),
-            None => out.left.push((route.clone(), LeftWhy::NoWay)),
+    let mut lay_on = |board: &Board, router: &Router, routes: Vec<&'_ LaidRoute>| {
+        let had = out.laid.len();
+        let mut no_way = Vec::new();
+        for route in routes {
+            match reflow_one(board, router, &stack, route) {
+                Some(reflowed) => out.laid.push(reflowed),
+                None => no_way.push(route.id),
+            }
         }
+        (no_way, out.laid[had..].to_vec())
+    };
+    let (mut no_way, mut laid) = lay_on(board, &router, carried.clone());
+    if no_way.is_empty() {
+        return out;
     }
+    let mut now = drawing.clone();
+    while !no_way.is_empty() && !laid.is_empty() {
+        let page = now.board_page_index();
+        if let Some(board) = page.and_then(|page| now.pages[page].board.as_mut()) {
+            board.apply_reflows(&laid);
+        }
+        let board = page.and_then(|page| now.pages[page].board.as_ref());
+        let (Some(board), Some(router)) = (board, Router::new(&now, footprints)) else {
+            break;
+        };
+        carried.retain(|route| no_way.contains(&route.id));
+        (no_way, laid) = lay_on(board, &router, carried.clone());
+    }
+    carried.retain(|route| no_way.contains(&route.id));
+    let left = carried.into_iter().map(|r| (r.clone(), LeftWhy::NoWay));
+    out.left.extend(left);
     out
 }
 

@@ -1,7 +1,7 @@
 //! Which copper is joined: every pad, track, via and piece of a pour's
 //! fill put in groups that touch or, as KiCad has it, overlap; copper of
-//! two nets that overlaps is a short, left apart so the spacing check
-//! finds it. [`links`] says what joins what, for asking what comes apart
+//! two nets that touches or overlaps is a short, left apart so the spacing
+//! check finds it ([`Groups::part_shorts`]). [`links`] says what joins what, for asking what comes apart
 //! without a piece of it.
 
 use super::{
@@ -25,11 +25,12 @@ pub(super) fn groups(
     let item_count = copper.pads.len() + copper.tracks.len() + copper.vias.len();
     let mut groups = Groups {
         parent: (0..item_count).collect(),
-        links: None,
+        touch: Vec::new(),
         net: FastMap::default(),
         over: Vec::new(),
     };
     groups.join_touching(copper);
+    groups.part_shorts(copper);
     groups.name_nets(copper);
     groups.join_overlapping();
     groups.join_bridged();
@@ -49,15 +50,15 @@ pub(super) fn links(
     let item_count = copper.group.len();
     let mut groups = Groups {
         parent: (0..item_count).collect(),
-        links: Some(Vec::new()),
+        touch: Vec::new(),
         net: FastMap::default(),
         over: Vec::new(),
     };
     groups.join_touching(copper);
-    let mut out = groups.links.take().unwrap_or_default();
-    // Overlapping copper that was joined; the rest is a short or a stray.
-    let over = groups.over.iter().map(|&(a, b, _)| (a, b));
-    out.extend(over.filter(|&(a, b)| copper.group[a] == copper.group[b]));
+    // Copper that was joined; the rest is a short or a stray.
+    let mut out = groups.touch;
+    out.extend(groups.over.iter().map(|&(a, b, _)| (a, b)));
+    out.retain(|&(a, b)| copper.group[a] == copper.group[b]);
 
     let nets = copper.net_of_group();
     let boxes = ItemBoxes::of(copper);
@@ -90,8 +91,8 @@ pub(super) fn links(
 /// The groups as they're made: a union-find over the copper, by index.
 struct Groups {
     parent: Vec<usize>,
-    /// Each two joined, when they're wanted ([`links`]).
-    links: Option<Vec<(usize, usize)>>,
+    /// Each two that touch, with a corner of one on the other.
+    touch: Vec<(usize, usize)>,
     /// The net of each group that has one, by its root.
     net: FastMap<usize, usize>,
     /// Copper that overlaps without a corner on the other (a track over
@@ -108,10 +109,13 @@ impl Groups {
     }
 
     fn join(&mut self, a: usize, b: usize) {
-        if let Some(links) = &mut self.links {
-            links.push((a, b));
-        }
         join(&mut self.parent, a, b);
+    }
+
+    /// Join `a` and `b`, which touch.
+    fn join_touch(&mut self, a: usize, b: usize) {
+        self.touch.push((a, b));
+        self.join(a, b);
     }
 
     /// Join copper with a corner on another's, and note what overlaps.
@@ -127,7 +131,7 @@ impl Groups {
                     continue;
                 }
                 if track.points.iter().any(|pt| pad.contains(*pt)) {
-                    self.join(track_base + t, p);
+                    self.join_touch(track_base + t, p);
                 } else if !pad.unplated
                     && track
                         .points
@@ -153,7 +157,7 @@ impl Groups {
                         .iter()
                         .any(|pt| Netlist::is_on(*pt, &track.points));
                 if touches {
-                    self.join(track_base + t, track_base + u);
+                    self.join_touch(track_base + t, track_base + u);
                 } else if tracks_overlap(track, other) {
                     self.over.push((track_base + t, track_base + u, false));
                 }
@@ -167,7 +171,7 @@ impl Groups {
                     .iter()
                     .any(|pt| pt.distance(via.at) <= via.diameter / 2.0)
                 {
-                    self.join(track_base + t, via_base + v);
+                    self.join_touch(track_base + t, via_base + v);
                 } else if track.points.windows(2).any(|w| {
                     Geometry::distance_to_segment(via.at, w[0], w[1])
                         <= (via.diameter + track.width) / 2.0
@@ -182,7 +186,7 @@ impl Groups {
                     continue;
                 }
                 if pad.contains(via.at) {
-                    self.join(via_base + v, p);
+                    self.join_touch(via_base + v, p);
                 } else if !pad.unplated
                     && pad_boxes[p].intersects(&via_box(via))
                     && pad.distance_to_segment(via.at, via.at) <= via.diameter / 2.0
@@ -198,11 +202,73 @@ impl Groups {
             for b in (a + 1)..copper.pads.len() {
                 let (pa, pb) = (&copper.pads[a], &copper.pads[b]);
                 if joined_inside(pa, pb) {
-                    self.join(a, b);
+                    self.join_touch(a, b);
                 } else if pad_boxes[a].intersects(&pad_boxes[b]) && pads_overlap(pa, pb) {
                     self.over.push((a, b, false));
                 }
             }
+        }
+    }
+
+    /// Where what touches joined pads of two nets, a short, join it all again
+    /// with the nets kept apart. What ends in a pad is joined first, then what
+    /// meets end to end, as routes are laid, so what's left apart is where one
+    /// runs into another.
+    fn part_shorts(&mut self, copper: &BoardCopper) {
+        let mut net_of: FastMap<usize, usize> = FastMap::default();
+        let shorted = copper.pads.iter().enumerate().any(|(p, pad)| {
+            pad.net
+                .is_some_and(|net| *net_of.entry(self.find(p)).or_insert(net) != net)
+        });
+        if !shorted {
+            return;
+        }
+        for (i, parent) in self.parent.iter_mut().enumerate() {
+            *parent = i;
+        }
+        let pads = copper.pads.iter().enumerate();
+        self.net = pads.filter_map(|(p, pad)| Some((p, pad.net?))).collect();
+        let (ends, rest): (Vec<_>, Vec<_>) = self
+            .touch
+            .iter()
+            .partition(|&&(a, b)| meet_at_ends(copper, a, b));
+        let (in_pads, ends) = ends
+            .into_iter()
+            .partition(|&(a, b)| a.min(b) < copper.track_base());
+        for touch in [in_pads, ends, rest] {
+            self.join_by_net(touch);
+        }
+    }
+
+    /// Join each two of `touch` but those on two nets. Those with a net tell
+    /// those without theirs first.
+    fn join_by_net(&mut self, mut touch: Vec<(usize, usize)>) {
+        loop {
+            let before = touch.len();
+            touch.retain(|&(a, b)| {
+                let (ra, rb) = (self.find(a), self.find(b));
+                let nets = (self.net.get(&ra).copied(), self.net.get(&rb).copied());
+                if let (None, None) = nets {
+                    return true;
+                }
+                if let (Some(x), Some(y)) = nets {
+                    if x != y {
+                        return false;
+                    }
+                }
+                self.join(ra, rb);
+                if let Some(net) = nets.0.or(nets.1) {
+                    let root = self.find(ra);
+                    self.net.insert(root, net);
+                }
+                false
+            });
+            if touch.len() == before {
+                break;
+            }
+        }
+        for (a, b) in touch {
+            self.join(a, b);
         }
     }
 
@@ -415,6 +481,34 @@ impl Groups {
                 .or_insert(if root < item_count { root } else { i });
         }
         roots.iter().map(|root| name_of[root]).collect()
+    }
+}
+
+/// Whether items `a` and `b` of `copper`, which touch, meet as a route's
+/// pieces do: a track's end in a pad, at a via's centre or at another's end,
+/// or a via in a pad. Not a track passing over the other.
+fn meet_at_ends(copper: &BoardCopper, a: usize, b: usize) -> bool {
+    /// Ends this near are at one place, millimetres.
+    const SAME: f64 = 1e-3;
+    let track_base = copper.track_base();
+    let ends = |i: usize| {
+        let track = i.checked_sub(track_base).and_then(|t| copper.tracks.get(t));
+        track.and_then(|t| Some([*t.points.first()?, *t.points.last()?]))
+    };
+    let (ends, other) = match (ends(a), ends(b)) {
+        (None, None) => return true,
+        (Some(a), Some(b)) => {
+            return a.iter().any(|p| b.iter().any(|q| p.distance(*q) <= SAME));
+        }
+        (Some(ends), None) => (ends, b),
+        (None, Some(ends)) => (ends, a),
+    };
+    match copper.pads.get(other) {
+        Some(pad) => ends.iter().any(|end| pad.contains(*end)),
+        None => {
+            let via = &copper.vias[other - track_base - copper.tracks.len()];
+            ends.iter().any(|end| end.distance(via.at) <= SAME)
+        }
     }
 }
 

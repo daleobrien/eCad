@@ -1488,3 +1488,13 @@ Entries up to 2026-12-19 are in
 - N2's own moves, put on in part where the whole is refused, are now checked for room (`neaten::put_on`). It changes no `core` board.
 - `ecad-eval neat <run> --bundle <n>` tries it on boards already routed.
 - No saved field. Tests: `neaten/bundle/tests.rs`, `neaten/tests.rs`, `job/improve/tests.rs`, `copper_index`, `route`, the app's `improve_card` and `route_choice`, and the server's `routing.rs`.
+
+### 2026-12-29 — Shorts at a track's corner are found
+
+- 36Keys (2 layers), routed as far as Combine, came out with two nets' tracks on top of each other and nothing said so. A track's corner on another net's track, via or pad joined the two in one group (`board_copper/join.rs`), and the spacing check passes over what's joined. Every score uses that check, and a short is less track, so breeding kept it: a child has one board's nets laid on another's, and only the rules broken say which clash. Neater and the neat pass only handed it on.
+- Where what touches joins pads of two nets, it's now joined again with the nets kept apart (`Groups::part_shorts`): ends in pads first, then ends that meet, then the rest. Copper with no short is grouped just as before.
+- `settle` leaned on it: a moved pad on another carried route's old copper counted as joined to it. A route with no way is now tried again once the others are laid (`laid::reflow_all`).
+- `Samples/breadboard-supply` had such a short, and is drawn again. Eight of the thirty in the examples repo have one too, and are still to do.
+- `quick`, 400 steps at 1 thread, before and after: Route and Improve lay the same copper in all 54 lines. Of 14 boards bred, 5 had a short before and none has now, with as many open. The breeding plan's own numbers (G1 to G4) were taken with shorts passed over, so they may flatter it.
+- Still passed over: a track's corner on a stitching via no pad reaches, as the pads' net wins over a via's own.
+- No saved field. Tests: `kicad_board.rs` (`a_corner_on_another_nets_copper_is_a_short_not_a_join`), and the ones there were in `settle.rs` and the server's `editing.rs`.

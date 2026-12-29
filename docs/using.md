@@ -515,7 +515,7 @@ orange warnings); click a line to jump to it. It runs the schematic electrical
 rules — unconnected or single-pin nets, outputs fighting, unsupplied power,
 ground pins on a net with no ground symbol (a warning) or on a power net (an
 error), duplicate or missing references, loose wire ends — and, when the page has a
-PCB, the board rules: copper of different nets too close (and two vias whose
+PCB, the board rules: copper of different nets touching or too close (and two vias whose
 holes are closer than the fab's hole gap, even of one net: one would be drilled
 into the other), nets still to route,
 parts or tracks off the board, parts whose courtyards overlap, and

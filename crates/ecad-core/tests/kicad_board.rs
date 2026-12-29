@@ -404,6 +404,68 @@ fn a_via_overlapping_another_nets_track_is_a_short_not_a_join() {
     assert_ne!(copper.group[via], copper.group[b_track]);
 }
 
+/// Two nets' pads at either end of a board, A's joined by a track with a via
+/// at (10, 5), and B's by one with corners at `corners`.
+fn two_nets(corners: &[(f64, f64)]) -> BoardImport {
+    let mut b = String::new();
+    let way: Vec<(f64, f64)> = [&[(5.0, 10.0)], corners, &[(15.0, 10.0)]].concat();
+    for w in way.windows(2) {
+        let ((x, y), (u, v)) = (w[0], w[1]);
+        b += &format!(
+            r#"(segment (start {x} {y}) (end {u} {v}) (width 0.25) (layer "F.Cu") (net "B"))"#
+        );
+    }
+    let text = format!(
+        r#"(kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (footprint "Test:Two" (layer "F.Cu") (at 5 5)
+            (property "Reference" "J1" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))
+            (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net "B")))
+        (footprint "Test:Two" (layer "F.Cu") (at 15 5)
+            (property "Reference" "J2" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "A"))
+            (pad "2" smd rect (at 0 5) (size 1 1) (layers "F.Cu") (net "B")))
+        (gr_rect (start 0 0) (end 20 12) (layer "Edge.Cuts"))
+        (segment (start 5 5) (end 10 5) (width 0.25) (layer "F.Cu") (net "A"))
+        (via (at 10 5) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "A"))
+        (segment (start 10 5) (end 15 5) (width 0.25) (layer "F.Cu") (net "A"))
+        {b})"#
+    );
+    import_board(&text, "short").unwrap()
+}
+
+#[test]
+fn a_corner_on_another_nets_copper_is_a_short_not_a_join() {
+    use ecad_core::checks::{self, Rule};
+    let too_close = |import: &BoardImport| {
+        let report = checks::run(&import.drawing, &import.footprints, None);
+        let close = report.open.iter().filter(|i| i.rule == Rule::TooClose);
+        (close.count(), report.unrouted)
+    };
+    assert_eq!(too_close(&two_nets(&[(10.0, 8.0)])), (0, 0));
+    for corners in [
+        // A corner on A's track, on its via's centre and inside its ring,
+        // and a run along the track.
+        &[(8.0, 5.0)][..],
+        &[(10.0, 5.0)],
+        &[(10.0, 5.2)],
+        &[(7.0, 5.0), (9.0, 5.0)],
+    ] {
+        let import = two_nets(corners);
+        let copper = BoardCopper::new(&import.drawing, &import.footprints);
+        let mut nets = std::collections::HashMap::new();
+        for (p, pad) in copper.pads.iter().enumerate() {
+            let net = *nets.entry(copper.group[p]).or_insert(pad.net);
+            assert_eq!(net, pad.net, "{corners:?}");
+        }
+        let (close, open) = too_close(&import);
+        assert!(close > 0, "{corners:?}");
+        // Each net is still joined by its own copper.
+        assert_eq!(open, 0, "{corners:?}");
+    }
+}
+
 #[test]
 fn what_isnt_a_board_ecad_reads_is_refused() {
     let three = r#"(kicad_pcb (version 20221018) (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (31 "B.Cu" signal)))"#;

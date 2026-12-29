@@ -23,7 +23,8 @@ each other. See [N3](#n3-groups), [N4](#n4-neatness-between-whole-boards) and [N
 **N5 is open (2026-12-29).** Laying finished routes again beside their neighbours
 reads 10% neater than N2, or 20% with more bends, and picked blind Dale chose it 8
 times of 10 and never the other. Made faster, the version with more bends meets its marks
-on `core` and passed its one look at `held-out`; it's still to be brought to `main`. The one without
+on `core` and passed its one look at `held-out`, but looked busy on big boards. With a dearer bend Dale
+chose it blind 8 times of 10 again; it's still to be brought to `main`. The one without
 just missed and is left out. See
 [N5](#n5-routes-laid-again-in-bundles).
 
@@ -537,6 +538,27 @@ takes under half the CPU it did (1,504 s on `core`, one thread), so as it was th
   and N2's moves are judged as one; one round of tries, not two; only what's near a changed
   piece of track is gone over, not its whole box.
 - Dale's blind picks were of the first trial's boards, not of these.
+
+**A bend costs more, 2026-12-29** (`evals/bundle-pairs-2/bends.patch`, on `a5e17db`). Set side by
+side, the version above looked worse on some boards, most of all where it read best: small
+steps sideways to run by a neighbour, a third more bends on `mackerel-08`. The measure pays too much for company and
+too little for the bends it takes. So a bend was priced at more track, on `core`:
+
+| A bend is worth | 0.2 mm, as above | 1 mm | 2 mm | **4 mm** | 8 mm |
+|---|---|---|---|---|---|
+| Neatness ratio | 0.848 | 0.868 | 0.879 | **0.895** | 0.915 |
+| More bends | 15% | 8% | 5% | **2%** | 0.2% |
+
+- 4 mm was chosen by eye on six big boards. No board of `core` is less neat, or worse in any other way, for
+  14.4% more CPU.
+- **Picked blind again: after 8, can't tell 1, before 1**, seven being the bar set beforehand.
+  The pairs were from `train` boards not in earlier pairs or in `core`, five of them with 200 connections or more: after 4 of
+  those 5. The one before is `ACE3NOKB`, the fullest of them.
+- On the 21 boards routed for them: ratio 0.890, 2% more bends, 20.9% more CPU, 41% at worst, none
+  worse, no track tighter.
+- **It misses this step's mark of 0.85**, set when the measure was trusted more than it should be. Dale's to say
+  whether the picks stand in its place.
+- `held-out` was looked at with a bend at 0.2 mm, not this.
 
 ## Left out
 

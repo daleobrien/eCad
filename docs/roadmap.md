@@ -209,7 +209,7 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   gate only just passed; N2, bends slid and flipped, is done; N3, groups, and
   N4's tie-break missed their gates and are left out; N5, routes laid again in
   bundles, was chosen blind 8 times of 10; with more bends it passes on `core`
-  and `held-out`, and is still to be brought to `main`.) The plan is
+  and `held-out`; with few more, chosen blind 8 of 10 again, it's still to be brought to `main`.) The plan is
   [`neat_plan.md`](neat_plan.md).
 
 ## Later

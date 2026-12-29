@@ -1466,3 +1466,9 @@ Entries up to 2026-12-19 are in
 - Tried and left out: spade's bulk loading, slower than adding corners one by one (2.96 ms a map against 2.52 on 36Keys).
 - What's left: a free space is 20 to 50% of the time, two thirds of that its triangulation. Route gains nothing past 4 to 6 threads.
 - No saved field. Tests: `copper_index/tests.rs` and `engine/maze.rs`, `fast_hash.rs`.
+
+### 2026-12-29 — A dearer bend for bundled routes (N5)
+
+- Before and after pictures showed the version that passed adding small steps sideways, most on the boards that read neatest. A bend is now worth 4 mm of track in it, not 0.2: on `core` 2% more bends rather than 15%, a neatness ratio of 0.895 rather than 0.848, nothing worse.
+- Ten new blind pairs, half of them big boards: Dale chose after 8 times, before once, couldn't tell once. It misses N5's 0.85 mark on the measure, which is what led it astray.
+- No saved field. No code changed on `main`: the patch is `evals/bundle-pairs-2/bends.patch`.

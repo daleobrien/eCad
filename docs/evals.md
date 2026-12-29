@@ -190,6 +190,9 @@ better or worse. `run --keep` also writes each routed board to `boards/`; then
 writes them as run `<n>` with their free pieces slid at random, or
 `--neaten <n>` laid more neatly. That tries a change to the neatening in a
 minute on a run made with it off, and gives the boards the run would have.
+`--bundle <n>` lays their routes again in bundles (N5), as the app's Neater
+does; its settings are `bundle` in `--settings`. Only the neatness on its lines
+is new: the length and bends are still the first run's.
 To route without the neatening at the end of a run (N2), give `--settings` a
 file with `{"neat":{"rounds":0}}`.
 

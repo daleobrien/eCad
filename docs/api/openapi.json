@@ -1246,6 +1246,10 @@
               "null"
             ]
           },
+          "neater": {
+            "description": "End by laying routes again to run and turn together, for up to 1% more\ntrack and a few more bends. Never leaves more unrouted, broken or vias.\nDefault: false.",
+            "type": "boolean"
+          },
           "session": {
             "type": "string"
           },
@@ -1289,7 +1293,7 @@
             "$ref": "#/components/schemas/BoardFigures"
           },
           "only_neater": {
-            "description": "Whether only its looks changed: nothing better was found, but its\ntracks can be laid more neatly for nothing. Said only once it's done.",
+            "description": "Whether it's no better, only neater: its tracks can be laid more neatly\nfor nothing or, asked for `neater`, for a little more length and a few\nmore bends. Said only once it's done.",
             "type": "boolean"
           },
           "swaps": {

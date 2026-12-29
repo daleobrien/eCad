@@ -21,8 +21,11 @@ const PLOT_HEIGHT: f32 = 56.0;
 /// How far down the line goes for the least score, of its picture's height.
 const LOWEST: f32 = 0.8;
 
-/// The narrowest a stage's bar gets, with room for its name and tick.
+/// The narrowest a stage's bar gets, with room for its name and tick; with more
+/// than [`ROOMY`] of them that's too wide for the card, and each is as wide as
+/// its own name needs.
 const STAGE_MIN: f32 = 62.0;
+const ROOMY: usize = 3;
 
 /// One stage of a run.
 pub(super) struct Stage {
@@ -156,6 +159,7 @@ pub(super) fn run_progress(going: Going, buttons: Vec<AnyElement>) -> Div {
 /// A bar for each stage, filled as far as it has got.
 fn stage_bars(stages: &[Stage]) -> Div {
     let named = stages.len() > 1;
+    let roomy = stages.len() <= ROOMY;
     let bars = stages.iter().map(|stage| {
         let part = if stage.over { 1.0 } else { stage.part };
         let bar = div()
@@ -176,7 +180,10 @@ fn stage_bars(stages: &[Stage]) -> Div {
             .gap(px(2.0))
             .child(quiet(stage.name.into()))
             .children(stage.over.then(tick));
-        let mut out = div().flex().flex_col().gap(px(2.0)).min_w(px(STAGE_MIN));
+        let mut out = div().flex().flex_col().gap(px(2.0));
+        if roomy {
+            out = out.min_w(px(STAGE_MIN));
+        }
         out.style().flex_grow = Some(stage.share);
         out.style().flex_basis = Some(px(0.0).into());
         out.child(bar).children(named.then_some(name))

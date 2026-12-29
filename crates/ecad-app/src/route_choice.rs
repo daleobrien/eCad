@@ -1,5 +1,5 @@
-//! What the Route button does: what it routes, where it stops and what it
-//! may change. The user's choices, kept in `route-button.txt` in the
+//! What the Route button does: what it routes, where it stops, what it
+//! may change and whether it ends by laying tracks neater. The user's choices, kept in `route-button.txt` in the
 //! [state folder](crate::paths::state_dir) as a line of words ("open route
 //! laid"), never in a drawing.
 
@@ -36,6 +36,8 @@ pub(crate) struct RouteChoice {
     pub laid: bool,
     /// Whether pins and gates may swap.
     pub pins: bool,
+    /// Whether routes are laid again in bundles at the end.
+    pub neater: bool,
 }
 
 impl Default for RouteChoice {
@@ -45,6 +47,7 @@ impl Default for RouteChoice {
             until: Until::Route,
             laid: true,
             pins: false,
+            neater: false,
         }
     }
 }
@@ -84,7 +87,8 @@ impl RouteChoice {
         };
         let laid = if self.laid { "laid" } else { "not-laid" };
         let pins = if self.pins { "pins" } else { "not-pins" };
-        format!("{what} {until} {laid} {pins}\n")
+        let neater = if self.neater { "neater" } else { "not-neater" };
+        format!("{what} {until} {laid} {pins} {neater}\n")
     }
 
     /// What `text`'s first line says; a word missing or not known leaves
@@ -104,6 +108,8 @@ impl RouteChoice {
                 "not-laid" => out.laid = false,
                 "pins" => out.pins = true,
                 "not-pins" => out.pins = false,
+                "neater" => out.neater = true,
+                "not-neater" => out.neater = false,
                 _ => {}
             }
         }
@@ -119,12 +125,13 @@ mod tests {
     fn what_is_written_reads_back() {
         for what in [What::Open, What::Selected, What::Board] {
             for until in [Until::Route, Until::Improve, Until::Combine] {
-                for (laid, pins) in [(true, false), (false, true)] {
+                for (laid, pins, neater) in [(true, false, true), (false, true, false)] {
                     let choice = RouteChoice {
                         what,
                         until,
                         laid,
                         pins,
+                        neater,
                     };
                     assert_eq!(RouteChoice::read(&choice.text()), choice);
                 }
@@ -138,5 +145,8 @@ mod tests {
         assert_eq!(RouteChoice::read("nonsense\nboard"), RouteChoice::default());
         let pins = RouteChoice::read("pins");
         assert!(pins.pins && pins.laid && pins.what == What::Open);
+        // A line from before there was Neater.
+        let before = RouteChoice::read("board improve laid pins");
+        assert!(before.what == What::Board && !before.neater);
     }
 }

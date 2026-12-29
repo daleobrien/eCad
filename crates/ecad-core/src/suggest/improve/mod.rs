@@ -35,7 +35,9 @@
 //!
 //! What a run hands over is tidied ([`Improved::tidy`]): copper it can do
 //! without goes ([`spare`]), then needless turns ([`turns`]), and what's left is
-//! laid more neatly where that costs nothing ([`neaten`]).
+//! laid more neatly where that costs nothing ([`neaten`]). Asked for, routes are
+//! laid again in bundles too, for a little more length
+//! ([`Improved::in_bundles`]).
 //!
 //! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
 
@@ -84,7 +86,7 @@ pub use scope::Scope;
 pub use shorten::{shorten_steps, Shorten};
 pub use swap_all::{swap_all, SwapDoing, SwapStage, SwappedAll};
 pub use thorough::{thorough, Doing, Effort, Progress, Thorough};
-pub use turns::{laid_neatly, suggestions_with_fewer_turns};
+pub use turns::{laid_in_bundles, laid_neatly, suggestions_with_fewer_turns};
 pub(in crate::suggest) use turns::{new_with_fewer_turns, way_with_fewer_turns};
 pub use whole::BoardScore;
 pub(super) use whole::{kept_nets, loose};

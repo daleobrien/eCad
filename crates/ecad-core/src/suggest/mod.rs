@@ -35,11 +35,11 @@ pub use candidates::{
     MCTS_SHARE, MEND_SHARE, PATHFINDER_SHARE, RE_LAY_SHARE,
 };
 pub use improve::{
-    breed, free_play, improve, improve_steps, laid_neatly, scope_steps, shorten_steps,
-    slid_at_random, suggestions_with_fewer_turns, swap_all, thorough, BoardScore, Bred, Breed,
-    CrossOutcome, CrossPair, CrossTrials, Doing, Effort, FreePlay, Improve, Improved, Population,
-    Progress, Scope, Shorten, Start, SwapDoing, SwapStage, SwappedAll, SwapsJudged, Thorough,
-    Worthy,
+    breed, free_play, improve, improve_steps, laid_in_bundles, laid_neatly, scope_steps,
+    shorten_steps, slid_at_random, suggestions_with_fewer_turns, swap_all, thorough, BoardScore,
+    Bred, Breed, CrossOutcome, CrossPair, CrossTrials, Doing, Effort, FreePlay, Improve, Improved,
+    Population, Progress, Scope, Shorten, Start, SwapDoing, SwapStage, SwappedAll, SwapsJudged,
+    Thorough, Worthy,
 };
 pub use mcts::{suggest_mcts, Searched, MCTS_KNOT};
 pub use negotiate::{suggest_negotiated, Negotiated};

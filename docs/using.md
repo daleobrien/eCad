@@ -360,7 +360,7 @@ The window has these parts besides the canvas and the toolbar.
   - **Library**: the parts and footprints list (The library).
   - **Layers**: how the board's layers look, which show, and the board's
     settings (The PCB).
-  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Improve, Re-route to match, Swap all, Sketch, Paint layer, Trim Dead Copper, Shorten Tracks, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
+  - **Route**: the **Options** card (every choice, as rows of icons: What, Stop after, May change, Looks, When done, Track angles, Engine, Push aside, Vias in pads, and Show: Bundle, Congestion, New router), the **Actions** card (an icon for each of Route, Improve, Re-route to match, Swap all, Sketch, Paint layer, Trim Dead Copper, Shorten Tracks, Fix faulty and Select none, there when there's something for it; hover one for its name; a number on its corner is how many it would do; and how a run is going), the Connections card (what's left to route, Lengths, Swaps, Nudges) and Swaps to review (The PCB, Pin and gate swaps).
   - **Check**: the list of problems and the Rules card (Checking a design, Net properties and rules).
   - **Pours**: the copper pours and the picked one's settings (The PCB).
   - **Tidy**: the Tidy Sheet card and Annotate Parts (Tidying a sheet, Numbering parts).
@@ -1713,6 +1713,14 @@ the same control: a grey strip with the chosen option raised in white.
     routing them. One that makes no difference to what's chosen is dimmed:
     with Whole board laid routes always change, and with Selected pins
     never do, as a swap can move other nets.
+  - **Looks**: **as routed** (to begin with), or **neater**. Neater ends by
+    taking up each route and laying it again to run beside its neighbours and
+    turn with them. That may take up to 1% more track and a few more bends,
+    but never more left to route, rules broken or vias, and no track is
+    left closer to another than it was. It adds about a sixth to Improve's
+    time, or a little over half on a crowded board. The Improve
+    button does it too, but Route alone on open connections doesn't. In ⌘K it's
+    **Route Neater On or Off**.
 
   The number on the button is how many connections it will route. Hover it
   for what it will do: **Route 21**, **Route again** (a selected route),
@@ -1745,6 +1753,9 @@ the same control: a grey strip with the chosen option raised in white.
   that board and says only the looks changed: **Keep** or **×**, as below (with
   **Lay when done** on it's kept, as a better one is). Shorten Tracks doesn't.
   Route, when it works on a copy, and Shorten Tracks do the same.
+  With **Looks** set to **neater**, it goes on to lay routes again in bundles,
+  and says how much more or less track that took. Stopped in that, it has the
+  board from before it.
 - **When Route works on a copy.** Stopping after Route with nothing to take
   up gives the list of ways above. Anything more works on a copy of the
   board: the card shows the board now beside the best found so far, and
@@ -1757,7 +1768,7 @@ the same control: a grey strip with the chosen option raised in white.
   you had. **Sharing a via** in the figures counts those pads, on a board with any. Tracks drawn or changed by hand stay, so do the routes of nets
   with a pair or a length to keep, and parts never move.
   [How it's going](#how-its-going) shows as above, with a bar for each
-  part, **Route**, **Improve** and **Combine**, ticked once it's over. A
+  part, **Route**, **Improve**, **Combine** and **Neater**, ticked once it's over. A
   bar is the most that part may do: it often ends well before it's full,
   when nothing helps any more. If the board hasn't got better for a while,
   it may be time to stop.

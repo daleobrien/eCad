@@ -253,6 +253,7 @@ impl Api {
             steps,
             shorten: None,
             scope: None,
+            neater: args.neater,
         });
         begin(session, open, AnyJob::Improve(job))
     }

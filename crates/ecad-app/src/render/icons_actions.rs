@@ -487,6 +487,27 @@ pub(crate) fn action_shape(
                 false,
             );
         }
+        Icon::AsRouted | Icon::Neater => {
+            // Three tracks up a step, bottom to top: turning together, or
+            // apart, the middle one in two goes.
+            let neater = icon == Icon::Neater;
+            let turns = if neater {
+                [10.0, 8.0, 6.0]
+            } else {
+                [14.0, 6.0, 3.0]
+            };
+            for (n, x) in turns.into_iter().enumerate() {
+                let y = 3.5 + 5.0 * n as f32;
+                let mut way = vec![(3.0, y), (x, y)];
+                let mut from = x;
+                if !neater && n == 1 {
+                    way.extend([(x + 2.5, y + 2.5), (x + 7.0, y + 2.5)]);
+                    from += 4.5;
+                }
+                way.extend([(from + 7.0, y + 7.0), (21.0, y + 7.0)]);
+                icon_poly(stroke, sp, &way, false);
+            }
+        }
         Icon::LayDown => {
             // An arrow down onto a level track between two dots.
             icon_line(stroke, sp, (12.0, 21.0), (12.0, 9.5));

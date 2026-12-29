@@ -20,12 +20,11 @@ Two gaps in the measure were then closed and N2 run again
 tie-break was tried after it and failed too: boards are hardly ever as good as
 each other. See [N3](#n3-groups), [N4](#n4-neatness-between-whole-boards) and [N2](#n2-slides-and-flips).
 
-**N5 is open (2026-12-29).** Laying finished routes again beside their neighbours
-reads 10% neater than N2, or 20% with more bends, and picked blind Dale chose it 8
-times of 10 and never the other. Made faster, the version with more bends meets its marks
-on `core` and passed its one look at `held-out`, but looked busy on big boards. With a dearer bend Dale
-chose it blind 8 times of 10 again; it's still to be brought to `main`. The one without
-just missed and is left out. See
+**N5 is done (2026-12-29)**: finished routes laid again beside their neighbours, as
+the Route button's **Neater**, off to begin with. It reads 10% neater than N2 for 2%
+more bends, nothing else worse, and picked blind Dale chose it 8 times of 10. It
+misses the mark set on the measure; Dale's picks stand in its place. The version with
+no more bends, to be always on, just missed its marks and is left out. See
 [N5](#n5-routes-laid-again-in-bundles).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
@@ -432,7 +431,7 @@ N2 can't bring tracks together, as which way they go is settled before it. So ta
 up one finished route at a time, lay it again, slide it into a lane beside a
 neighbour, and keep it only where the board is neater and nothing is worse.
 
-**Tried 2026-12-29, not on `main`.** The code is a patch, with the pairs, in
+**Tried 2026-12-29, first as a patch**, kept with the pairs in
 `evals/bundle-pairs` (not in git). For each route, Maze finds another way. Then each of its tracks
 is searched for the best way along exact 45° lines: through its ends, and 0.25, 0.5
 and 0.8 mm off its neighbours. N2's moves follow. Rules broken, connections open,
@@ -468,9 +467,9 @@ To do:
 - [x] No track ends up tighter, as N2 has it.
 - [x] Brought up to today's `main` and timed against its Improve.
 - [x] `held-out`, once, logged in `tuning.md`.
-- [ ] Brought to `main` with tests; in the app, a **Neater** choice by the Route button, off to
+- [x] Brought to `main` with tests; in the app, **Looks** in the Options card, neater off to
   begin with. The version without more bends is left out.
-- [ ] N2's own pass checked for the fault below: some of its moves put on without the others.
+- [x] N2's own pass checked for the fault below: some of its moves put on without the others.
 
 **Gate**, on `core`, 1% longer at most, no track tighter; set before the speed work:
 
@@ -556,9 +555,28 @@ too little for the bends it takes. So a bend was priced at more track, on `core`
   those 5. The one before is `ACE3NOKB`, the fullest of them.
 - On the 21 boards routed for them: ratio 0.890, 2% more bends, 20.9% more CPU, 41% at worst, none
   worse, no track tighter.
-- **It misses this step's mark of 0.85**, set when the measure was trusted more than it should be. Dale's to say
-  whether the picks stand in its place.
+- **It misses this step's mark of 0.85**, set when the measure was trusted more than it should be. Dale took
+  the picks in its place. That was decided after the figure was known, not before.
 - `held-out` was looked at with a bend at 0.2 mm, not this.
+
+**On `main`, 2026-12-29** (`suggest/improve/neaten/bundle.rs`, prices in `tuning.rs`'s
+`bundle`). The code was written again from the patch: all 52 `core` boards come out the same.
+Against Improve on the same day's `main`, 1,267 s on one thread:
+
+| `core`, 52 boards | |
+|---|---|
+| Neatness ratio | 0.895 |
+| Neater / less neat | 50 / 0 |
+| Boards worse in any other way | 0 |
+| Tracks tighter, of 9,774 | 0 |
+| Longest | 0.99% more |
+| Bends | 2% more |
+| CPU, all boards | 14.9% (188 s) |
+| CPU, worst board of a second or more | 56%, `zx-multisound` |
+
+- **N2 could have the same fault**: its moves are put on by halves too. Partial sets are now checked
+  for room there as well. No `core` board changes for it, so it hadn't happened there.
+- Stopping after Route with only open connections gives a list of ways, and isn't made neater.
 
 ## Left out
 

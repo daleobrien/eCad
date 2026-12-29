@@ -202,3 +202,29 @@ fn how_far_a_point_is_is_the_same_to_the_last_bit() {
         assert_eq!(short.to_bits(), long.to_bits());
     }
 }
+
+#[test]
+fn a_small_index_finds_what_a_filed_one_does_and_only_what_is_near() {
+    let mut chance = Random(5);
+    let mut at = |most: f64| chance.unit() * most;
+    for count in [5, FEW + 1] {
+        let tracks = (0..count).map(|_| {
+            let (x, y) = (at(40.0), at(40.0));
+            (track(&[(x, y), (x + at(6.0), y + at(6.0))]), Some(0))
+        });
+        let c = copper(Vec::new(), tracks.collect(), Vec::new());
+        let (small, filed) = (CopperIndex::small(&c), CopperIndex::new(&c, 0.0));
+        assert_eq!(small.flat, count <= FEW);
+        for _ in 0..50 {
+            let corner = Pt::new(at(40.0), at(40.0));
+            let area = Rect::from_corners(corner, corner + Pt::new(at(8.0), at(8.0)));
+            let touches = |s: &usize| filed.shapes[*s].bounds.intersects(&area);
+            let near = |index: &CopperIndex| {
+                let mut near = index.near(layer_bit(CopperLayer::Top), area);
+                near.retain(touches);
+                near
+            };
+            assert_eq!(near(&small), near(&filed));
+        }
+    }
+}

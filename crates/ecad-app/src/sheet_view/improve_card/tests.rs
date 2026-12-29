@@ -224,6 +224,80 @@ fn combining_says_what_it_is_at_and_is_kept_the_same_way(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn asked_for_neater_it_has_a_stage_of_its_own_and_improve_does_it_too(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let names = |view: &SheetView| {
+        let improving = view.routing.improving.as_ref().unwrap();
+        let stages = improving.stages();
+        assert_eq!(improving.complete, stages.iter().all(|s| s.over));
+        stages.iter().map(|s| s.name).collect::<Vec<_>>()
+    };
+    let job = start(&view, cx);
+    assert!(!job.asked().neater, "off to begin with");
+    view.update(cx, |view, cx| {
+        assert_eq!(names(view), ["Route", "Improve"]);
+        view.dismiss_improve();
+        view.toggle_route_neater(cx);
+    });
+    let job = start(&view, cx);
+    assert!(job.asked().neater);
+    view.update(cx, |view, _| {
+        assert_eq!(names(view), ["Route", "Improve", "Neater"]);
+    });
+    settle(cx);
+    assert_eq!(job.status().state, State::Done);
+    view.update(cx, |view, cx| {
+        assert_eq!(names(view), ["Route", "Improve", "Neater"]);
+        view.keep_improved(cx);
+        assert!(view.derived().connections.list.is_empty());
+        view.start_improve(cx);
+        assert_eq!(names(view), ["Improve", "Neater"]);
+        view.dismiss_improve();
+        // Shorten is asked for less track, not looks.
+        view.start_shorten(cx);
+        assert_eq!(names(view), ["Shorten Tracks"]);
+    });
+}
+
+#[test]
+fn a_board_only_neater_says_what_else_changed() {
+    let score = BoardScore {
+        broken: 0,
+        open: 0,
+        length: 100.0,
+        vias: 4,
+        bends: 20,
+        sharp: 0,
+        shared: 0,
+        open_length: 0.0,
+        reference: 90.0,
+    };
+    let found = |length: f64, bends: usize| Improved {
+        drawing: Drawing::default(),
+        swaps: Vec::new(),
+        steps: Vec::new(),
+        before: score,
+        after: BoardScore {
+            length,
+            bends,
+            ..score
+        },
+        routings: 0,
+        tries: 0,
+        stopped: false,
+    };
+    let looks = found(100.01, 20);
+    assert!(same_figures(&looks));
+    assert_eq!(kept_note(&looks), "Neater: only the tracks' looks changed.");
+    let longer = found(100.6, 22);
+    assert!(!same_figures(&longer));
+    assert_eq!(
+        kept_note(&longer),
+        "Neater: 0.6 mm more track, 2 more bends."
+    );
+}
+
+#[gpui::test]
 fn with_lay_when_done_the_better_board_is_kept_at_the_end(cx: &mut TestAppContext) {
     let view = view(cx);
     view.update(cx, |view, _| view.routing.lay_when_done = true);

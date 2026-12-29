@@ -96,6 +96,14 @@ struct Squeezed {
 /// millimetres: a hair, so that touching it counts as a clash.
 const KEEPOUT_ROOM: f64 = 0.01;
 
+/// Those of `all` that `keep` says to, item by item.
+fn kept<T: Clone>(all: &[T], keep: &[bool]) -> Vec<T> {
+    let each = all.iter().zip(keep);
+    each.filter(|(_, keep)| **keep)
+        .map(|(item, _)| item.clone())
+        .collect()
+}
+
 impl Router {
     /// A router over the board in `drawing`, if it has one.
     pub fn new(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Option<Self> {
@@ -205,7 +213,67 @@ impl Router {
         copper.group.splice(at..at, tracks.iter().map(|_| group));
         copper.group.extend(vias.iter().map(|_| group));
         copper.tracks.extend(tracks.iter().cloned());
+        if copper.via_nets.len() == copper.vias.len() {
+            let net = self.nets.get(&group).copied();
+            copper.via_nets.extend(vias.iter().map(|_| net));
+        }
         copper.vias.extend(vias.iter().cloned());
+    }
+
+    /// This router without the tracks and vias `gone`, and with only the
+    /// copper in `area` if there is one, what's joined to it still known by
+    /// its net. The copper isn't filed: [`Router::refile`] does that, once
+    /// what's to be added has been.
+    pub(crate) fn without(&self, gone: &HashSet<Uuid>, area: Option<Rect>) -> Router {
+        let all = &self.copper;
+        let (track_base, via_base) = (all.track_base(), all.track_base() + all.tracks.len());
+        let near = |at: Rect| area.is_none_or(|area| area.intersects(&at));
+        let box_of = |p: &Pt| Rect::from_corners(*p, *p);
+        let tracks = all.tracks.iter().map(|track| {
+            let round = track.points.iter().map(box_of).reduce(|a, b| a.union(b));
+            round.is_some_and(near) && !gone.contains(&track.id)
+        });
+        let vias = all.vias.iter();
+        let vias = vias.map(|via| near(box_of(&via.at)) && !gone.contains(&via.id));
+        let left: Vec<bool> = tracks.chain(vias).collect();
+        // A group is known by the pads in it.
+        let known: HashSet<usize> = left
+            .iter()
+            .enumerate()
+            .filter(|(i, left)| {
+                **left
+                    || all
+                        .tracks
+                        .get(*i)
+                        .is_some_and(|track| gone.contains(&track.id))
+            })
+            .map(|(i, _)| all.group[track_base + i])
+            .collect();
+        let pads = all.pads.iter().enumerate().map(|(p, pad)| {
+            let half = pad.size.0.hypot(pad.size.1) / 2.0 + pad.radius;
+            known.contains(&all.group[p]) || near(box_of(&pad.center).inset(half))
+        });
+        let keep: Vec<bool> = pads.chain(left).collect();
+        let copper = BoardCopper {
+            pads: kept(&all.pads, &keep),
+            tracks: kept(&all.tracks, &keep[track_base..]),
+            vias: kept(&all.vias, &keep[via_base..]),
+            via_nets: kept(&all.via_nets, &keep[via_base..]),
+            group: kept(&all.group, &keep),
+            zone_nets: all.zone_nets.clone(),
+            keepouts: all.keepouts.clone(),
+            vias_in_pads: all.vias_in_pads,
+        };
+        Router {
+            copper,
+            index: CopperIndex::default(),
+            limits: self.limits.clone(),
+            nets: self.nets.clone(),
+            names: self.names.clone(),
+            squeezed: Squeezed::default(),
+            held: HashSet::new(),
+            outline: self.outline.clone(),
+        }
     }
 
     /// File the copper again, after [`Router::add`].

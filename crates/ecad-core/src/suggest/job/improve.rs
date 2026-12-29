@@ -4,6 +4,9 @@
 //! Route ([`Effort::Routed`], [`Effort::Thorough`]) from where it had got to ([`Progress`]). Shorten
 //! runs as one too ([`Asked::shorten`]). A run that ends with nothing better
 //! still offers the board it was given laid more neatly, but for Shorten.
+//! Asked for [`Asked::neater`], it ends by laying the best board's routes again
+//! in bundles ([`Improved::in_bundles`]); stopped in that, it carries on from
+//! its start.
 
 #[cfg(test)]
 mod tests;
@@ -35,6 +38,9 @@ pub struct Asked {
     pub shorten: Option<Shorten>,
     /// What it may do; `None` for the whole board.
     pub scope: Option<Scope>,
+    /// Lay the board's routes again in bundles at the end, for a little more
+    /// length. Shorten doesn't.
+    pub neater: bool,
 }
 
 /// An Improve job. What it finds is the best board, once there's a better
@@ -85,6 +91,12 @@ impl ImproveJob {
         let of = |kept: &Progress| kept.stage_part(now.done, self.asked.steps);
         now.kept.progress.as_ref().map_or(0.0, of)
     }
+
+    /// How much of laying routes again in bundles is done, 0 to 1, once it's at
+    /// that ([`Asked::neater`]).
+    pub fn bundling(&self) -> Option<f32> {
+        self.now().kept.bundling
+    }
 }
 
 /// What an Improve job carries on from.
@@ -94,6 +106,9 @@ pub struct Kept {
     progress: Option<Progress>,
     /// The best board of any other, its turns as they were routed.
     best: Option<Arc<Improved>>,
+    /// The board to lay in bundles, once the rest is over.
+    ended: Option<Arc<Improved>>,
+    bundling: Option<f32>,
 }
 
 impl Asked {
@@ -107,10 +122,10 @@ impl Asked {
     /// When a run `ended` with nothing found: the board given, if it's
     /// better for its spare copper and needless turns gone, or no worse and
     /// neater. Shorten is asked for less track, not looks.
-    fn only_tidied(&self, run: &Run<Self>, ended: Option<Improved>) {
+    fn only_tidied(&self, run: &Run<Self>, ended: Option<&Improved>) {
         let mut none = false;
         run.update(|now| none = now.found.is_none());
-        let tidy = ended.filter(|_| none).map(|board| self.tidied(&board));
+        let tidy = ended.filter(|_| none).map(|board| self.tidied(board));
         let offered = |tidy: &Improved| {
             tidy.better()
                 || self.shorten.is_none() && tidy.only_neater(&self.drawing, &self.footprints)
@@ -125,8 +140,34 @@ impl Asked {
         }
     }
 
-    /// [`Work::work`], Route first.
-    fn work_thoroughly(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
+    /// The last of a run that's asked for [`Self::neater`]: what it found, or
+    /// `ended` with, laid in bundles.
+    fn bundle(&self, run: &Run<Self>, ended: Option<Improved>, step: &mut dyn FnMut()) {
+        let mut from = None;
+        run.update(|now| {
+            let board = now.kept.ended.clone().or_else(|| now.found.clone());
+            from = board.or_else(|| ended.map(Arc::new));
+            now.kept.ended.clone_from(&from);
+            // Carried on, it doesn't do the rest again.
+            now.steps = now.done;
+        });
+        let Some(from) = from else {
+            return;
+        };
+        let mut go_on = |part| {
+            let on = run.update(|now| now.kept.bundling = Some(part));
+            step();
+            on
+        };
+        let scope = self.scope.as_ref();
+        if let Some(neater) = from.in_bundles(&self.drawing, &self.footprints, scope, &mut go_on) {
+            run.update(|now| now.found = Some(Arc::new(neater)));
+        }
+    }
+
+    /// All of [`Work::work`] but [`Self::bundle`], Route first: the board it
+    /// ended with, as it was routed.
+    fn work_thoroughly(&self, run: &Run<Self>, step: &mut dyn FnMut()) -> Option<Improved> {
         let mut from = None;
         run.update(|now| from = now.kept.progress.clone());
         let ask = Thorough {
@@ -138,13 +179,11 @@ impl Asked {
             from: from.as_ref(),
             scope: self.scope.as_ref(),
         };
-        let mut steps = 0;
         let mut go_on = || {
             if !run.update(|now| now.done = (now.done + 1).min(self.steps)) {
                 return false;
             }
-            steps += 1;
-            step(steps);
+            step();
             true
         };
         let mut found = |better: &Improved| {
@@ -161,27 +200,11 @@ impl Asked {
                 now.kept.progress = Some(progress);
             });
         };
-        let ended = thorough(ask, &mut go_on, &mut found, &mut kept);
-        self.only_tidied(run, ended);
-    }
-}
-
-impl Work for Asked {
-    type Found = Option<Arc<Improved>>;
-    type Kept = Kept;
-
-    fn total(&self) -> usize {
-        self.steps
+        thorough(ask, &mut go_on, &mut found, &mut kept)
     }
 
-    fn ways(found: &Self::Found) -> usize {
-        found.iter().len()
-    }
-
-    fn work(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
-        if self.effort != Effort::Quick && self.shorten.is_none() {
-            return self.work_thoroughly(run, step);
-        }
+    /// [`Self::work_thoroughly`], for a run with no Route in it.
+    fn work_quickly(&self, run: &Run<Self>, step: &mut dyn FnMut()) -> Option<Improved> {
         let mut from = None;
         run.update(|now| from = now.kept.best.clone());
         let ask = Improve {
@@ -205,14 +228,12 @@ impl Work for Asked {
                 now.kept.best = Some(best);
             });
         };
-        let mut steps = 0;
         let mut go_on = || {
             // The last try finishes past the budget.
             if !run.update(|now| now.done = (now.done + 1).min(self.steps)) {
                 return false;
             }
-            steps += 1;
-            step(steps);
+            step();
             true
         };
         let ended = improve(ask, &mut go_on, &mut |better| keep(better));
@@ -220,6 +241,40 @@ impl Work for Asked {
         if let Some(best) = ended.as_ref().filter(|best| best.better()) {
             keep(best);
         }
-        self.only_tidied(run, ended);
+        ended
+    }
+}
+
+impl Work for Asked {
+    type Found = Option<Arc<Improved>>;
+    type Kept = Kept;
+
+    fn total(&self) -> usize {
+        self.steps
+    }
+
+    fn ways(found: &Self::Found) -> usize {
+        found.iter().len()
+    }
+
+    fn work(&self, run: &Run<Self>, step: &mut dyn FnMut(usize)) {
+        let mut steps = 0;
+        let step = &mut || {
+            steps += 1;
+            step(steps);
+        };
+        let (mut over, mut ended) = (false, None);
+        run.update(|now| over = now.kept.ended.is_some());
+        if !over {
+            ended = if self.effort != Effort::Quick && self.shorten.is_none() {
+                self.work_thoroughly(run, step)
+            } else {
+                self.work_quickly(run, step)
+            };
+            self.only_tidied(run, ended.as_ref());
+        }
+        if self.neater && self.shorten.is_none() {
+            self.bundle(run, ended, step);
+        }
     }
 }

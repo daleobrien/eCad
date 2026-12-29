@@ -412,6 +412,11 @@ pub struct ImproveArgs {
     /// How hard to try. Default: quick.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<ImproveEffort>,
+    /// End by laying routes again to run and turn together, for up to 1% more
+    /// track and a few more bends. Never leaves more unrouted, broken or vias.
+    /// Default: false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub neater: bool,
     /// About the most connections to route in all, trying changes. Default:
     /// as many as `route` takes for the whole board, and five times that when
     /// thorough.

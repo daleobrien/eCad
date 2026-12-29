@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out; N5 (bundles) open: a patch with a dearer bend, chosen blind 8 of 10, still to be brought to main.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out; N5 (bundles) done, as Looks: neater.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -99,7 +99,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   swaps and reroutes tried over and over, kept when the whole board scores
   better, its tries made ahead on other threads by `ahead.rs`; `shorten.rs` in it is Shorten Tracks, without the swaps;
   `thorough.rs` the Route button's run: Route, Improve, then breeding (`population.rs`), held to a `scope.rs`;
-  `swap_all.rs` Swap all, `turns.rs` the last pass, needless turns taken out of what a run hands over, after `spare.rs` takes off copper the board can do without (a pour joins it) and before `neaten.rs` slides pieces and flips bends to look better for nothing (N2), `worth.rs` which suggested swaps leave the whole board better),
+  `swap_all.rs` Swap all, `turns.rs` the last pass, needless turns taken out of what a run hands over, after `spare.rs` takes off copper the board can do without (a pour joins it) and before `neaten.rs` slides pieces and flips bends to look better for nothing (N2; `neaten/bundle.rs` lays routes again in bundles, for Looks: neater, N5), `worth.rs` which suggested swaps leave the whole board better),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);

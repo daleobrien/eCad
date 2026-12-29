@@ -98,6 +98,7 @@ fn run_for(id: &str) -> Option<Run> {
         "route-stop-after" => Some(Run::Method(SheetView::step_route_until)),
         "toggle-route-laid" => Some(Run::Method(SheetView::toggle_route_laid)),
         "toggle-route-pins" => Some(Run::Method(SheetView::toggle_route_pins)),
+        "toggle-route-neater" => Some(Run::Method(SheetView::toggle_route_neater)),
         "swap-all" => Some(Run::Method(SheetView::start_swap_all)),
         "suggest" => Some(Run::Method(SheetView::start_suggest)),
         "reroute-to-match" => Some(Run::Method(SheetView::reroute_to_match)),

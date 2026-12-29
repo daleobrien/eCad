@@ -22,10 +22,15 @@ use crate::geometry::{Pt, Rect};
 /// The side of each square, board millimetres.
 const CELL: f64 = 2.5;
 
+/// Up to how many pieces of copper aren't filed by [`CopperIndex::small`].
+const FEW: usize = 200;
+
 /// The board's copper, filed by where it is.
 #[derive(Clone, Debug, Default)]
 pub struct CopperIndex {
     pub shapes: Vec<Shape>,
+    /// Not filed, as there are few: every one is looked at.
+    flat: bool,
     squares: FastMap<(i64, i64), Vec<usize>>,
 }
 
@@ -44,7 +49,21 @@ impl CopperIndex {
     /// The copper in `copper`, each shape filed `reach` millimetres past its
     /// edge.
     pub fn new(copper: &BoardCopper, reach: f64) -> Self {
-        let mut index = Self::default();
+        Self::filled(Self::default(), copper, reach)
+    }
+
+    /// The copper in `copper`, not filed if it's little. [`Self::near`] then
+    /// gives only what's truly near.
+    pub fn small(copper: &BoardCopper) -> Self {
+        let count = copper.pads.len() + copper.tracks.len() + copper.vias.len();
+        let index = Self {
+            flat: count <= FEW,
+            ..Self::default()
+        };
+        Self::filled(index, copper, 0.0)
+    }
+
+    fn filled(mut index: Self, copper: &BoardCopper, reach: f64) -> Self {
         let nets = copper.net_of_group();
         let net_of = |i: usize| nets.get(&copper.group[i]).copied();
         for (p, pad) in copper.pads.iter().enumerate() {
@@ -82,8 +101,10 @@ impl CopperIndex {
 
     fn add(&mut self, shape: Shape, reach: f64) {
         let n = self.shapes.len();
-        for square in squares(shape.bounds.inset(reach)) {
-            self.squares.entry(square).or_default().push(n);
+        if !self.flat {
+            for square in squares(shape.bounds.inset(reach)) {
+                self.squares.entry(square).or_default().push(n);
+            }
         }
         self.shapes.push(shape);
     }
@@ -91,12 +112,23 @@ impl CopperIndex {
     /// The shapes on any of `layers` (a bitmask) filed near `area`, each
     /// once, in the order they were filed.
     pub fn near(&self, layers: u32, area: Rect) -> Vec<usize> {
-        let mut found: Vec<usize> = squares(area)
-            .filter_map(|square| self.squares.get(&square))
-            .flatten()
-            .copied()
-            .filter(|&s| self.shapes[s].layers & layers != 0)
-            .collect();
+        if self.flat {
+            let area = area.inset(1e-6);
+            let near =
+                |(_, s): &(usize, &Shape)| s.layers & layers != 0 && s.bounds.intersects(&area);
+            return self
+                .shapes
+                .iter()
+                .enumerate()
+                .filter(near)
+                .map(|(i, _)| i)
+                .collect();
+        }
+        let mut found = Vec::with_capacity(64);
+        for filed in squares(area).filter_map(|square| self.squares.get(&square)) {
+            let on = |s: &usize| self.shapes[*s].layers & layers != 0;
+            found.extend(filed.iter().copied().filter(on));
+        }
         found.sort_unstable();
         found.dedup();
         found

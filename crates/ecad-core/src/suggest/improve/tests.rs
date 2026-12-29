@@ -685,3 +685,41 @@ fn improve_ends_the_same_whatever_the_threads() {
         }
     }
 }
+
+/// Halves are tried on their own, but not one already known to be to blame.
+#[test]
+fn a_half_known_to_be_worse_is_not_looked_at_again() {
+    let ids: Vec<uuid::Uuid> = (0..4).map(|_| uuid::Uuid::new_v4()).collect();
+    let tried = |bad: usize| {
+        let on = std::cell::RefCell::new(Vec::new());
+        let (mut kept, mut looks) = (Vec::new(), 0);
+        let made = super::turns::by_halves(
+            &Drawing::default(),
+            ids.clone(),
+            &mut |now, some| {
+                *on.borrow_mut() = some.to_vec();
+                Some(now.clone())
+            },
+            &mut |_| {
+                looks += 1;
+                let on = on.borrow();
+                let ok = !on.contains(&ids[bad]);
+                if ok {
+                    kept.extend(on.iter().copied());
+                }
+                ok
+            },
+        );
+        assert!(made.is_some());
+        kept.sort();
+        let mut others = ids.clone();
+        others.remove(bad);
+        others.sort();
+        assert_eq!(kept, others);
+        looks
+    };
+    // All, the first two (fine, so it's in the others), the third.
+    assert_eq!(tried(3), 3);
+    // All, the first two, the first, the second, the last two.
+    assert_eq!(tried(0), 5);
+}

@@ -4,7 +4,8 @@
 //! to what the run goes on from, so it can't change what gets routed. The
 //! board must then break no more rules and have no more left open (moving a
 //! track can cut a pour in two); routes that would are left as they were.
-//! After that, tracks are laid more neatly ([`neaten`](super::neaten)).
+//! After that, tracks are laid more neatly ([`neaten`](super::neaten)), and, when
+//! asked for, routes are laid again in bundles ([`Improved::in_bundles`]).
 //!
 //! Tracks at any angle, those changed by hand, and nets with a pair or a
 //! length to keep aren't touched.
@@ -13,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::neaten::neatened;
+use super::neaten::{bundled, neatened};
 use super::spare::without_spare;
 use super::whole::{board_of, loose, Whole};
 use super::{BoardScore, Improved, Scope, Shorten};
@@ -68,22 +69,36 @@ pub(super) fn by_halves(
     make: &mut dyn FnMut(&Drawing, &[Uuid]) -> Option<Drawing>,
     ok: &mut dyn FnMut(&Drawing) -> bool,
 ) -> Option<Drawing> {
-    let mut left = vec![ids];
+    // Each with the split it's the second half of, if it is.
+    let mut left = vec![(ids, None)];
     let mut now = None;
-    let mut looks = 0;
-    while let Some(ids) = left.pop() {
-        let Some(next) = make(now.as_ref().unwrap_or(drawing), &ids) else {
-            continue;
-        };
-        if looks == LOOKS {
-            break;
+    let (mut looks, mut splits) = (0, 0);
+    // The split whose first half was taken as it was: with the second it would
+    // be the board already refused.
+    let mut refused = None;
+    while let Some((ids, second)) = left.pop() {
+        let known = second.is_some() && second == refused;
+        if !known {
+            let Some(next) = make(now.as_ref().unwrap_or(drawing), &ids) else {
+                continue;
+            };
+            if looks == LOOKS {
+                break;
+            }
+            looks += 1;
+            if ok(&next) {
+                now = Some(next);
+                // Its other half is on top now.
+                let other = left.last().and_then(|l: &(Vec<Uuid>, Option<usize>)| l.1);
+                refused = if second.is_none() { other } else { None };
+                continue;
+            }
         }
-        looks += 1;
-        if ok(&next) {
-            now = Some(next);
-        } else if ids.len() > 1 {
+        if ids.len() > 1 {
             let (a, b) = ids.split_at(ids.len() / 2);
-            left.extend([b.to_vec(), a.to_vec()]);
+            splits += 1;
+            left.push((b.to_vec(), Some(splits)));
+            left.push((a.to_vec(), None));
         }
     }
     now
@@ -161,6 +176,16 @@ pub fn laid_neatly(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -
     next.unwrap_or_else(|| drawing.clone())
 }
 
+/// The board in `drawing` with its routes laid again in bundles and nothing
+/// else done to it ([`super::neaten::bundle`]); `None` when none can be neater.
+pub fn laid_in_bundles(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+) -> Option<Drawing> {
+    let whole = Whole::new(drawing, footprints)?;
+    bundled(drawing, footprints, &whole, &mut |_| true).map(|found| found.0)
+}
+
 impl Improved {
     /// This board with the copper it can do without and its needless turns
     /// gone and its tracks laid more neatly ([`super::neaten`]), from the
@@ -204,6 +229,26 @@ impl Improved {
             (out.drawing, out.after) = (next, after);
         }
         out
+    }
+
+    /// This board, tidied already ([`Self::tidy`]), with its routes laid again
+    /// in bundles ([`super::neaten::bundle`]): those the run on `given` could
+    /// take up. It may be a little longer for it. `None` when none can be
+    /// neater, or `go_on`, which hears how much is done, says to stop.
+    pub fn in_bundles(
+        &self,
+        given: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+        scope: Option<&Scope>,
+        go_on: &mut dyn FnMut(f32) -> bool,
+    ) -> Option<Improved> {
+        let whole = Whole::scoped(given, footprints, scope)?;
+        let (drawing, after) = bundled(&self.drawing, footprints, &whole, go_on)?;
+        Some(Improved {
+            drawing,
+            after,
+            ..self.clone()
+        })
     }
 
     /// Whether this board, no [`better`](Improved::better) than the one

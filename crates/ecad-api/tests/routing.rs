@@ -282,6 +282,18 @@ fn improving_thoroughly_takes_more_steps_and_routes_it_all() {
 }
 
 #[test]
+fn asked_for_neater_it_still_routes_it_all() {
+    let mut board = Board::new("improve-neater", "crossed.kicad_pcb");
+    let began: JobStatus = board.on("improve", json!({"neater": true}));
+    let job: JobStatus = board.ok("job_wait", json!({"job": began.job, "timeout_s": 600}));
+    assert_eq!((job.kind, job.state), (JobKind::Improve, JobState::Done));
+    let improved = job.improved.expect("a better board");
+    assert_eq!((improved.after.unrouted, improved.after.broken), (0, 0));
+    let laid: Laid = board.ok("lay", json!({"job": job.job}));
+    assert_eq!(laid.laid, 2);
+}
+
+#[test]
 fn what_cannot_be_improved_is_refused() {
     let mut board = Board::new("improve-bad", "crossed.kicad_pcb");
     let cases = [

@@ -2,8 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use uuid::Uuid;
 
-use super::{nearest, neatened, Neaten};
-use crate::board::Board;
+use super::{nearest, neatened, put_on, Neaten};
+use crate::board::{Board, CopperLayer};
 use crate::board_copper::BoardCopper;
 use crate::connections::Connections;
 use crate::copper_index::CopperIndex;
@@ -21,7 +21,7 @@ use crate::trim::clear_tracks_and_vias;
 
 /// Fixture `name` routed, its free pieces then slid by chance, so there's
 /// something to put right.
-fn routed(name: &str) -> (Drawing, HashMap<String, Footprint>) {
+pub(super) fn routed(name: &str) -> (Drawing, HashMap<String, Footprint>) {
     let path = format!(
         "{}/tests/fixtures/kicad/{name}.kicad_pcb",
         env!("CARGO_MANIFEST_DIR")
@@ -41,7 +41,7 @@ fn routed(name: &str) -> (Drawing, HashMap<String, Footprint>) {
     (slid_at_random(&drawing, &footprints, 3), footprints)
 }
 
-fn board(drawing: &Drawing) -> &Board {
+pub(super) fn board(drawing: &Drawing) -> &Board {
     super::board_of(drawing).unwrap()
 }
 
@@ -59,7 +59,10 @@ fn made(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Option<Dr
 }
 
 /// Each track's smallest gap to another net, by id.
-fn gaps(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> HashMap<Uuid, f64> {
+pub(super) fn gaps(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+) -> HashMap<Uuid, f64> {
     let router = Router::new(drawing, footprints).unwrap();
     let copper = router.copper();
     let index = CopperIndex::new(copper, 0.0);
@@ -76,7 +79,7 @@ fn the_marks_kept_as_it_goes_are_those_of_the_whole_board() {
     for name in ["crossed", "ladder", "bga"] {
         let (drawing, footprints) = routed(name);
         let mut neaten = Neaten::new(&drawing, &footprints, all_routes(&drawing)).unwrap();
-        neaten.run();
+        neaten.run(None);
         moved += neaten.moved.len();
         let (kept, whole) = (neaten.marks.neatness(), marks(neaten.router.copper(), None));
         let whole = whole.neatness();
@@ -157,6 +160,43 @@ fn a_board_already_routed_can_be_laid_neatly() {
         println!("{name}: {} to {}", neat(&was), neat(&now));
     }
     assert!(neater > 0, "none was laid more neatly");
+}
+
+/// Two level tracks side by side, both moved the same way: each needs the
+/// other to have gone first.
+#[test]
+fn a_move_that_leaves_a_track_tighter_without_another_is_refused() {
+    let (mut drawing, footprints) = routed("crossed");
+    let page = drawing.board_page_index().unwrap();
+    let laid = drawing.pages[page].board.as_mut().unwrap();
+    laid.vias.clear();
+    laid.tracks.truncate(2);
+    laid.routes.truncate(2);
+    let at = |y: f64| vec![Pt::new(100.0, y), Pt::new(110.0, y)];
+    for (n, track) in laid.tracks.iter_mut().enumerate() {
+        (track.layer, track.width) = (CopperLayer::Top, 0.2);
+        track.points = at(100.0 + 0.5 * n as f64);
+        laid.routes[n].tracks = vec![track.id];
+        laid.routes[n].vias.clear();
+    }
+    let ids = [laid.tracks[0].id, laid.tracks[1].id];
+    let room = gaps(&drawing, &footprints);
+    assert!((room[&ids[0]] - 0.3).abs() < 1e-6, "{room:?}");
+    let moved = HashMap::from([(ids[0], at(100.2)), (ids[1], at(100.7))]);
+    let put = |refused: &[bool]| {
+        let mut looked = 0;
+        let next = put_on(&drawing, &footprints, &moved, &room, &mut |next| {
+            looked += 1;
+            let is = |n: usize| board(next).tracks[n].points == moved[&ids[n]];
+            [is(0), is(1)] != refused
+        });
+        let is = |next: Drawing| [0, 1].map(|n| board(&next).tracks[n].points == moved[&ids[n]]);
+        (next.map(is), looked)
+    };
+    assert_eq!(put(&[]), (Some([true, true]), 1));
+    // Not both: the first by itself comes too near the second, which goes alone.
+    // The first was never looked at.
+    assert_eq!(put(&[true, true]), (Some([false, true]), 2));
 }
 
 // Not `ladder`: `settle` breaks rules there however its tracks lie.

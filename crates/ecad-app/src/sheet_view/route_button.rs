@@ -8,6 +8,8 @@
 //! - **Stop after** Route, Improve or Combine.
 //! - **May change** laid routes, and pins. One that doesn't matter for
 //!   what's chosen is dimmed.
+//! - **Looks**: as routed, or neater, routes laid again in bundles at the end
+//!   ([`ecad_core::suggest::job::improve::Asked::neater`]).
 //! - **When done**, lay the best or show it first
 //!   ([`super::candidates_card`]'s `lay_when_done_row`).
 //!
@@ -37,6 +39,9 @@ enum May {
 
 /// How faint a choice that doesn't matter is.
 const DIMMED: f32 = 0.35;
+
+/// What the neater of Looks does.
+const NEATER_TIP: &str = "Neater: at the end, lay routes again to run and turn together, for up to 1% more track and a few more bends. Improve and Combine do it; Route alone doesn't for open connections";
 
 impl SheetView {
     /// What the button routes: as chosen, but what's selected once
@@ -259,6 +264,13 @@ impl SheetView {
         self.toggle_may(May::Pins, cx);
     }
 
+    /// Lay tracks neater at the end, or leave them as routed (⌘K).
+    pub(crate) fn toggle_route_neater(&mut self, cx: &mut Context<Self>) {
+        let mut choice = self.routing.choice;
+        choice.neater = !choice.neater;
+        self.choose_route(choice, cx);
+    }
+
     /// Stop after the next stage, round to the first (⌘K).
     pub(crate) fn step_route_until(&mut self, cx: &mut Context<Self>) {
         let until = match self.routing.choice.until {
@@ -346,6 +358,21 @@ impl SheetView {
                 }
             },
         );
+        let looks = chooser(
+            cx,
+            "route-looks",
+            vec![
+                Choice::shown(choice_icon(Icon::AsRouted), false)
+                    .tip("As routed: the least track and the fewest bends"),
+                Choice::shown(choice_icon(Icon::Neater), true).tip(NEATER_TIP),
+            ],
+            self.routing.choice.neater,
+            |this, neater, cx| {
+                if neater != this.routing.choice.neater {
+                    this.toggle_route_neater(cx);
+                }
+            },
+        );
         div()
             .flex()
             .flex_col()
@@ -353,6 +380,7 @@ impl SheetView {
             .child(option_row("What", what))
             .child(option_row("Stop after", until))
             .child(option_row("May change", may))
+            .child(option_row("Looks", looks))
             .child(self.lay_when_done_row(cx))
     }
 

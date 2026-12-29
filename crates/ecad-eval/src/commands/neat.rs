@@ -3,7 +3,8 @@
 //! with nothing routed. With `--slide <n>`, they're written as a run of their
 //! own first, each with its free pieces slid at random: the same boards but
 //! for their looks. With `--neaten <n>`, they're laid more neatly instead (N2),
-//! as the end of a run does, to try a change to that in a minute.
+//! as the end of a run does, to try a change to that in a minute. With
+//! `--bundle <n>`, their routes are laid again in bundles (N5), as Neater does.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -12,7 +13,7 @@ use std::sync::Mutex;
 use anyhow::{bail, Context, Result};
 use ecad_core::document::{load_drawing, save_drawing};
 use ecad_core::pour::fill_board;
-use ecad_core::suggest::{laid_neatly, slid_at_random};
+use ecad_core::suggest::{laid_in_bundles, laid_neatly, slid_at_random};
 use ecad_core::{tuning, BoardCopper};
 
 use crate::flags::{settings, Flags};
@@ -30,9 +31,10 @@ pub fn kept(run: &Path, board: &str, router: &str) -> std::path::PathBuf {
 enum Change {
     Slide,
     Neaten,
+    Bundle,
 }
 
-/// `neat <run> [--slide <n> | --neaten <n>] [--settings file.json]`.
+/// `neat <run> [--slide <n> | --neaten <n> | --bundle <n>] [--settings file.json]`.
 pub fn neat(run: &str, flags: &Flags) -> Result<()> {
     if let Some(tuning) = settings(flags)? {
         if tuning::set(tuning).is_err() {
@@ -40,7 +42,12 @@ pub fn neat(run: &str, flags: &Flags) -> Result<()> {
         }
     }
     let from = evals_dir().join(run);
-    let asked = [("slide", Change::Slide), ("neaten", Change::Neaten)]
+    let changes = [
+        ("slide", Change::Slide),
+        ("neaten", Change::Neaten),
+        ("bundle", Change::Bundle),
+    ];
+    let asked = changes
         .into_iter()
         .find_map(|(flag, change)| Some((change, evals_dir().join(flags.get(flag)?))));
     let to = asked.as_ref().map_or(&from, |(_, to)| to);
@@ -108,6 +115,7 @@ fn measured(
         drawing = match change {
             Change::Slide => slid_at_random(&drawing, &footprints, 1),
             Change::Neaten => laid_neatly(&drawing, &footprints),
+            Change::Bundle => laid_in_bundles(&drawing, &footprints).unwrap_or(drawing),
         };
     }
     let fill = fill_board(&drawing, &footprints);
@@ -124,6 +132,7 @@ fn measured(
         let what = match change {
             Change::Slide => "slid at random",
             Change::Neaten => "laid neatly",
+            Change::Bundle => "laid in bundles",
         };
         let name = format!("{}.{}", line.board, line.router);
         let svg = picture::draw(&drawn, &format!("{name}, {what}"));

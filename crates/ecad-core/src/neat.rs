@@ -18,12 +18,12 @@
 //! that reads badly says why; [`Neatness::sum`] adds them up with `tuning`'s
 //! `neat` weights.
 
-use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_4;
 
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, BoardCopper, PadSite};
 use crate::copper_index::{CopperIndex, Item, Shape};
+use crate::fast_hash::FastMap;
 use crate::geometry::{path_length, Pt, Rect};
 use crate::tuning;
 
@@ -239,10 +239,30 @@ pub(crate) fn in_line_with(
     found
 }
 
+/// `strip`, but no more of it than comes within `by` of `area`.
+fn within(strip: Rect, area: Option<Rect>, by: f64) -> Rect {
+    let Some(area) = area.map(|area| area.inset(by)) else {
+        return strip;
+    };
+    Rect::from_corners(
+        Pt::new(
+            strip.min_x().max(area.min_x()),
+            strip.min_y().max(area.min_y()),
+        ),
+        Pt::new(
+            strip.max_x().min(area.max_x()),
+            strip.max_y().min(area.max_y()),
+        ),
+    )
+}
+
 /// `marks` as a share of `of`, drawn to nothing where there are few.
 fn share(marks: f64, of: f64) -> f64 {
     marks / (of + FEW)
 }
+
+/// Which things are where, by layer and place.
+type Filed = FastMap<(u32, i64, i64), Vec<usize>>;
 
 /// A board's copper with its tracks joined up.
 struct Looked<'a> {
@@ -251,19 +271,19 @@ struct Looked<'a> {
     runs: Vec<Run>,
     corners: Vec<Corner>,
     /// The corners by layer and square, `turn_reach` a side.
-    filed: HashMap<(u32, i64, i64), Vec<usize>>,
+    filed: Filed,
 }
 
 impl<'a> Looked<'a> {
     fn new(copper: &'a BoardCopper) -> Self {
-        let index = CopperIndex::new(copper, 0.0);
+        let index = CopperIndex::small(copper);
         let runs = runs_of(copper, &index);
         let corners: Vec<Corner> = runs
             .iter()
             .enumerate()
             .flat_map(|(r, run)| corners_of(r, run))
             .collect();
-        let mut filed: HashMap<_, Vec<usize>> = HashMap::new();
+        let mut filed = Filed::default();
         for (c, corner) in corners.iter().enumerate() {
             let (x, y) = square(corner.at);
             let key = (runs[corner.run].layer.depth(), x, y);
@@ -308,13 +328,37 @@ impl<'a> Looked<'a> {
     /// neighbour's bend both its pieces can be as near: then it's the one that
     /// runs the way `run` does there.
     fn beside(&self, run: &Run, at: Pt, side: Pt) -> Option<(f64, &Shape)> {
-        let reach = tuning::current().neat.gap_reach;
-        let far = at + side * (reach + run.half);
-        self.index
-            .near(layer_bit(run.layer), Rect::from_corners(at, far))
-            .into_iter()
-            .map(|s| &self.index.shapes[s])
-            .filter(|s| !matches!(s.item, Item::Keepout(_)) && !Self::own(run, s))
+        let far = at + side * (tuning::current().neat.gap_reach + run.half);
+        let near = self.others(run, Rect::from_corners(at, far));
+        self.beside_of(&near, run, at, side)
+    }
+
+    /// The copper of other nets near `area` on `run`'s layer.
+    fn others(&self, run: &Run, area: Rect) -> Vec<&Shape> {
+        let mut near = Vec::new();
+        for s in self.index.near(layer_bit(run.layer), area) {
+            let shape = &self.index.shapes[s];
+            if !matches!(shape.item, Item::Keepout(_)) && !Self::own(run, shape) {
+                near.push(shape);
+            }
+        }
+        near
+    }
+
+    /// [`Self::beside`], of the copper in `near`: all there is that could be.
+    fn beside_of<'s>(
+        &self,
+        near: &[&'s Shape],
+        run: &Run,
+        at: Pt,
+        side: Pt,
+    ) -> Option<(f64, &'s Shape)> {
+        let far = at + side * (tuning::current().neat.gap_reach + run.half);
+        // A hair more, so that rounding leaves nothing out.
+        let line = Rect::from_corners(at, far).inset(1e-6);
+        near.iter()
+            .copied()
+            .filter(|s| s.bounds.intersects(&line))
             .filter(|s| s.distance_to_segment(at, far) <= 0.0)
             .map(|s| ((s.distance_to_segment(at, at) - run.half).max(0.0), s))
             .min_by(|a, b| {
@@ -434,9 +478,14 @@ impl<'a> Looked<'a> {
             for w in run.points.windows(2) {
                 let (way, length) = (w[1] - w[0], w[0].distance(w[1]));
                 let Some(along) = way.unit() else { continue };
+                if area.is_some_and(|area| !area.intersects(&bounds(w).inset(SAME))) {
+                    continue;
+                }
                 let across = left_of(along);
+                let strip = bounds(w).inset(reach + run.half);
+                let near = self.others(run, within(strip, area, reach + run.half));
                 let steps = (length / STEP).ceil().max(1.0);
-                let round = bounds(w).inset(run.half + CLEAR);
+                let round = within(bounds(w).inset(run.half + CLEAR), area, run.half + CLEAR);
                 let mut over = self.index.near(!layer_bit(run.layer), round);
                 over.retain(|&s| {
                     let shape = &self.index.shapes[s];
@@ -448,7 +497,7 @@ impl<'a> Looked<'a> {
                         continue;
                     }
                     let each = length / steps;
-                    let sides = [across, -across].map(|side| self.beside(run, at, side));
+                    let sides = [across, -across].map(|side| self.beside_of(&near, run, at, side));
                     let company = (sides.iter().flatten())
                         .filter(|(_, s)| self.running(s, along).is_some())
                         .map(|(gap, _)| ((1.0 - gap / reach) / (1.0 - NEAR)).clamp(0.0, 1.0))
@@ -615,7 +664,7 @@ fn runs_of(copper: &BoardCopper, index: &CopperIndex) -> Vec<Run> {
     let nets = copper.net_of_group();
     // Every piece as its own track; what meets where, by layer and place.
     let mut pieces: Vec<(usize, Pt, Pt)> = Vec::new();
-    let mut meet: HashMap<(u32, i64, i64), Vec<usize>> = HashMap::new();
+    let mut meet = Filed::default();
     let key = |t: usize, p: Pt| (copper.tracks[t].layer.depth(), um(p.x), um(p.y));
     for (t, track) in copper.tracks.iter().enumerate() {
         for (a, b) in track.segments() {

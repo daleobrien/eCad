@@ -1480,3 +1480,11 @@ Entries up to 2026-12-19 are in
 - What it saved: 4% on 14 `core` lines whose copper it didn't change, run side by side (233 → 223 s), all 14 faster. Over the whole of `core` there was nothing to see: Route 1,050 → 1,064 s, Improve 1,475 → 1,483 s.
 - About 98.5% of runs come out the same to the last bit. In the rest the whole layer's map strays further from the way asked for, most often, its triangles being large in open board. That changes 19 of 52 boards by Route and 30 by Improve, no better or worse in all: open 178 → 175 and 365 → 361, clean 40 → 40 and 32 → 33, vias up 1 and 2%; Improve left `Z280-SBC` with 14 open, not 8, and `sizif128` with 1, not 6.
 - Left out: 4% isn't worth moving that many boards' copper, a `train` run and a new baseline. To take it up again, put the small map's outline in the grid's box first: near a board's edge it goes outside, and a debug build stops.
+
+### 2026-12-29 — Neater: routes laid again in bundles (N5)
+
+- **Looks** in Route's Options card: as routed, or neater (`route_choice::RouteChoice::neater`, off to begin with; also in ⌘K, and `neater` on the server's `improve`). A run then ends by laying its board's routes again to run and turn with their neighbours, for up to 1% more track (`Improved::in_bundles`, `improve/neaten/bundle.rs`; `bundle/again.rs` takes routes up, `bundle/lane.rs` finds lanes; prices in `tuning::Bundle`). It's a stage of its own, and carries on after a stop (`job::improve::Asked::neater`).
+- Written again from the trial's patch, with the same copper on all 52 `core` boards: 0.895 of N2's neatness reading, nothing worse, no track tighter, 14.9% CPU on top of Improve. Dale's blind picks (8 of 10) stand in place of N5's 0.85 mark.
+- N2's own moves, put on in part where the whole is refused, are now checked for room (`neaten::put_on`). It changes no `core` board.
+- `ecad-eval neat <run> --bundle <n>` tries it on boards already routed.
+- No saved field. Tests: `neaten/bundle/tests.rs`, `neaten/tests.rs`, `job/improve/tests.rs`, `copper_index`, `route`, the app's `improve_card` and `route_choice`, and the server's `routing.rs`.

@@ -385,8 +385,9 @@ pub struct ImprovedRow {
     pub after: BoardFigures,
     /// The pin and gate swaps made, in order: "U1 6↔23".
     pub swaps: Vec<String>,
-    /// Whether only its looks changed: nothing better was found, but its
-    /// tracks can be laid more neatly for nothing. Said only once it's done.
+    /// Whether it's no better, only neater: its tracks can be laid more neatly
+    /// for nothing or, asked for `neater`, for a little more length and a few
+    /// more bends. Said only once it's done.
     pub only_neater: bool,
 }
 

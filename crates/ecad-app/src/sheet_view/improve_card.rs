@@ -9,7 +9,8 @@
 //! Return), which takes it as one undo; with Lay when done it's kept by
 //! itself at the end. A run that ends with nothing better offers the board
 //! with its tracks laid more neatly, if they can be, and says that only the
-//! looks changed.
+//! looks changed. Asked for a neater board ([`Asked::neater`]), it ends by laying
+//! routes again in bundles, a stage of its own.
 //!
 //! **Shorten Tracks**, an icon there, runs in the same card: only laying
 //! routes again, the selected tracks' or all of them, to save length, vias
@@ -43,8 +44,10 @@ use ecad_core::swaps;
 /// Swaps listed before "and 3 more".
 const SWAPS_LISTED: usize = 6;
 
-/// What's said of a board that's no better, only neater.
-const NEATER: &str = "No better board found, but a neater one: only the tracks' looks change.";
+/// What's said of a board that's no better, only neater: with nothing else
+/// about it changed, and with some.
+const ONLY_NEATER: &str = "No better board found, but a neater one: only the tracks' looks change.";
+const NEATER: &str = "No better board found, but a neater one.";
 
 /// Widths of the figures' columns: the board now, and improved.
 const COLUMN: f32 = 62.0;
@@ -72,6 +75,7 @@ impl Improving {
     /// What it's at, in words.
     fn doing(&self) -> &'static str {
         match self.job.doing() {
+            _ if self.job.bundling().is_some() => "Making it neater",
             _ if self.shortens() => "Shortening",
             _ if self.only_improves() => "Improving",
             None | Some(Doing::Routing) => "Trying every way",
@@ -98,6 +102,21 @@ impl Improving {
 
     /// Its stages, as far as it goes.
     fn stages(&self) -> Vec<Stage> {
+        let bundling = self.job.bundling();
+        let mut stages = self.routing_stages(self.complete || bundling.is_some());
+        if self.job.asked().neater {
+            stages.push(Stage {
+                name: "Neater",
+                share: 0.5,
+                part: bundling.unwrap_or(0.0),
+                over: self.complete,
+            });
+        }
+        stages
+    }
+
+    /// Those before laying it neater, all `over` or not.
+    fn routing_stages(&self, over: bool) -> Vec<Stage> {
         let asked = self.job.asked();
         if self.shortens() || self.only_improves() {
             let status = self.job.status();
@@ -105,7 +124,7 @@ impl Improving {
                 name: self.name(),
                 share: 1.0,
                 part: status.done as f32 / status.total.max(1) as f32,
-                over: self.complete,
+                over,
             }];
         }
         let order = [
@@ -125,7 +144,7 @@ impl Improving {
             name,
             share,
             part: if i == at { self.job.stage_part() } else { 0.0 },
-            over: self.complete || i < at,
+            over: over || i < at,
         };
         let order = order.into_iter().take(stages);
         order.enumerate().map(stage).collect()
@@ -189,6 +208,7 @@ impl SheetView {
         self.routing.improving = None;
         let footprints = self.derived().footprints.clone();
         let engines = engine_order(self.route_engine());
+        let neater = self.routing.choice.neater && shorten.is_none();
         let usual = scope.clone().unwrap_or_default();
         let (steps, none) = match &shorten {
             None => (
@@ -216,6 +236,7 @@ impl SheetView {
                 steps,
                 shorten,
                 scope,
+                neater,
             }),
             fits: self.drawing.clone(),
             running: false,
@@ -441,14 +462,24 @@ impl SheetView {
             return Some(card().child(quiet(text.into())));
         };
         let mut out = card();
-        if found.better() {
-            let then = if shortens { "Shorter" } else { "Improved" };
+        if !found.better() {
+            let text = if same_figures(&found) {
+                ONLY_NEATER
+            } else {
+                NEATER
+            };
+            out = out.child(quiet(text.into()));
+        }
+        if found.better() || !same_figures(&found) {
+            let then = match (shortens, found.better()) {
+                (true, _) => "Shorter",
+                (_, true) => "Improved",
+                _ => "Neater",
+            };
             out = out.child(line("", "Now".into(), then.into(), None));
             for (name, now, then, better) in figures(&found.before, &found.after) {
                 out = out.child(line(name, now, then, better));
             }
-        } else {
-            out = out.child(quiet(NEATER.into()));
         }
         if !found.swaps.is_empty() {
             out = out.child(quiet(swaps_text(&found)));
@@ -524,6 +555,13 @@ fn line(name: &'static str, now: String, then: String, better: Option<bool>) -> 
         )
 }
 
+/// Whether a board found has as much track, and as many vias and bends, as the
+/// one it's from.
+fn same_figures(found: &Improved) -> bool {
+    let (now, then) = (&found.before, &found.after);
+    (now.length - then.length).abs() < 0.05 && (now.vias, now.bends) == (then.vias, then.bends)
+}
+
 /// "Swaps: U1 6↔23, R3 1↔2".
 fn swaps_text(found: &Improved) -> String {
     let short = |swap| swaps::short(&found.drawing, swap);
@@ -538,6 +576,14 @@ fn swaps_text(found: &Improved) -> String {
 /// What Keep says Shorten Tracks did: "Shortened: 53.1 mm less track, 15
 /// fewer vias." A line for what grew instead isn't left out.
 fn shortened_note(found: &Improved) -> String {
+    match changes(found) {
+        Some(changes) => format!("Shortened: {changes}."),
+        None => "Shortened.".into(),
+    }
+}
+
+/// "53.1 mm less track, 15 fewer vias"; `None` with neither changed.
+fn changes(found: &Improved) -> Option<String> {
     let (now, then) = (&found.before, &found.after);
     let mut parts = Vec::new();
     let mm = now.length - then.length;
@@ -554,10 +600,7 @@ fn shortened_note(found: &Improved) -> String {
     };
     count(now.vias, then.vias, "via", "vias");
     count(now.bends, then.bends, "bend", "bends");
-    if parts.is_empty() {
-        return "Shortened.".into();
-    }
-    format!("Shortened: {}.", parts.join(", "))
+    (!parts.is_empty()).then(|| parts.join(", "))
 }
 
 /// What's said when a change to the drawing drops a run: whether what it
@@ -574,7 +617,10 @@ fn dropped_note(name: &str, found: Option<bool>) -> String {
 /// What Keep says it did: "Improved: 4 fewer to route, 2 swaps to review."
 fn kept_note(found: &Improved) -> String {
     if !found.better() {
-        return "Neater: only the tracks' looks changed.".into();
+        return match changes(found) {
+            Some(changes) => format!("Neater: {changes}."),
+            None => "Neater: only the tracks' looks changed.".into(),
+        };
     }
     let mut parts = Vec::new();
     match found.before.open.saturating_sub(found.after.open) {

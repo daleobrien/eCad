@@ -487,3 +487,45 @@ fn a_vias_hole_keeps_the_fabs_hole_gap() {
     assert!(r.via_in_the_way(other, near, 0.3).is_some());
     assert!(r.via_in_the_way(other, far, 0.3).is_none());
 }
+
+#[test]
+fn a_router_without_some_copper_still_knows_the_rest_by_its_net() {
+    let via = |x: f64| Via {
+        id: uuid::Uuid::new_v4(),
+        at: Pt::new(x, 0.0),
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+        net: None,
+    };
+    let mut all = router((10.0, 10.0));
+    all.copper.via_nets.clear();
+    let near = track(&[(0.0, 0.0), (3.0, 0.0)]);
+    let far = track(&[(20.0, 0.0), (30.0, 0.0)]);
+    let (first, second) = (via(3.0), via(30.0));
+    let ends = (all.copper.group[0], all.copper.group[2]);
+    all.add_in(std::slice::from_ref(&near), &[first], ends.0);
+    all.add_in(
+        std::slice::from_ref(&far),
+        std::slice::from_ref(&second),
+        ends.1,
+    );
+    all.refile();
+    assert_eq!(all.copper.via_nets, [Some(0), Some(0)]);
+
+    let left = all.without(&HashSet::from([near.id]), None);
+    assert_eq!(left.copper.tracks, [far]);
+    assert_eq!((left.copper.pads.len(), left.copper.vias.len()), (3, 2));
+
+    // Only what's near, but for the pad that names the track's net.
+    let area = Rect::from_corners(Pt::new(25.0, -1.0), Pt::new(31.0, 1.0));
+    let mut left = all.without(&HashSet::new(), Some(area));
+    left.refile();
+    let copper = left.copper();
+    assert_eq!((copper.pads.len(), copper.tracks.len()), (1, 1));
+    assert_eq!(
+        (&copper.vias, &copper.via_nets),
+        (&vec![second], &vec![Some(0)])
+    );
+    assert_eq!(left.start_of(copper.track_base()).net, Some(0));
+}

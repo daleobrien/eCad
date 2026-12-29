@@ -35,6 +35,7 @@ fn asked_of(name: &str) -> Asked {
         effort: Effort::Quick,
         shorten: None,
         scope: None,
+        neater: false,
     }
 }
 
@@ -156,6 +157,7 @@ fn shortening_some_routes_carries_on_with_just_those() {
             steps,
             shorten: Some(shorten.clone()),
             scope: None,
+            neater: false,
         });
         let watch = job.clone();
         job.start().unwrap().go_with(&mut |n| {
@@ -267,4 +269,59 @@ fn with_nothing_better_a_neater_board_is_offered_once_and_not_by_shorten() {
     assert!(run_on(&given, hurried(None)).found().is_some());
     let shorten = Some(Shorten::default());
     assert!(run_on(&given, hurried(shorten)).found().is_none());
+}
+
+#[test]
+fn asked_for_neater_it_ends_by_laying_the_board_in_bundles() {
+    let bare = || {
+        let mut asked = asked_of("bga");
+        clear_tracks_and_vias(Arc::make_mut(&mut asked.drawing));
+        asked
+    };
+    let plain = ImproveJob::new(bare());
+    plain.start().unwrap().go();
+    assert_eq!(plain.bundling(), None);
+    let plain = plain.found().expect("a better board");
+    let ask = || {
+        ImproveJob::new(Asked {
+            neater: true,
+            ..bare()
+        })
+    };
+    let job = ask();
+    let (watch, mut steps, mut began) = (job.clone(), 0, None);
+    job.start().unwrap().go_with(&mut |n| {
+        steps = n;
+        if began.is_none() && watch.bundling().is_some() {
+            began = Some(n);
+        }
+    });
+    assert_eq!(job.status().state, State::Done);
+    let found = job.found().expect("a neater board");
+    let footprints = &job.asked().footprints;
+    let neat = |d: &Drawing| neatness(&BoardCopper::new(d, footprints)).sum();
+    assert!(neat(&found.drawing) < neat(&plain.drawing));
+    let (a, b) = (plain.after, found.after);
+    assert_eq!((a.broken, a.open), (b.broken, b.open));
+    assert!(b.vias <= a.vias && b.length <= a.length * 1.01 + 1e-3);
+
+    // Stopped in that, there's the board it had; carried on, it does only that,
+    // and ends the same.
+    let began = began.expect("it got to bundles");
+    assert!(began < steps);
+    let job = ask();
+    let watch = job.clone();
+    job.start().unwrap().go_with(&mut |n| {
+        if n == (began + steps) / 2 {
+            watch.stop();
+        }
+    });
+    assert_eq!(job.status().state, State::Stopped);
+    let done = job.status().done;
+    assert_eq!(job.found().unwrap().after, plain.after);
+    let mut more = 0;
+    job.start().unwrap().go_with(&mut |n| more = n);
+    assert_eq!(more, steps - began + 1);
+    assert!(job.status().done >= done);
+    assert_eq!(job.found().unwrap().after, found.after);
 }

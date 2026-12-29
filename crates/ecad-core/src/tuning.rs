@@ -56,6 +56,7 @@ pub struct Tuning {
     pub breed: Breed,
     pub narrow: Narrow,
     pub neat: Neat,
+    pub bundle: Bundle,
 }
 
 /// The grid engine (`engine::maze`).
@@ -480,6 +481,27 @@ impl Default for Neat {
             exits: 1.0,
             alone: 1.0,
             stacked: 1.0,
+        }
+    }
+}
+
+/// Finished routes laid again in bundles, for Neater
+/// (`suggest::improve::neaten::bundle`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Bundle {
+    /// How much longer the board's tracks may get for it, as a share.
+    pub longer: f64,
+    /// The length a bend counts as, millimetres: dearer than `cost.bend_mm`,
+    /// as bends make a board look busy.
+    pub bend_mm: f64,
+}
+
+impl Default for Bundle {
+    fn default() -> Self {
+        Self {
+            longer: 0.01,
+            bend_mm: 4.0,
         }
     }
 }

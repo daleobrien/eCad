@@ -101,6 +101,10 @@ pub enum Icon {
     StopCombine,
     /// An upright track with an arrow each side: laid routes may move.
     LaidRoutes,
+    /// Three tracks that turn at places of their own, one twice: as routed.
+    AsRouted,
+    /// Three tracks that turn together: laid neater.
+    Neater,
     /// An arrow down onto a track: lay it when done.
     LayDown,
     /// Three lines joined into one and parted again: bundled connections.
@@ -240,6 +244,8 @@ impl Icon {
             Icon::StopImprove => "Improve",
             Icon::StopCombine => "Combine",
             Icon::LaidRoutes => "Laid routes",
+            Icon::AsRouted => "As routed",
+            Icon::Neater => "Neater",
             Icon::LayDown => "Lay when done",
             Icon::ShowBundle => "Bundle connections",
             Icon::ShowCongestion => "Show congestion",
@@ -620,6 +626,8 @@ pub fn paint_icon(
         | Icon::StopImprove
         | Icon::StopCombine
         | Icon::LaidRoutes
+        | Icon::AsRouted
+        | Icon::Neater
         | Icon::LayDown
         | Icon::ShowBundle
         | Icon::ShowCongestion

@@ -93,7 +93,9 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
 - **One child process per board × router** (`ecad-eval one`), `--jobs` at
   once (default half the cores), each with `ECAD_THREADS` from
   `--threads` (default cores ÷ jobs), which Route's ways and PathFinder's
-  searches run on; the copper and steps don't depend on it. That gives each result its own peak
+  searches run on, and Improve makes its tries ahead on; the copper and steps
+  don't depend on it. CPU time does: with more than one, Improve's counts tries
+  made ahead and dropped, so compare its CPU (and `--at-cpu`) at `--threads 1`. That gives each result its own peak
   memory and CPU time, a hard kill (`killed`), and survives a crash
   (`crashed`) or panic (`panicked`).
 - **A board made ready:** import and rules (`import_failed` on error),

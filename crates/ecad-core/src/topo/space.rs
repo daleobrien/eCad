@@ -9,9 +9,7 @@
 //! `locate`, whose walk can go round for ever in a constrained
 //! triangulation and panic.
 
-use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
-use i_overlay::float::single::SingleFloatOverlay;
 use spade::handles::{FixedFaceHandle, InnerTag};
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 
@@ -21,7 +19,7 @@ use crate::copper_index::Item;
 use crate::geometry::Pt;
 use crate::pad_polygon::room_round;
 use crate::pour::outlines::{
-    capsule, circle, edge_strips, grown_rectangle, polygon, shape_contains, Contour,
+    capsule, circle, edge_strips, grown_rectangle, overlay, polygon, shape_contains, Contour,
 };
 use crate::route::{Router, Start};
 use crate::threads::lock;
@@ -91,7 +89,7 @@ impl FreeSpace {
         let SpaceKey { layer, board, clip } = key;
         let layer = *layer;
         let board: Shapes = vec![vec![board.clone()]];
-        let area: Shapes = board.overlay(clip, OverlayRule::Difference, FillRule::NonZero);
+        let area: Shapes = overlay(&board, clip, OverlayRule::Difference);
         let (cdt, whole) = triangulate(&area);
         let free = free_faces(&cdt, &Inside::new(&area), whole);
         let seeds = std::sync::Arc::new(Seeds::new(&cdt));

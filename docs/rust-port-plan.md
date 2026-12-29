@@ -1414,3 +1414,12 @@ Entries up to 2026-12-19 are in
 - None of the boards has been made.
 - `ecad-examples check` lets a picture's numbers differ in their last digit (`picture::is_same`): one rounded differently on Linux, and failed the repo's CI.
 - No saved field.
+
+### 2026-12-29 — Improve makes its tries at the same time
+
+- Improve ran on about 1.1 cores of 12, and on the four boards counted kept only 4 to 25% of its tries. `suggest/improve/ahead.rs` now makes the next few (`AHEAD`, 6) at once, on Route's crew, each on a copy of the same board. They're heard in the old order, and once one is kept the rest are dropped, so the board, the steps counted and where a stop leaves off don't depend on the threads. Route's own Improve stage gets it too; Shorten Tracks doesn't.
+- `Pt::length` is a plain square root, not `hypot`, which took 7 to 12% of routing's time. Fills and free space use `i_overlay`'s `Frag` strategy (`pour::outlines::overlay`): up to a tenth faster, the same shapes.
+- On the laptop at 12 threads, before → after: Improve 36.9 → 15.6 s (36Keys, 500 steps) and 16.6 → 6.6 s (`anotter-sensor-hub`, 900 steps); Route 5.4 → 5.0 s (36Keys) and 12.2 → 9.2 s (`Cyclometer_v1`). It costs CPU for the tries dropped, about 1.8 times Improve's, and memory (36Keys 80 → 220 MB). With 12 at once it was no faster and took half as much CPU again.
+- `core`, Route and Improve, 1,000 steps (`speed-before` → `speed-after`, the second on 3 threads a board): `compare` says the same on all 52 boards for both. The copper is the same in 98 of 104 lines. The other six, on four boards, come from the square root's last digit tipping a tie: none has more open or breaks a rule, and only `carrier`'s Improve differs in length or vias (3 mm shorter, 2 vias more). That run was made with 12 at once; the number made at once doesn't change the board. `baseline.json` isn't written again: it's at 5,000 steps.
+- Still slow: a whole layer's free space is worked out again for nearly every connection (about 60% of Route on `Cyclometer_v1`), and whole pours are filled again (58% of Improve on 36Keys).
+- No saved field. Test: `suggest/improve/tests.rs`, `improve_ends_the_same_whatever_the_threads`.

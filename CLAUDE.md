@@ -97,7 +97,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   push fallback, `mend.rs` what a way left open, or cut from a pour, routed after it (last, taking up its own routes), `rematch.rs` routes laid again to match changed options, `shared_pour.rs` pads that share a via into their pour,
   `job.rs` the jobs the Route and Improve buttons and the server run, `improve/`
   swaps and reroutes tried over and over, kept when the whole board scores
-  better; `shorten.rs` in it is Shorten Tracks, without the swaps;
+  better, its tries made ahead on other threads by `ahead.rs`; `shorten.rs` in it is Shorten Tracks, without the swaps;
   `thorough.rs` the Route button's run: Route, Improve, then breeding (`population.rs`), held to a `scope.rs`;
   `swap_all.rs` Swap all, `turns.rs` the last pass, needless turns taken out of what a run hands over, after `spare.rs` takes off copper the board can do without (a pour joins it) and before `neaten.rs` slides pieces and flips bends to look better for nothing (N2), `worth.rs` which suggested swaps leave the whole board better),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),

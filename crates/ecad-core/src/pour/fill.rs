@@ -7,14 +7,12 @@
 
 use std::collections::HashMap;
 
-use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
-use i_overlay::float::single::SingleFloatOverlay;
 use uuid::Uuid;
 
 use super::outlines::{
-    capsule, circle, edge_strips, grown_rectangle, polygon, shape_area, shape_contains, spoke,
-    Contour,
+    capsule, circle, edge_strips, grown_rectangle, overlay, polygon, shape_area, shape_contains,
+    spoke, Contour,
 };
 use super::{outline_of, Fill, SPOKE};
 use crate::board::{Board, Zone};
@@ -212,15 +210,15 @@ fn area_of(board: &Board, zone: &Zone, edge: f64, memo: Option<&mut FillMemo>) -
         }
     }
     let board_shape: Shapes = vec![vec![polygon(&board.outline)]];
-    let area: Shapes = board_shape.overlay(
+    let area: Shapes = overlay(
+        &board_shape,
         &vec![polygon(outline)],
         OverlayRule::Intersect,
-        FillRule::NonZero,
     );
-    let area: Shapes = area.overlay(
+    let area: Shapes = overlay(
+        &area,
         &edge_strips(&board.outline, edge),
         OverlayRule::Difference,
-        FillRule::NonZero,
     );
     if let Some(memo) = memo {
         let of = (outline.to_vec(), board.outline.clone(), edge);
@@ -274,13 +272,12 @@ fn fill_from(zone: &Zone, inputs: &Inputs) -> Fill {
         spokes,
         anchors,
     } = inputs;
-    let mut filled: Shapes = area.overlay(keep_out, OverlayRule::Difference, FillRule::NonZero);
+    let mut filled: Shapes = overlay(area, keep_out, OverlayRule::Difference);
     // The spokes, kept clear of everything else.
     if !spokes.is_empty() {
-        let spokes: Shapes =
-            vec![spokes.clone()].overlay(others, OverlayRule::Difference, FillRule::NonZero);
-        let spokes: Shapes = spokes.overlay(area, OverlayRule::Intersect, FillRule::NonZero);
-        filled = filled.overlay(&spokes, OverlayRule::Union, FillRule::NonZero);
+        let spokes: Shapes = overlay(&vec![spokes.clone()], others, OverlayRule::Difference);
+        let spokes: Shapes = overlay(&spokes, area, OverlayRule::Intersect);
+        filled = overlay(&filled, &spokes, OverlayRule::Union);
     }
 
     // Islands: pieces that reach none of its pads, tracks or vias.

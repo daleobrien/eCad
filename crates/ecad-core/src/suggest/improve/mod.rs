@@ -15,7 +15,9 @@
 //! round finds none, it steps to the best try only slightly worse, one it
 //! hasn't been at before, to get past the dip; after a few such steps
 //! with no new best it ends. The best board seen is what it gives back,
-//! never worse than the one it was given.
+//! never worse than the one it was given. The tries after the one being
+//! judged are made meanwhile on the other threads ([`ahead`]), which changes
+//! only how long it takes.
 //!
 //! Only copper the router laid is taken up ([`LaidRoute::intact`]): tracks
 //! drawn or changed by hand stay, and a swap that would need them gone
@@ -37,6 +39,7 @@
 //!
 //! [`LaidRoute::intact`]: crate::laid::LaidRoute::intact
 
+mod ahead;
 mod breed;
 mod moves;
 mod neaten;
@@ -59,17 +62,18 @@ use std::sync::Arc;
 use uuid::Uuid;
 
 use super::breaks::CLEARINGS;
-use super::{candidates_every, lay, suggest_rip_up, ways_tried};
+use super::crew::Crew;
+use super::{candidates_every, lay, ways_tried};
 use crate::board_copper::BoardCopper;
 use crate::connections::{Connections, End};
-use crate::engine::RouteEngine;
+use crate::engine::{threads, RouteEngine};
 use crate::footprint::Footprint;
 use crate::model::Drawing;
 use crate::swaps::Swap;
-use crate::topo::Steer;
 use crate::trim::clear_tracks_and_vias;
 use crate::tuning;
 
+use ahead::{with_makers, Job, Line, Maker, Stage, AHEAD};
 use moves::Move;
 use whole::Whole;
 
@@ -195,6 +199,16 @@ pub fn improve(
     go_on: &mut dyn FnMut() -> bool,
     found: &mut dyn FnMut(&Improved),
 ) -> Option<Improved> {
+    improve_on(threads(), ask, go_on, found)
+}
+
+/// [`improve`], its tries made on at most `threads`.
+fn improve_on(
+    threads: usize,
+    ask: Improve<'_>,
+    go_on: &mut dyn FnMut() -> bool,
+    found: &mut dyn FnMut(&Improved),
+) -> Option<Improved> {
     let scope = ask.scope.filter(|_| ask.shorten.is_none());
     let mut whole = Whole::scoped(ask.drawing, ask.footprints, scope)?;
     if let Some(only) = ask.shorten.and_then(|s| s.only.as_ref()) {
@@ -211,6 +225,7 @@ pub fn improve(
     };
     let mut search = Search {
         ask,
+        threads,
         whole,
         before: ask.from.map_or(start.score, |from| from.before),
         routings: ask.from.map_or(0, |from| from.routings),
@@ -299,6 +314,8 @@ fn cleared(whole: &Whole, had: usize, mut next: Try) -> Try {
 
 struct Search<'a, 'b> {
     ask: Improve<'a>,
+    /// The most to make tries on at once.
+    threads: usize,
     whole: Whole<'a>,
     before: BoardScore,
     routings: usize,
@@ -308,35 +325,54 @@ struct Search<'a, 'b> {
 }
 
 impl Search<'_, '_> {
-    /// The best board found from `start`, and whether moves were left.
+    /// The best board found from `start`, and whether moves were left. Tries
+    /// are made ahead on the threads there are ([`ahead`]).
     fn run(&mut self, start: Try) -> (Try, bool) {
+        let threads = self.threads.min(AHEAD);
+        let (best, left) = with_makers(threads, self.ask, self.before.broken, |crew| {
+            self.run_with(crew, Arc::new(start))
+        });
+        (Arc::unwrap_or_clone(best), left)
+    }
+
+    fn run_with(&mut self, crew: &Crew<Stage>, start: Arc<Try>) -> (Arc<Try>, bool) {
         let limits = &tuning::current().improve;
+        let ahead = self.threads.min(AHEAD);
         let mut best = start.clone();
-        let mut now = start;
         // What's open first, with nothing taken up: by each engine from
         // the board given, then what the best left by each again.
         for from_best in [false, true] {
-            for engine in self.ask.engines {
-                let from = if from_best { &best } else { &now };
-                if from.open.is_empty() {
-                    continue;
+            let mut engines = self.ask.engines;
+            while !engines.is_empty() {
+                let now = if from_best { &best } else { &start }.clone();
+                if now.open.is_empty() {
+                    break;
                 }
-                let mut steps = from.steps.clone();
-                steps.push("Route what's open".to_string());
-                let (drawing, open) = (from.drawing.clone(), from.open.clone());
-                let swaps = from.swaps.clone();
-                match self.route(drawing, &open, *engine, swaps, steps) {
-                    Ok(next) => {
-                        if beats(&next.score, &best.score) {
-                            best = next;
-                            self.tell(&best);
+                let jobs = engines.iter().map(|&engine| Job {
+                    now: now.clone(),
+                    m: None,
+                    engine,
+                });
+                let mut line = Line::new(crew, ahead, jobs);
+                while let Some(next) = self.next(&mut line) {
+                    engines = &engines[1..];
+                    let next = match next {
+                        Ok(Some(next)) => next,
+                        Ok(None) => continue,
+                        Err(Stopped) => return (best, true),
+                    };
+                    if beats(&next.score, &best.score) {
+                        best = Arc::new(next);
+                        self.tell(&best);
+                        if from_best {
+                            // The engines left go on from this one.
+                            break;
                         }
                     }
-                    Err(Stopped) => return (best, true),
                 }
             }
         }
-        now = best.clone();
+        let mut now = best.clone();
         let mut seen: HashSet<u64> = HashSet::from([now.mark]);
         // How often each move has failed: those that have go last.
         let mut failed: HashMap<String, usize> = HashMap::new();
@@ -344,34 +380,41 @@ impl Search<'_, '_> {
         'round: loop {
             let mut moves = moves::of(&now, &self.whole, self.ask.clear);
             moves.sort_by_key(|m| failed.get(&m.key).copied().unwrap_or(0));
+            let moves: Vec<Arc<Move>> = moves.into_iter().map(Arc::new).collect();
+            let engines = self.ask.engines.iter();
+            let tries = engines.flat_map(|engine| moves.iter().map(move |m| (*engine, m)));
+            let jobs = tries.clone().map(|(engine, m)| Job {
+                now: now.clone(),
+                m: Some(m.clone()),
+                engine,
+            });
+            let mut line = Line::new(crew, ahead, jobs);
             let mut least: Option<Try> = None;
-            for engine in self.ask.engines {
-                for m in &moves {
-                    if self.routings >= self.ask.budget {
-                        return (best, true);
+            for (_, m) in tries {
+                if self.routings >= self.ask.budget {
+                    return (best, true);
+                }
+                let next = match self.next(&mut line) {
+                    Some(Ok(Some(next))) => next,
+                    Some(Ok(None)) => continue,
+                    Some(Err(Stopped)) => return (best, true),
+                    None => break,
+                };
+                if beats(&next.score, &now.score) && seen.insert(next.mark) {
+                    now = Arc::new(next);
+                    if beats(&now.score, &best.score) {
+                        best = now.clone();
+                        sidesteps = 0;
+                        self.tell(&best);
                     }
-                    let next = match self.make(&now, m, *engine) {
-                        Ok(Some(next)) => next,
-                        Ok(None) => continue,
-                        Err(Stopped) => return (best, true),
-                    };
-                    if beats(&next.score, &now.score) && seen.insert(next.mark) {
-                        now = next;
-                        if beats(&now.score, &best.score) {
-                            best = now.clone();
-                            sidesteps = 0;
-                            self.tell(&best);
-                        }
-                        continue 'round;
-                    }
-                    *failed.entry(m.key.clone()).or_default() += 1;
-                    let (cost, least_cost) =
-                        (next.score.cost(), least.as_ref().map(|l| l.score.cost()));
-                    if !seen.contains(&next.mark)
-                        && least_cost.is_none_or(|l| cost.compare(&l).is_lt())
-                    {
-                        least = Some(next);
-                    }
+                    continue 'round;
+                }
+                *failed.entry(m.key.clone()).or_default() += 1;
+                let (cost, least_cost) =
+                    (next.score.cost(), least.as_ref().map(|l| l.score.cost()));
+                if !seen.contains(&next.mark) && least_cost.is_none_or(|l| cost.compare(&l).is_lt())
+                {
+                    least = Some(next);
                 }
             }
             // No move helps: step past the dip, if it's shallow.
@@ -387,8 +430,18 @@ impl Search<'_, '_> {
             }
             sidesteps += 1;
             seen.insert(top.mark);
-            now = top;
+            now = Arc::new(top);
         }
+    }
+
+    /// What the next of `line` made, counted.
+    fn next(&mut self, line: &mut Line) -> Option<Result<Option<Try>, Stopped>> {
+        let next = line.next(&mut || {
+            self.routings += 1;
+            (self.go_on)()
+        });
+        self.tries += usize::from(matches!(next, Some(Ok(Some(_)))));
+        next
     }
 
     /// `m` made on `now` and what it opened routed with `engine`; `None`
@@ -399,43 +452,19 @@ impl Search<'_, '_> {
         m: &Move,
         engine: &'static dyn RouteEngine,
     ) -> Result<Option<Try>, Stopped> {
-        let mut drawing = now.drawing.clone();
-        let Some(freed) = moves::take_up(&mut drawing, m, &self.whole, now) else {
-            return Ok(None);
+        let mut maker = Maker {
+            ask: self.ask,
+            whole: &self.whole,
+            had: self.before.broken,
+            step: &mut || {
+                self.routings += 1;
+                (self.go_on)()
+            },
+            needed: &|| true,
         };
-        let mut wanted = moves::wanted(&drawing, m, &self.whole, &now.open, &freed);
-        if self.ask.shorten.is_some() {
-            let open = |(a, b): &(End, End)| {
-                let mut open = now.open.iter();
-                open.any(|(c, d)| (a == c && b == d) || (a == d && b == c))
-            };
-            wanted.retain(|pair| !open(pair));
-        }
-        let swaps = now.swaps.iter().chain(&m.swaps).cloned().collect();
-        let steps = now.steps.iter().chain([&m.text]).cloned().collect();
-        self.route(drawing, &wanted, engine, swaps, steps).map(Some)
-    }
-
-    /// `drawing` with `wanted` routed by `engine` and laid.
-    fn route(
-        &mut self,
-        mut drawing: Drawing,
-        wanted: &[(End, End)],
-        engine: &'static dyn RouteEngine,
-        swaps: Vec<Swap>,
-        steps: Vec<String>,
-    ) -> Result<Try, Stopped> {
-        let steer = Steer::default().with_engine(Some(engine));
-        let mut counted = || {
-            self.routings += 1;
-            (self.go_on)()
-        };
-        let laid = suggest_rip_up(&drawing, self.ask.footprints, wanted, steer, &mut counted)
-            .ok_or(Stopped)?;
-        lay(&mut drawing, &laid);
-        self.tries += 1;
-        let next = Try::new(&self.whole, drawing, swaps, steps);
-        Ok(cleared(&self.whole, self.before.broken, next))
+        let next = maker.make(now, m, engine)?;
+        self.tries += usize::from(next.is_some());
+        Ok(next)
     }
 
     /// `best` with everything the router laid routed afresh, every engine

@@ -2,10 +2,30 @@
 //! round track pieces and strips along edges, all anticlockwise so that,
 //! filled by non-zero winding, overlapping ones add up rather than cancel.
 
+use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::core::solver::{Precision, Solver, Strategy};
+use i_overlay::float::overlay::FloatOverlay;
+use i_overlay::i_shape::source::float::resource::ShapeResource;
+
 use crate::geometry::Pt;
 
 /// A closed outline, its corners in order.
 pub(crate) type Contour = Vec<[f64; 2]>;
+
+/// `subject` and `clip` put together by `rule`, filled by non-zero winding.
+/// For a whole layer's copper: cutting the edges into short pieces to find
+/// where they cross (`Frag`) is up to a tenth faster there than the way
+/// `i_overlay` picks for itself, and gives the same shapes.
+pub(crate) fn overlay(
+    subject: &impl ShapeResource<[f64; 2]>,
+    clip: &impl ShapeResource<[f64; 2]>,
+    rule: OverlayRule,
+) -> Vec<Vec<Contour>> {
+    let solver = Solver::with_strategy_and_precision(Strategy::Frag, Precision::HIGH);
+    FloatOverlay::<[f64; 2]>::from_subj_and_clip_custom(subject, clip, Default::default(), solver)
+        .overlay(rule, FillRule::NonZero)
+}
 
 /// Corners round a circle; enough that the polygon's flats are within a
 /// few microns of the circle at pad sizes.

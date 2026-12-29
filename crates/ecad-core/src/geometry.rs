@@ -26,7 +26,9 @@ impl Pt {
     }
 
     pub fn length(self) -> f64 {
-        self.x.hypot(self.y)
+        // Not `hypot`: it guards against squares too large or small to hold,
+        // which no board has, and took a tenth of routing's time.
+        (self.x * self.x + self.y * self.y).sqrt()
     }
 
     pub fn angle(self) -> f64 {

@@ -21,7 +21,7 @@ use std::sync::Arc;
 
 use super::population::{breed_on, Breed, Population, Start};
 use super::whole::Whole;
-use super::{beats, cleared, improve, moves, Improve, Improved, Scope, Try};
+use super::{beats, cleared, improve_on, moves, Improve, Improved, Scope, Try};
 use crate::connections::Connections;
 use crate::engine::{threads, RouteEngine};
 use crate::footprint::Footprint;
@@ -185,7 +185,7 @@ pub fn thorough(
     thorough_on(threads(), ask, go_on, found, kept)
 }
 
-/// [`thorough`], breeding on at most `threads`.
+/// [`thorough`], improving and breeding on at most `threads`.
 pub(super) fn thorough_on(
     threads: usize,
     ask: Thorough<'_>,
@@ -375,12 +375,18 @@ impl Run<'_, '_> {
             clear: false,
             scope: self.ask.scope,
         };
+        let threads = self.threads;
         let run = RefCell::new(&mut *self);
-        let out = improve(ask, &mut || run.borrow_mut().step(), &mut |better| {
-            let mut run = run.borrow_mut();
-            run.hear(better, better.tries);
-            run.keep();
-        });
+        let out = improve_on(
+            threads,
+            ask,
+            &mut || run.borrow_mut().step(),
+            &mut |better| {
+                let mut run = run.borrow_mut();
+                run.hear(better, better.tries);
+                run.keep();
+            },
+        );
         if self.stopped {
             return;
         }

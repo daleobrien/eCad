@@ -8,8 +8,9 @@ use super::population::breed_on;
 use super::thorough::thorough_on;
 use super::whole::board_of;
 use super::{
-    beats, breed, free_play, improve, moves, shorten_steps, slid_at_random, Bred, Breed, Doing,
-    Effort, Improve, Improved, Population, Progress, Scope, Shorten, Start, Thorough, Try, Whole,
+    beats, breed, free_play, improve, improve_on, moves, shorten_steps, slid_at_random, Bred,
+    Breed, Doing, Effort, Improve, Improved, Population, Progress, Scope, Shorten, Start, Thorough,
+    Try, Whole,
 };
 use crate::board::Board;
 use crate::engine::engines;
@@ -637,4 +638,50 @@ fn a_level_slope_level_track_has_play_and_sliding_it_costs_nothing() {
     // The same chance, the same board.
     let mut again = slid_at_random(&drawing, &footprints, 7);
     assert_eq!(board(&mut again).tracks[0].points, after.tracks[0].points);
+}
+
+/// The bare board of [`crossed`] and the badly routed one of [`wandering`],
+/// improved on `threads`, stopped after `most` steps: what must be the same
+/// whatever the threads.
+fn improved_on(
+    threads: usize,
+    most: usize,
+) -> Vec<(super::BoardScore, String, usize, usize, bool)> {
+    [crossed(), wandering(2)]
+        .into_iter()
+        .map(|(drawing, footprints)| {
+            let ask = Improve {
+                drawing: &drawing,
+                footprints: &footprints,
+                engines: engines(),
+                budget: 60,
+                finish: false,
+                from: None,
+                shorten: None,
+                clear: true,
+                scope: None,
+            };
+            let mut left = most;
+            let mut go_on = || {
+                left = left.saturating_sub(1);
+                left > 0
+            };
+            let mut told = String::new();
+            let mut heard = |better: &Improved| told += &better.after.summary();
+            let out = improve_on(threads, ask, &mut go_on, &mut heard).expect("a board");
+            told += &out.steps.join(", ");
+            (out.after, told, out.routings, out.tries, out.stopped)
+        })
+        .collect()
+}
+
+#[test]
+fn improve_ends_the_same_whatever_the_threads() {
+    for most in [1, 2, 3, 5, 9, 17, usize::MAX] {
+        let alone = improved_on(1, most);
+        for threads in [2, 3, 12] {
+            let together = improved_on(threads, most);
+            assert_eq!(alone, together, "{threads} threads, stopped at {most}");
+        }
+    }
 }

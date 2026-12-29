@@ -513,6 +513,23 @@ impl Router {
             .min_by(|x, y| (x.has - x.needs).total_cmp(&(y.has - y.needs)))
     }
 
+    /// Whether a via `radius` round at `at`, of a route started on `start`,
+    /// clashes with neither other copper ([`Self::via_in_the_way`]) nor its
+    /// own ([`Self::own_via_in_the_way`]).
+    pub(crate) fn via_clear(&self, start: Start, at: Pt, radius: f64) -> bool {
+        let reach = radius + self.limits.widest_gap().max(self.limits.fab.hole_gap);
+        let area = Rect::from_corners(at, at).inset(reach.max(radius + self.limits.fab.via_gap));
+        !self.index.any_near(u32::MAX, area, |shape| {
+            self.via_needs(start, shape, radius).is_some_and(|needs| {
+                // Most are told by the box round them.
+                let b = shape.bounds;
+                let x = (b.min_x() - at.x).max(at.x - b.max_x());
+                let y = (b.min_y() - at.y).max(at.y - b.max_y());
+                x.max(y) - radius < needs && shape.distance_to(at) - radius < needs - 1e-6
+            })
+        })
+    }
+
     /// The gap a new via `radius` round, of a route started on `start`, needs
     /// from `shape`: from other nets' copper, and from the vias of its own
     /// (and to be clear of its pads, where vias aren't to go in pads).

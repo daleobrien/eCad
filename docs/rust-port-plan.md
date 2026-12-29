@@ -1544,3 +1544,10 @@ Entries up to 2026-12-19 are in
 - At 12 threads: Route on `moco-rd501` 7.9 → 6.7 s, `laptop__power` 7.7 → 6.4 s; `Cyclometer_v1` and `BLDCM-Power`, where making room mostly works, no change; Improve much the same. At 1 thread nothing is run ahead, and the CPU is the same (1.001). The same copper on all.
 - Tried and left out: a batch at a time, heard once all were done. One long try held up the rest, and `moco-rd501` took 20 s.
 - No saved field. Tests: `suggest/run_ahead.rs`, `suggest/rip_up.rs` (run ahead or not, stopped anywhere, the same).
+
+### 2026-12-29 — Cells near copper, found a row at a time
+
+- Maze's grid asked every cell in the box round each piece of copper how far it was, and most of the box round a long slanting track isn't near it. A row of cells is now near convex copper in one run, whose ends are worked out (`copper_index/rows.rs`); only cells within 1e-7 mm of an end are asked.
+- Whether a via fits stops at the first thing in its way, goes by the box round each first, and looks once, not twice, for its own net's copper and others'.
+- The same answers to the bit. The 12 runs, 1 thread, side by side: 113.8 → 106.1 s of CPU, 0.943 in the middle, 0.865 at best, the same copper on all.
+- No saved field. Tests: `copper_index/rows.rs`, against each point's own distance; where no via fits was tested cell by cell already.

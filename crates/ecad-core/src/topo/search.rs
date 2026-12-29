@@ -479,7 +479,5 @@ pub(crate) fn via_fits(
     if (0..n).any(|i| Geometry::distance_to_segment(p, outline[i], outline[(i + 1) % n]) < edge) {
         return false;
     }
-    crate::keepout::via_clear(&router.copper().keepouts, p, r)
-        && router.via_in_the_way(start, p, r).is_none()
-        && router.own_via_in_the_way(start, p, r).is_none()
+    crate::keepout::via_clear(&router.copper().keepouts, p, r) && router.via_clear(start, p, r)
 }

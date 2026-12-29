@@ -22,6 +22,7 @@ use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
 use crate::band::Style;
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
+use crate::copper_index::rows::Near;
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::keepout::via_clear;
 use crate::laid::Laying;
@@ -311,6 +312,7 @@ fn blocked_by(
     let router = job.router;
     let limits = router.limits();
     let mut blocked = off_board(&job.setup.outline, limits.fab.edge + half, window);
+    let mut sides = Vec::new();
 
     // Other nets' copper and keep-outs.
     let index = router.index();
@@ -321,7 +323,8 @@ fn blocked_by(
             continue;
         }
         let grow = router.needs(start, shape) + half - ease;
-        block_near(&mut blocked, window, shape.bounds, grow, |c| {
+        let rows = shape.rows(grow - 1e-6, &mut sides);
+        block_near(&mut blocked, window, shape.bounds, grow, rows, |c| {
             shape.distance_to(c) < grow - 1e-6
         });
     }
@@ -338,10 +341,11 @@ pub(crate) fn no_vias(job: &Job, start: Start, radius: f64, window: &Window) -> 
     let mut blocked = off_board(&job.setup.outline, limits.fab.edge + radius, window);
     let keepouts = &router.copper().keepouts;
     for keepout in keepouts.iter().filter(|k| k.vias && k.is_area()) {
-        block_near(&mut blocked, window, keepout.bounds(), radius, |c| {
+        block_near(&mut blocked, window, keepout.bounds(), radius, None, |c| {
             !via_clear(std::slice::from_ref(keepout), c, radius)
         });
     }
+    let mut sides = Vec::new();
     let index = router.index();
     let widest = limits.widest_gap().max(limits.fab.hole_gap);
     for s in index.near(u32::MAX, window.rect().inset(radius + widest)) {
@@ -349,7 +353,9 @@ pub(crate) fn no_vias(job: &Job, start: Start, radius: f64, window: &Window) -> 
         let Some(needs) = router.via_needs(start, shape, radius) else {
             continue;
         };
-        block_near(&mut blocked, window, shape.bounds, needs + radius, |c| {
+        let grow = needs + radius;
+        let rows = shape.rows(grow - 1e-6, &mut sides);
+        block_near(&mut blocked, window, shape.bounds, grow, rows, |c| {
             shape.distance_to(c) - radius < needs - 1e-6
         });
     }
@@ -357,19 +363,39 @@ pub(crate) fn no_vias(job: &Job, start: Start, radius: f64, window: &Window) -> 
 }
 
 /// Block the cells of `window` within `grow` of `bounds` that `near` says
-/// are too near what's in them.
+/// are too near what's in them, asking only of those `rows` isn't sure of.
 fn block_near(
     blocked: &mut [bool],
     window: &Window,
     bounds: Rect,
     grow: f64,
+    rows: Option<Near<'_>>,
     near: impl Fn(Pt) -> bool,
 ) {
     let Some(((i0, i1), (j0, j1))) = window.span(bounds.inset(grow)) else {
         return;
     };
     for j in j0..=j1 {
-        for i in i0..=i1 {
+        let mut run = i0..i1 + 1;
+        let mut sure = 0..0;
+        if let Some(rows) = &rows {
+            let Some((may, is)) = rows.run(window.at((0, j)).y) else {
+                continue;
+            };
+            // The cells from `x` on, and those past it.
+            let place = |x: f64| ((x - window.origin.x) / window.pitch).max(0.0);
+            let from = |x: f64| place(x).ceil() as usize;
+            let past = |x: f64| place(x).floor() as usize + 1;
+            run = from(may.0).max(i0)..past(may.1).min(i1 + 1);
+            if let Some((least, most)) = is.filter(|is| is.1 >= window.origin.x) {
+                sure = from(least).max(run.start)..past(most).min(run.end);
+            }
+        }
+        if !sure.is_empty() {
+            let first = window.index((0, j));
+            blocked[first + sure.start..first + sure.end].fill(true);
+        }
+        for i in run {
             let at = window.index((i, j));
             if !blocked[at] && near(window.at((i, j))) {
                 blocked[at] = true;
@@ -409,7 +435,13 @@ fn off_board(outline: &[Pt], edge: f64, window: &Window) -> Vec<bool> {
     // The board's edge.
     for k in 0..n {
         let (p, q) = (outline[k], outline[(k + 1) % n]);
-        block_near(&mut blocked, window, Rect::from_corners(p, q), edge, |c| {
+        let side = [(p, q)];
+        let rows = Near {
+            sides: &side,
+            reach: edge,
+        };
+        let bounds = Rect::from_corners(p, q);
+        block_near(&mut blocked, window, bounds, edge, Some(rows), |c| {
             Geometry::distance_to_segment(c, p, q) < edge
         });
     }

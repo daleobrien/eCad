@@ -7,6 +7,7 @@
 //! enough to break a spacing rule shares a square with what it's close to.
 //! Design Check's spacing rules ([`spacing`]) and routing use it.
 
+pub(crate) mod rows;
 mod shape;
 pub(crate) mod spacing;
 #[cfg(test)]
@@ -132,6 +133,25 @@ impl CopperIndex {
         found.sort_unstable();
         found.dedup();
         found
+    }
+
+    /// Whether `is` says yes to any of the shapes [`Self::near`] gives, in no
+    /// order, and maybe asked of one twice.
+    pub(crate) fn any_near(
+        &self,
+        layers: u32,
+        area: Rect,
+        mut is: impl FnMut(&Shape) -> bool,
+    ) -> bool {
+        if self.flat {
+            let mut near = self.near(layers, area).into_iter();
+            return near.any(|s| is(&self.shapes[s]));
+        }
+        squares(area)
+            .filter_map(|square| self.squares.get(&square))
+            .flatten()
+            .map(|s| &self.shapes[*s])
+            .any(|shape| shape.layers & layers != 0 && is(shape))
     }
 
     /// The copper nearest a track piece `a`–`b`, `half` its width either

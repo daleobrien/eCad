@@ -1,6 +1,7 @@
 //! One piece of copper in the index: a pad, a straight piece of track or a
 //! via, with the layers it's on, its net, and its outline.
 
+use super::rows::Near;
 use crate::board::Via;
 use crate::board_copper::PadSite;
 use crate::geometry::{polygon_contains, segment_distance};
@@ -164,6 +165,37 @@ impl Shape {
             Outline::Area(points) if polygon_contains(points, p) => 0.0,
             Outline::Area(points) => Geometry::distance_to_ring(p, points),
         }
+    }
+
+    /// Where it's under `within` from its edge or in it, by rows, put in
+    /// `sides` first; `None` when it isn't sure to be convex.
+    pub(crate) fn rows<'s>(&self, within: f64, sides: &'s mut Vec<(Pt, Pt)>) -> Option<Near<'s>> {
+        sides.clear();
+        let half = match &self.outline {
+            Outline::Piece { a, b, half } => {
+                sides.push((*a, *b));
+                *half
+            }
+            Outline::Round { centre, radius } => {
+                sides.push((*centre, *centre));
+                *radius
+            }
+            Outline::Corners([a, b, c, d]) => {
+                // A rectangle, but for a pad drawn otherwise.
+                let off = *a + *c - *b - *d;
+                if off.dot(off) > 1e-12 {
+                    return None;
+                }
+                sides.extend([(*a, *b), (*b, *c), (*c, *d), (*d, *a)]);
+                0.0
+            }
+            Outline::Area(_) => return None,
+        };
+        // Its own edge is no nearer than nothing: only what's past it counts.
+        (within > 0.0).then_some(Near {
+            sides,
+            reach: half + within,
+        })
     }
 
     /// How far its edge is from the segment `a`–`b` (0 when they meet).

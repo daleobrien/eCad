@@ -1472,3 +1472,11 @@ Entries up to 2026-12-19 are in
 - Before and after pictures showed the version that passed adding small steps sideways, most on the boards that read neatest. A bend is now worth 4 mm of track in it, not 0.2: on `core` 2% more bends rather than 15%, a neatness ratio of 0.895 rather than 0.848, nothing worse.
 - Ten new blind pairs, half of them big boards: Dale chose after 8 times, before once, couldn't tell once. It misses N5's 0.85 mark on the measure, which is what led it astray.
 - No saved field. No code changed on `main`: the patch is `evals/bundle-pairs-2/bends.patch`.
+
+### 2026-12-29 — Tried and left out: laying a way on a map of what's near it
+
+- A way Maze has found was threaded on the free space within 2 mm of each of its runs, not all of the layer's; on the whole layer's where that had no way, or the track pulled tight came near its end. The patch is `evals/near-after/near.patch` (not committed), on `5a050a4`.
+- What it could save, at 1 thread: laying Maze's ways is 8 to 16% of Route's CPU on five boards and 2 to 6% of Improve's on three. The topological search's own maps are 16 to 39%, and this doesn't touch them.
+- What it saved: 4% on 14 `core` lines whose copper it didn't change, run side by side (233 → 223 s), all 14 faster. Over the whole of `core` there was nothing to see: Route 1,050 → 1,064 s, Improve 1,475 → 1,483 s.
+- About 98.5% of runs come out the same to the last bit. In the rest the whole layer's map strays further from the way asked for, most often, its triangles being large in open board. That changes 19 of 52 boards by Route and 30 by Improve, no better or worse in all: open 178 → 175 and 365 → 361, clean 40 → 40 and 32 → 33, vias up 1 and 2%; Improve left `Z280-SBC` with 14 open, not 8, and `sizif128` with 1, not 6.
+- Left out: 4% isn't worth moving that many boards' copper, a `train` run and a new baseline. To take it up again, put the small map's outline in the grid's box first: near a board's edge it goes outside, and a debug build stops.

@@ -16,13 +16,13 @@ use std::sync::{Arc, LazyLock, Mutex};
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
-use crate::fast_hash::FastMap;
+use crate::fast_hash::{FastMap, FastSet};
 use crate::geometry::Pt;
 use crate::pad_polygon::room_round;
-use crate::pour::cutout::{cut_out, grid_round, Mark};
-use crate::pour::outlines::{
-    capsule, circle, edge_strips, grown_rectangle, polygon, shape_contains, Contour,
+use crate::pour::cutout::{
+    capsule_cut, circle_cut, cut_out, edge_cuts, grid_round, rectangle_cut, Cut, Mark,
 };
+use crate::pour::outlines::{polygon, shape_contains, Contour};
 use crate::route::{Router, Start};
 use crate::threads::lock;
 
@@ -64,10 +64,10 @@ impl FreeSpace {
     /// that needs `room`, round the copper `router` knows.
     pub(crate) fn new(router: &Router, room: Room, outline: &[Pt], layer: CopperLayer) -> Self {
         let edge = router.limits().fab.edge + room.half;
-        let mut clip = edge_strips(outline, edge);
+        let mut clip = edge_cuts(outline, edge);
         clip.extend(obstacles(router, room, layer));
         let board = polygon(outline);
-        let of = Mark::of(std::iter::once(&board).chain(&clip));
+        let of = Mark::of(std::iter::once(&board)).with(Cut::mark_all(&clip));
         let key = of.and(u64::from(layer_bit(layer)));
         if let Some(space) = lock(&SPACES).get(key) {
             return space;
@@ -79,7 +79,7 @@ impl FreeSpace {
     }
 
     /// The free space on `layer` of `board` with `clip` cut out, worked out.
-    fn build(layer: CopperLayer, board: &Contour, clip: &[Contour]) -> Self {
+    fn build(layer: CopperLayer, board: &Contour, clip: &[Arc<Cut>]) -> Self {
         let board = std::slice::from_ref(board);
         let area = cut_out(grid_round(board, clip), board, clip).concat();
         let (mesh, whole) = triangulate(&area);
@@ -100,7 +100,8 @@ impl FreeSpace {
     fn locate(&self, p: Pt) -> Option<Face> {
         use std::cmp::Reverse;
         let start = self.seeds.near(p)?;
-        let mut seen = std::collections::HashSet::from([start]);
+        let mut seen = FastSet::default();
+        seen.insert(start);
         // Distances aren't negative, so their bits sort as they do.
         let mut heap = std::collections::BinaryHeap::from([Reverse((0u64, start))]);
         while let Some(Reverse((_, face))) = heap.pop() {
@@ -191,11 +192,11 @@ const ROUNDING: f64 = 5e-7;
 
 /// The room every other net's copper on `layer` needs from a track
 /// `room.half` either side of its centre line.
-fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
+fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Arc<Cut>> {
     let copper = router.copper();
     let index = router.index();
     let bit = layer_bit(layer);
-    let mut out: Vec<Contour> = Vec::new();
+    let mut out: Vec<Arc<Cut>> = Vec::new();
     // Holes without copper are in the index on every layer.
     for shape in &index.shapes {
         if shape.layers & bit == 0 || room.start.owns(shape) {
@@ -207,8 +208,8 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
         if let Item::Keepout(k) = shape.item {
             let outline = &copper.keepouts[k].outline;
             let n = outline.len();
-            out.push(polygon(outline));
-            out.extend((0..n).map(|i| capsule(outline[i], outline[(i + 1) % n], grow)));
+            out.push(Cut::new(polygon(outline)));
+            out.extend((0..n).map(|i| capsule_cut(outline[i], outline[(i + 1) % n], grow)));
             continue;
         }
         out.push(match shape.item {
@@ -216,8 +217,8 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
                 let pad = &copper.pads[p];
                 let half = pad.drill.unwrap_or(0.0) / 2.0 + grow;
                 match pad.slot {
-                    Some((a, b)) => capsule(a, b, half),
-                    None => circle(pad.hole, half),
+                    Some((a, b)) => capsule_cut(a, b, half),
+                    None => circle_cut(pad.hole, half),
                 }
             }
             Item::Pad(p) => {
@@ -227,18 +228,18 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
                         out.extend(room_round(&pad.polygon, grow).iter().cloned());
                         continue;
                     }
-                    Some(corners) => grown_rectangle(corners, grow),
-                    None => circle(pad.center, pad.radius + grow),
+                    Some(corners) => rectangle_cut(corners, grow),
+                    None => circle_cut(pad.center, pad.radius + grow),
                 }
             }
             Item::Track { track, piece } => {
                 let track = &copper.tracks[track];
                 let (a, b) = track.segments()[piece];
-                capsule(a, b, track.width / 2.0 + grow)
+                capsule_cut(a, b, track.width / 2.0 + grow)
             }
             Item::Via(v) => {
                 let via = &copper.vias[v];
-                circle(via.at, via.diameter / 2.0 + grow)
+                circle_cut(via.at, via.diameter / 2.0 + grow)
             }
             Item::Keepout(_) => continue,
         });
@@ -372,25 +373,30 @@ impl Seeds {
             starts: Vec::new(),
             faces: Vec::new(),
         };
-        let mut filed: Vec<(usize, Face)> = mesh
+        // Which cell each is in, then where each cell's go.
+        let cells: Vec<usize> = mesh
             .triangles()
             .map(|face| {
                 let [a, b, c] = mesh.corners_of(face);
                 let (i, j) = seeds.cell_of((a + b + c) * (1.0 / 3.0));
-                (j * cols + i, face)
+                j * cols + i
             })
             .collect();
-        filed.sort_unstable();
-        let mut starts = Vec::with_capacity(cols * rows + 1);
-        let mut at = 0;
-        for cell in 0..=cols * rows {
-            while at < filed.len() && filed[at].0 < cell {
-                at += 1;
-            }
-            starts.push(at as u32);
+        let mut starts = vec![0u32; cols * rows + 1];
+        for cell in &cells {
+            starts[cell + 1] += 1;
+        }
+        for cell in 0..cols * rows {
+            starts[cell + 1] += starts[cell];
+        }
+        let mut next = starts.clone();
+        let mut faces: Vec<Option<Face>> = vec![None; cells.len()];
+        for (face, cell) in mesh.triangles().zip(&cells) {
+            faces[next[*cell] as usize] = Some(face);
+            next[*cell] += 1;
         }
         seeds.starts = starts;
-        seeds.faces = filed.into_iter().map(|(_, face)| face).collect();
+        seeds.faces = faces.into_iter().flatten().collect();
         seeds
     }
 

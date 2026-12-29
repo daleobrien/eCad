@@ -15,6 +15,7 @@
 //! `i_overlay` gives them too: it decides the triangulation of a free space
 //! where there's more than one.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -26,7 +27,7 @@ use i_overlay::float::overlay::FloatOverlay;
 use i_overlay::i_float::adapter::FloatPointAdapter;
 use i_overlay::i_float::float::rect::FloatRect;
 
-use super::outlines::{shape_contains, signed_area, Contour};
+use super::outlines::{capsule, circle, grown_rectangle, shape_contains, signed_area, Contour};
 use crate::fast_hash::FastMap;
 use crate::geometry::Pt;
 use crate::threads::lock;
@@ -34,15 +35,61 @@ use crate::threads::lock;
 /// Where `i_overlay` puts points: whole numbers, so many to a millimetre.
 pub(crate) type Grid = FloatPointAdapter<[f64; 2], i32>;
 
-/// The grid `i_overlay` would use to cut `clip` out of `area`.
-pub(crate) fn grid_round(area: &[Contour], clip: &[Contour]) -> Grid {
-    Grid::with_iter_conservative(area.iter().chain(clip).flatten())
+/// A contour to cut out, and what's asked of it over and over.
+#[derive(Debug)]
+pub(crate) struct Cut {
+    contour: Contour,
+    /// Least x and y, most x and y.
+    bounds: [f64; 4],
+    /// Whether it's convex, and anticlockwise.
+    convex: bool,
+    mark: Mark,
 }
 
-/// A grid for `contours` that stays as it is when one more goes a little
+/// The same to the bit.
+impl PartialEq for Cut {
+    fn eq(&self, other: &Self) -> bool {
+        self.mark == other.mark
+    }
+}
+
+impl Cut {
+    pub(crate) fn new(contour: Contour) -> Arc<Self> {
+        Arc::new(Self {
+            bounds: bounds(&contour),
+            convex: is_convex(&contour),
+            mark: Mark::of(std::iter::once(&contour)),
+            contour,
+        })
+    }
+
+    pub(crate) fn contour(&self) -> &Contour {
+        &self.contour
+    }
+
+    pub(crate) fn bounds(&self) -> [f64; 4] {
+        self.bounds
+    }
+
+    /// Names `cuts`, in that order.
+    pub(crate) fn mark_all(cuts: &[Arc<Self>]) -> Mark {
+        let start = Mark::default().and(cuts.len() as u64);
+        cuts.iter().fold(start, |mark, cut| mark.with(cut.mark))
+    }
+}
+
+/// The grid `i_overlay` would use to cut `clip` out of `area`.
+pub(crate) fn grid_round(area: &[Contour], clip: &[Arc<Cut>]) -> Grid {
+    let boxes = area.iter().map(bounds).chain(clip.iter().map(|c| c.bounds));
+    let [x0, y0, x1, y1] = boxes.reduce(around).unwrap_or_default();
+    let rect = FloatRect::new(x0, x1, y0, y1);
+    Grid::new_conservative(rect.unwrap_or_else(|_| FloatRect::zero()))
+}
+
+/// A grid for contours with `boxes` round them that stays as it is when one more goes a little
 /// further: what's kept is on one grid, so is lost with it.
-pub(crate) fn steady_grid<'a>(contours: impl Iterator<Item = &'a Contour>) -> Grid {
-    let [x0, y0, x1, y1] = contours.map(bounds).reduce(around).unwrap_or_default();
+pub(crate) fn steady_grid(boxes: impl Iterator<Item = [f64; 4]>) -> Grid {
+    let [x0, y0, x1, y1] = boxes.reduce(around).unwrap_or_default();
     let (least, most) = (
         |v: f64| (v / STEADY).floor() * STEADY,
         |v: f64| (v / STEADY).ceil() * STEADY,
@@ -64,6 +111,10 @@ const STEADY: f64 = 16.0;
 /// The side of a tile, millimetres. From 2.5 to 10 it's much the same.
 const TILE: f64 = 5.0;
 
+/// How high the rows are that [`clusters`] looks for neighbours in,
+/// millimetres.
+const ROW: f64 = 4.0;
+
 /// The most contours a cluster is cut with at once, not by tiles.
 const FEW: usize = 16;
 
@@ -74,7 +125,7 @@ const CORNERS_KEPT: usize = 1_000_000;
 /// winding, as shapes: an outline, anticlockwise, then its holes, clockwise.
 /// `area` is shapes too, one after another, that don't meet. In `clip` a
 /// hole comes after the outline it's in.
-pub(crate) fn cut_out(grid: Grid, area: &[Contour], clip: &[Contour]) -> Vec<Vec<Contour>> {
+pub(crate) fn cut_out(grid: Grid, area: &[Contour], clip: &[Arc<Cut>]) -> Vec<Vec<Contour>> {
     if area.is_empty() {
         return Vec::new();
     }
@@ -82,7 +133,7 @@ pub(crate) fn cut_out(grid: Grid, area: &[Contour], clip: &[Contour]) -> Vec<Vec
     let sides: Vec<Contour> = area.iter().flat_map(sides).collect();
     let border = sides.len();
     let mut pieces: Vec<Piece> = sides.iter().map(Piece::side).collect();
-    pieces.extend(clip.iter().map(Piece::new));
+    pieces.extend(clip.iter().map(|cut| Piece::of(cut)));
     let cutter = Cutter::new(grid, area);
     let mut out: Vec<Contour> = Vec::new();
     for (first, mut cluster) in clusters(&pieces, border) {
@@ -132,7 +183,7 @@ fn sides(contour: &Contour) -> impl Iterator<Item = Contour> + '_ {
     (0..n).map(move |i| vec![contour[i], contour[(i + 1) % n]])
 }
 
-/// A contour to cut, and what's asked of it over and over.
+/// A contour in a cluster, as [`Cut`] has it.
 struct Piece<'a> {
     contour: &'a Contour,
     /// Least x and y, most x and y.
@@ -148,12 +199,16 @@ impl<'a> Piece<'a> {
             contour,
             bounds: bounds(contour),
             convex: is_convex(contour),
-            mark: contour
-                .iter()
-                .flatten()
-                .fold(Mark::default().and(contour.len() as u64), |mark, v| {
-                    mark.and(v.to_bits())
-                }),
+            mark: Mark::of(std::iter::once(contour)),
+        }
+    }
+
+    fn of(cut: &'a Cut) -> Self {
+        Self {
+            contour: &cut.contour,
+            bounds: cut.bounds,
+            convex: cut.convex,
+            mark: cut.mark,
         }
     }
 
@@ -185,8 +240,8 @@ impl<'a> Piece<'a> {
     }
 }
 
-/// The box round `contour`.
-fn bounds(contour: &Contour) -> [f64; 4] {
+/// The box round `contour`: least x and y, most x and y.
+pub(crate) fn bounds(contour: &Contour) -> [f64; 4] {
     let none = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
     contour
         .iter()
@@ -246,17 +301,30 @@ fn clusters<'a, 'b>(pieces: &'b [Piece<'a>], border: usize) -> BTreeMap<usize, V
     }
     let mut across: Vec<usize> = (0..pieces.len()).collect();
     across.sort_by(|a, b| pieces[*a].bounds[0].total_cmp(&pieces[*b].bounds[0]));
-    // Those that go on as far as the one looked at.
-    let mut live: Vec<usize> = Vec::new();
+    // Those that go on as far as the one looked at, by the rows they're in,
+    // with how far that is and how far up and down they go: most are told
+    // apart by that alone.
+    let row = |y: f64| (y / ROW).floor() as i64;
+    let rows = |p: &Piece| row(p.bounds[1] - NEAR)..=row(p.bounds[3] + NEAR);
+    let mut live: FastMap<i64, Vec<([f64; 3], usize)>> = FastMap::default();
     for i in across {
-        live.retain(|j| pieces[*j].bounds[2] >= pieces[i].bounds[0] - NEAR);
-        for &j in &live {
-            let (a, b) = (first(&mut up, i), first(&mut up, j));
-            if a != b && pieces[i].meets(&pieces[j]) {
-                up[a.max(b)] = a.min(b);
-            }
+        let [x0, y0, x1, y1] = pieces[i].bounds;
+        for row in rows(&pieces[i]) {
+            let live = live.entry(row).or_default();
+            live.retain(|&([to, low, high], j)| {
+                if to < x0 - NEAR {
+                    return false;
+                }
+                if low <= y1 + NEAR && y0 <= high + NEAR {
+                    let (a, b) = (first(&mut up, i), first(&mut up, j));
+                    if a != b && pieces[i].meets(&pieces[j]) {
+                        up[a.max(b)] = a.min(b);
+                    }
+                }
+                true
+            });
+            live.push(([x1, y0, y1], i));
         }
-        live.push(i);
     }
     let mut out: BTreeMap<usize, Vec<&Piece>> = BTreeMap::new();
     for (i, piece) in pieces.iter().enumerate() {
@@ -432,7 +500,7 @@ fn in_shapes(contours: Vec<Contour>) -> Vec<Vec<Contour>> {
 
 /// Names contours by every bit of their corners. 128 bits, so no two of the
 /// millions a run makes share one.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) struct Mark(u128);
 
 impl Mark {
@@ -453,7 +521,7 @@ impl Mark {
         Self(mixed ^ (mixed >> 67))
     }
 
-    fn with(self, other: Self) -> Self {
+    pub(crate) fn with(self, other: Self) -> Self {
         self.and(other.0 as u64).and((other.0 >> 64) as u64)
     }
 }
@@ -491,6 +559,65 @@ impl Kept {
     }
 }
 
+/// How many outlines a thread keeps, twice over ([`Shapes`]): some 3 MB each.
+const SHAPES_KEPT: usize = 4096;
+
+/// The capsules, circles and rectangles a thread has drawn lately, by what
+/// they're drawn from to the bit. The room round each piece of copper is asked for by
+/// every map of free space and every fill, and drawing it takes a sine and a
+/// cosine for each corner. When there are enough, those not asked for since
+/// the last time there were are let go.
+#[derive(Default)]
+struct Shapes {
+    new: FastMap<Mark, Arc<Cut>>,
+    old: FastMap<Mark, Arc<Cut>>,
+}
+
+thread_local! {
+    static SHAPES: RefCell<Shapes> = RefCell::default();
+}
+
+fn drawn(what: u64, of: &[f64], draw: impl FnOnce() -> Contour) -> Arc<Cut> {
+    let start = Mark::default().and(what);
+    let key = of.iter().fold(start, |mark, v| mark.and(v.to_bits()));
+    SHAPES.with_borrow_mut(|Shapes { new, old }| {
+        if let Some(cut) = new.get(&key) {
+            return cut.clone();
+        }
+        let cut = old.remove(&key).unwrap_or_else(|| Cut::new(draw()));
+        if new.len() >= SHAPES_KEPT {
+            *old = std::mem::take(new);
+        }
+        new.insert(key, cut.clone());
+        cut
+    })
+}
+
+/// [`capsule`], to cut out.
+pub(crate) fn capsule_cut(a: Pt, b: Pt, radius: f64) -> Arc<Cut> {
+    drawn(0, &[a.x, a.y, b.x, b.y, radius], || capsule(a, b, radius))
+}
+
+/// [`circle`], to cut out.
+pub(crate) fn circle_cut(centre: Pt, radius: f64) -> Arc<Cut> {
+    drawn(1, &[centre.x, centre.y, radius], || circle(centre, radius))
+}
+
+/// [`grown_rectangle`], to cut out.
+pub(crate) fn rectangle_cut(corners: [Pt; 4], by: f64) -> Arc<Cut> {
+    let [a, b, c, d] = corners;
+    let of = [a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, by];
+    drawn(2, &of, || grown_rectangle(corners, by))
+}
+
+/// [`edge_strips`](super::outlines::edge_strips), to cut out.
+pub(crate) fn edge_cuts(points: &[Pt], radius: f64) -> Vec<Arc<Cut>> {
+    let next = |i: usize| points[(i + 1) % points.len()];
+    (0..points.len())
+        .map(|i| capsule_cut(points[i], next(i), radius))
+        .collect()
+}
+
 /// The shape `key` names, made if it isn't kept.
 fn kept(key: Mark, make: impl FnOnce() -> Vec<Contour>) -> Arc<Vec<Contour>> {
     if let Some(shape) = lock(&KEPT).get(key) {
@@ -504,7 +631,7 @@ fn kept(key: Mark, make: impl FnOnce() -> Vec<Contour>) -> Arc<Vec<Contour>> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::outlines::{capsule, circle, edge_strips, overlay, polygon};
+    use super::super::outlines::{edge_strips, overlay, polygon};
     use super::*;
     use crate::random::Random;
 
@@ -512,6 +639,10 @@ mod tests {
         [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)]
             .map(|(x, y)| Pt::new(x, y))
             .to_vec()
+    }
+
+    fn cuts(contours: &[Contour]) -> Vec<Arc<Cut>> {
+        contours.iter().cloned().map(Cut::new).collect()
     }
 
     /// The board's edge strips, then `n` tracks and pads anywhere, on the
@@ -533,7 +664,8 @@ mod tests {
     /// What's left of the board with `clip` cut out.
     fn left_by(clip: &[Contour]) -> Vec<Contour> {
         let board = [polygon(&board())];
-        cut_out(grid_round(&board, clip), &board, clip).concat()
+        let clip = cuts(clip);
+        cut_out(grid_round(&board, &clip), &board, &clip).concat()
     }
 
     fn at_once(clip: &Vec<Contour>) -> Vec<Contour> {
@@ -543,6 +675,32 @@ mod tests {
 
     fn area(of: &[Contour]) -> f64 {
         of.iter().map(|c| signed_area(c) / 2.0).sum()
+    }
+
+    #[test]
+    fn an_outline_kept_is_as_drawn() {
+        let mut random = Random(3);
+        let mut points = Vec::new();
+        for _ in 0..3 * SHAPES_KEPT {
+            points.push((
+                Pt::new(random.unit(), random.unit()),
+                Pt::new(random.unit(), 0.0),
+            ));
+        }
+        for &(a, b) in points.iter().chain(&points[points.len() - 100..]) {
+            assert_eq!(*capsule_cut(a, b, 0.2).contour(), capsule(a, b, 0.2));
+            assert_eq!(*circle_cut(a, b.x).contour(), circle(a, b.x));
+            let pad = [a, b, b + b, a + b];
+            assert_eq!(
+                *rectangle_cut(pad, 0.2).contour(),
+                grown_rectangle(pad, 0.2)
+            );
+        }
+        let kept = SHAPES.with_borrow(|s| s.new.len() + s.old.len());
+        assert!(kept <= 2 * SHAPES_KEPT);
+        let strips = edge_cuts(&board(), 0.4);
+        let strips: Vec<_> = strips.iter().map(|c| c.contour().clone()).collect();
+        assert_eq!(strips, edge_strips(&board(), 0.4));
     }
 
     #[test]
@@ -623,7 +781,7 @@ mod tests {
             let subject = copper(&mut random, n, 3.0).split_off(4);
             let clip = copper(&mut random, n, 3.0).split_off(4);
             let all = subject.iter().chain(&clip);
-            let left = less(steady_grid(all), &subject, &clip);
+            let left = less(steady_grid(all.map(bounds)), &subject, &clip);
             let expected = overlay(&subject, &clip, OverlayRule::Difference).concat();
             assert_eq!(left.len(), expected.len());
             assert!((area(&left) - area(&expected)).abs() < 1e-4);
@@ -647,7 +805,8 @@ mod tests {
         let mut random = Random(5);
         for n in [3, 30, 90] {
             let clip = copper(&mut random, n, 4.0).split_off(4);
-            let mut left = cut_out(steady_grid(pour.iter().chain(&clip)), &pour, &clip);
+            let grid = steady_grid(pour.iter().chain(&clip).map(bounds));
+            let mut left = cut_out(grid, &pour, &cuts(&clip));
             let shapes = vec![pour[..2].to_vec(), pour[2..].to_vec()];
             let mut expected = overlay(&shapes, &clip, OverlayRule::Difference);
             // On another grid, two that start as far left may change places.

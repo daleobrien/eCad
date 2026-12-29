@@ -320,8 +320,8 @@ impl BoardCopper {
             .enumerate()
             .filter(|(i, pad)| {
                 let near = boxes.pads[*i];
-                pad.has_layer(layer)
-                    && near.intersects(&area)
+                near.intersects(&area)
+                    && pad.has_layer(layer)
                     && (inside(pad.center)
                         || (!pad.unplated
                             && crosses(near, &|a, b| pad.distance_to_segment(a, b) <= 0.0)))
@@ -333,8 +333,8 @@ impl BoardCopper {
             .enumerate()
             .filter(|(t, track)| {
                 let near = boxes.tracks[*t];
-                track.layer == layer
-                    && near.intersects(&area)
+                near.intersects(&area)
+                    && track.layer == layer
                     && (track.points.iter().any(|p| inside(*p))
                         || track.points.windows(2).any(|w| {
                             // Piece by piece: the box round a whole
@@ -353,8 +353,8 @@ impl BoardCopper {
             .enumerate()
             .filter(|(v, via)| {
                 let near = boxes.vias[*v];
-                via.on(layer)
-                    && near.intersects(&area)
+                near.intersects(&area)
+                    && via.on(layer)
                     && (inside(via.at)
                         || crosses(near, &|a, b| {
                             Geometry::distance_to_segment(via.at, a, b) <= via.diameter / 2.0
@@ -852,6 +852,12 @@ struct Bounds {
     max: Pt,
 }
 
+/// A box round everything.
+const ALL: Bounds = Bounds {
+    min: Pt::new(f64::MIN, f64::MIN),
+    max: Pt::new(f64::MAX, f64::MAX),
+};
+
 /// How far a contour's box is grown before a point outside it is taken to
 /// be outside the contour, millimetres: far more than the rounding in the
 /// even-odd test, so the answer is the test's own.
@@ -972,6 +978,14 @@ impl Bounds {
         b.min = Pt::new(b.min.x - grow, b.min.y - grow);
         b.max = Pt::new(b.max.x + grow, b.max.y + grow);
         b
+    }
+
+    fn grown(&self, by: f64) -> Bounds {
+        let by = Pt::new(by, by);
+        Bounds {
+            min: self.min - by,
+            max: self.max + by,
+        }
     }
 
     fn holds(&self, p: Pt) -> bool {

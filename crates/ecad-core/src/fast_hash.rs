@@ -4,11 +4,14 @@
 //! outside by itself, and the order it's gone through means nothing, as with
 //! std's.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 
 /// A `HashMap` with [`FastHasher`]; made with `FastMap::default()`.
 pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
+
+/// A `HashSet` with [`FastHasher`]; made with `FastSet::default()`.
+pub type FastSet<K> = HashSet<K, BuildHasherDefault<FastHasher>>;
 
 /// Mixes each eight bytes in with one multiplication.
 #[derive(Clone, Copy, Default)]
@@ -55,7 +58,6 @@ impl Hasher for FastHasher {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashSet;
     use std::hash::{BuildHasher, Hash};
 
     #[test]

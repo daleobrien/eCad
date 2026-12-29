@@ -10,6 +10,7 @@ use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::single::SingleFloatOverlay;
 
 use crate::geometry::{polygon_contains, Geometry, Pt, Rect};
+use crate::pour::cutout::Cut;
 use crate::pour::outlines::{edge_strips, polygon, Contour};
 use crate::threads;
 
@@ -112,7 +113,7 @@ pub(crate) fn grown(outline: &[Pt], by: f64) -> Vec<Vec<Vec<Pt>>> {
 
 /// The room [`room_round`] has worked out, by the outline's points and how
 /// far it's grown, to the bit.
-type Rooms = HashMap<Vec<u64>, Arc<Vec<Contour>>>;
+type Rooms = HashMap<Vec<u64>, Arc<Vec<Arc<Cut>>>>;
 static ROOMS: LazyLock<Mutex<Rooms>> = LazyLock::new(Mutex::default);
 /// How many of those are kept: past it they're all let go, so dragging a
 /// part about doesn't fill the memory.
@@ -123,7 +124,7 @@ const ROOMS_KEPT: usize = 8192;
 /// has hundreds of edges, and a strip along each is slow to cut with, so
 /// they're added up once and kept: a board being routed asks for the same
 /// pads' over and over.
-pub(crate) fn room_round(outline: &[Pt], by: f64) -> Arc<Vec<Contour>> {
+pub(crate) fn room_round(outline: &[Pt], by: f64) -> Arc<Vec<Arc<Cut>>> {
     let key: Vec<u64> = outline
         .iter()
         .flat_map(|p| [p.x, p.y])
@@ -141,7 +142,7 @@ pub(crate) fn room_round(outline: &[Pt], by: f64) -> Arc<Vec<Contour>> {
             if i > 0 {
                 contour.reverse();
             }
-            room.push(contour);
+            room.push(Cut::new(contour));
         }
     }
     let room = Arc::new(room);
@@ -237,7 +238,8 @@ mod tests {
         let ring = band(&circle(1.0), 0.4).remove(0);
         let room = room_round(&ring, 0.2);
         assert_eq!(room.len(), 2);
-        assert!(signed_area(&room[0]) > 0.0 && signed_area(&room[1]) < 0.0);
+        let outlines: Vec<Contour> = room.iter().map(|c| c.contour().clone()).collect();
+        assert!(signed_area(&outlines[0]) > 0.0 && signed_area(&outlines[1]) < 0.0);
 
         let mut strips = edge_strips(&ring, 0.2);
         strips.push(polygon(&ring));
@@ -246,7 +248,7 @@ mod tests {
             let left: Shapes = around.overlay(by, OverlayRule::Difference, FillRule::NonZero);
             left.iter().map(|s| shape_area(s)).sum()
         };
-        assert!((cut(&room) - cut(&strips)).abs() < 1e-6);
+        assert!((cut(&outlines) - cut(&strips)).abs() < 1e-6);
         // Asked for again, it's the one kept.
         assert!(Arc::ptr_eq(&room, &room_round(&ring, 0.2)));
         assert!(!Arc::ptr_eq(&room, &room_round(&ring, 0.3)));

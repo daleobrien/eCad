@@ -1522,3 +1522,10 @@ Entries up to 2026-12-19 are in
 - 12 runs of Route and Improve, 1,000 steps, 1 thread, side by side: 141.3 → 133.3 s of CPU, 0.943 in the middle, the same copper on all.
 - `robust`, for exact side and circle tests, is asked for by name now; it came with spade.
 - No saved field. Tests: `topo/mesh.rs`, against spade on 300 random boards, number for number.
+
+### 2026-12-29 — The room round copper, drawn once
+
+- Every free space and every fill drew the outline of each piece of copper's room again (a sine and a cosine a corner), hashed it and asked if it's convex. A thread now keeps those it drew lately (`pour/cutout.rs`, `Cut`, `capsule_cut` and the like), with what's asked of them. Which of them meet is looked for in rows 4 mm high, not over the whole board.
+- What copper is joined (`board_copper/join.rs`) asks the boxes round it first, side by side in memory. A free space's triangles are filed by where they are without sorting.
+- The same answers to the bit; no saved field. The same 12 runs, 1 thread, side by side: 144.8 → 136.2 s of CPU, 0.939 in the middle, the same copper on all.
+- Tests: `pour/cutout.rs` (an outline kept is as drawn), and those there were.

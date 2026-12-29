@@ -7,16 +7,14 @@
 //! the parts of it nothing new is near ([`super::cutout`]).
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use i_overlay::core::overlay_rule::OverlayRule;
 use uuid::Uuid;
 
-use super::cutout::{cut_out, less, steady_grid};
-use super::outlines::{
-    capsule, circle, edge_strips, grown_rectangle, overlay, polygon, shape_area, shape_contains,
-    spoke, Contour,
-};
-use super::{outline_of, Fill, SPOKE};
+use super::cutout::{capsule_cut, circle_cut, cut_out, less, rectangle_cut, steady_grid, Cut};
+use super::outlines::{edge_strips, overlay, polygon, shape_area, shape_contains, spoke, Contour};
+use super::{cutout, outline_of, Fill, SPOKE};
 use crate::board::{Board, Zone};
 use crate::board_copper::{BoardCopper, PadSite};
 use crate::fast_hash::FastMap;
@@ -55,13 +53,13 @@ pub(super) fn fill_zone(
 
     // Room for everything not on its net (`others`), and round its own
     // pads (`rings`, which its spokes cross).
-    let mut others: Vec<Contour> = Vec::new();
-    let mut rings: Vec<Contour> = Vec::new();
+    let mut others: Vec<Arc<Cut>> = Vec::new();
+    let mut rings: Vec<Arc<Cut>> = Vec::new();
     let mut own_pads: Vec<&PadSite> = Vec::new();
     for (p, pad) in copper.pads.iter().enumerate() {
         if pad.unplated {
             if let Some(drill) = pad.drill {
-                others.push(circle(pad.hole, drill / 2.0 + gap_to(None)));
+                others.push(circle_cut(pad.hole, drill / 2.0 + gap_to(None)));
             }
             continue;
         }
@@ -92,7 +90,7 @@ pub(super) fn fill_zone(
         let radius = track.width / 2.0 + gap_to(other);
         for (a, b) in track.segments() {
             if near.line(a, b, radius) {
-                others.push(capsule(a, b, radius));
+                others.push(capsule_cut(a, b, radius));
             }
         }
     }
@@ -104,7 +102,7 @@ pub(super) fn fill_zone(
         }
         let radius = via.diameter / 2.0 + gap_to(other).max(limits.fab.via_gap);
         if near.line(via.at, via.at, radius) {
-            others.push(circle(via.at, radius));
+            others.push(circle_cut(via.at, radius));
         }
     }
     // Other nets' teardrops, grown by the gap.
@@ -113,19 +111,19 @@ pub(super) fn fill_zone(
             continue;
         }
         let gap = gap_to(drop.net);
-        others.push(polygon(&drop.outline));
+        others.push(Cut::new(polygon(&drop.outline)));
         let n = drop.outline.len();
         for i in 0..n {
             let (a, b) = (drop.outline[i], drop.outline[(i + 1) % n]);
             if near.line(a, b, gap) {
-                others.push(capsule(a, b, gap));
+                others.push(capsule_cut(a, b, gap));
             }
         }
     }
     // Keep-outs that keep pours out, on its layer.
     for keepout in &board.keepouts {
         if keepout.pours && keepout.is_area() && keepout.on(layer) {
-            others.push(polygon(&keepout.outline));
+            others.push(Cut::new(polygon(&keepout.outline)));
         }
     }
     for higher in above {
@@ -181,9 +179,9 @@ struct Inputs {
     area: Shapes,
     /// What it and its spokes keep clear of: other nets' copper and the
     /// pours above.
-    others: Vec<Contour>,
+    others: Vec<Arc<Cut>>,
     /// The room round its own pads, but for the spokes.
-    rings: Vec<Contour>,
+    rings: Vec<Arc<Cut>>,
     spokes: Vec<Contour>,
     /// What a piece must reach to stay; `None` when islands are kept.
     anchors: Option<Vec<Pt>>,
@@ -276,13 +274,14 @@ fn fill_from(zone: &Zone, inputs: &Inputs) -> Fill {
         anchors,
     } = inputs;
     let area: Vec<Contour> = area.concat();
-    let every = area.iter().chain(others).chain(rings).chain(spokes);
-    let grid = steady_grid(every);
+    let cuts = others.iter().chain(rings).map(|cut| cut.bounds());
+    let grid = steady_grid(area.iter().chain(spokes).map(cutout::bounds).chain(cuts));
     // Its rings are cut out but where a spoke crosses them, and the rest
     // wherever it is, spoke or not. The rings and spokes stay as they are
     // while a board is routed.
     let mut clip = others.clone();
-    clip.extend(less(grid.clone(), rings, spokes));
+    let rings: Vec<Contour> = rings.iter().map(|ring| ring.contour().clone()).collect();
+    clip.extend(less(grid.clone(), &rings, spokes).into_iter().map(Cut::new));
     let mut filled: Shapes = cut_out(grid, &area, &clip);
 
     // Islands: pieces that reach none of its pads, tracks or vias.
@@ -342,19 +341,17 @@ fn box_round(points: impl Iterator<Item = Pt>) -> Option<[f64; 4]> {
 }
 
 /// Whether `contour`'s box meets `reach` (none meets nothing).
-fn meets(contour: &Contour, reach: Option<[f64; 4]>) -> bool {
-    match (reach, bounds(std::iter::once(contour))) {
-        (Some([a, b, c, d]), Some([x0, y0, x1, y1])) => x0 <= c && x1 >= a && y0 <= d && y1 >= b,
-        _ => false,
-    }
+fn meets(cut: &Cut, reach: Option<[f64; 4]>) -> bool {
+    let [x0, y0, x1, y1] = cut.bounds();
+    reach.is_some_and(|[a, b, c, d]| x0 <= c && x1 >= a && y0 <= d && y1 >= b)
 }
 
 /// A pad grown by `gap`, as outlines that add up to it.
-fn grown_pad(pad: &PadSite, gap: f64) -> Vec<Contour> {
+fn grown_pad(pad: &PadSite, gap: f64) -> Vec<Arc<Cut>> {
     match pad.corners {
         Some(_) if !pad.polygon.is_empty() => room_round(&pad.polygon, gap).to_vec(),
-        Some(corners) => vec![grown_rectangle(corners, gap)],
-        None => vec![circle(pad.center, pad.radius + gap)],
+        Some(corners) => vec![rectangle_cut(corners, gap)],
+        None => vec![circle_cut(pad.center, pad.radius + gap)],
     }
 }
 

@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out; N5 (bundles) open, its speed first.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -89,7 +89,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Names that don't say where they live
 
-- Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
+- Routing: `topo/` (the new router's map; `cutout.rs` cuts copper's room out of a layer, keeping what a route didn't change), `engine/` (engines: Topological,
   Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`; `neck.rs` narrow ends at tight pads, `overlap.rs` a via in pads overlapping on opposite faces, `share.rs` a route ended at its net's via to save one,
   `cost.rs` what a routing costs, `along.rs` a route by a given way),
   `request/` (one connection asked for, and `why.rs`, why it can't be routed), `suggest/`

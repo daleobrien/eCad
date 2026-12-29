@@ -3,23 +3,27 @@
 //! need plus half the track's width, so a track's centre line may go
 //! anywhere in the free triangles, and the triangles' sides along an
 //! obstacle or the board edge are fixed (constraint) edges it can't cross.
+//! What's cut out is kept piece by piece from one map to the next
+//! ([`super::cutout`]); the triangulation is made afresh.
 //! A router keeps the last few worked out ([`SpaceMemo`]), so maps made
 //! from the same copper and room share one. Points are found in it with
 //! [`Seeds`] and a search over neighbouring triangles, not spade's
 //! `locate`, whose walk can go round for ever in a constrained
 //! triangulation and panic.
 
-use i_overlay::core::overlay_rule::OverlayRule;
+use std::sync::Arc;
+
 use spade::handles::{FixedFaceHandle, InnerTag};
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 
+use super::cutout::cut_out;
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
 use crate::geometry::Pt;
 use crate::pad_polygon::room_round;
 use crate::pour::outlines::{
-    capsule, circle, edge_strips, grown_rectangle, overlay, polygon, shape_contains, Contour,
+    capsule, circle, edge_strips, grown_rectangle, polygon, shape_contains, Contour,
 };
 use crate::route::{Router, Start};
 use crate::threads::lock;
@@ -28,9 +32,6 @@ pub(crate) type Cdt = ConstrainedDelaunayTriangulation<Point2<f64>>;
 
 /// A triangle of a layer's free space.
 pub type Face = FixedFaceHandle<InnerTag>;
-
-/// Pieces of area, each an outline then its holes.
-type Shapes = Vec<Vec<Contour>>;
 
 /// A crossing out of a triangle into the next: the side's ends, left and
 /// right as seen going across, and the triangle beyond.
@@ -45,11 +46,12 @@ pub(crate) struct Crossing {
 #[derive(Clone)]
 pub struct FreeSpace {
     pub layer: CopperLayer,
-    cdt: Cdt,
+    // Shared by clones: a kept one is handed out over and over.
+    cdt: Arc<Cdt>,
     /// Whether each triangle (by its index) is free.
-    free: Vec<bool>,
-    /// Where to start looking for a point, shared by clones.
-    seeds: std::sync::Arc<Seeds>,
+    free: Arc<Vec<bool>>,
+    /// Where to start looking for a point.
+    seeds: Arc<Seeds>,
 }
 
 /// What a route needs room for: its net and where it started, and half its
@@ -70,11 +72,13 @@ impl FreeSpace {
     pub(crate) fn new(router: &Router, room: Room, outline: &[Pt], layer: CopperLayer) -> Self {
         let edge = router.limits().fab.edge + room.half;
         let mut clip = edge_strips(outline, edge);
+        let strips = clip.len();
         clip.extend(obstacles(router, room, layer));
         let key = SpaceKey {
             layer,
             board: polygon(outline),
             clip,
+            strips,
         };
         if let Some(space) = router.spaces().get(&key) {
             return space;
@@ -86,17 +90,15 @@ impl FreeSpace {
 
     /// The free space `key` describes, worked out.
     fn build(key: &SpaceKey) -> Self {
-        let SpaceKey { layer, board, clip } = key;
-        let layer = *layer;
-        let board: Shapes = vec![vec![board.clone()]];
-        let area: Shapes = overlay(&board, clip, OverlayRule::Difference);
+        let layer = key.layer;
+        let area = cut_out(&key.board, &key.clip, key.strips);
         let (cdt, whole) = triangulate(&area);
         let free = free_faces(&cdt, &Inside::new(&area), whole);
-        let seeds = std::sync::Arc::new(Seeds::new(&cdt));
+        let seeds = Arc::new(Seeds::new(&cdt));
         Self {
             layer,
-            cdt,
-            free,
+            cdt: Arc::new(cdt),
+            free: Arc::new(free),
             seeds,
         }
     }
@@ -271,14 +273,11 @@ fn obstacles(router: &Router, room: Room, layer: CopperLayer) -> Vec<Contour> {
     out
 }
 
-/// Shapes (an outline and its holes each) ready to say what's inside
-/// them quickly: each outline's bounding box is kept, so a point is only
-/// tested against the few it could be in. The same answer as
-/// [`shape_contains`] on each.
-struct Inside<'a> {
-    /// Each shape's outline and holes, with their bounding boxes.
-    shapes: Vec<Vec<(Bounds, &'a Contour)>>,
-}
+/// Shapes, as their outlines and holes, ready to say what's inside them
+/// quickly: each one's bounding box is kept, so a point is only tested
+/// against the few it could be in. The same answer as [`shape_contains`] on
+/// them all.
+struct Inside<'a>(Vec<(Bounds, &'a Contour)>);
 
 /// A bounding box: least and most x and y.
 #[derive(Clone, Copy)]
@@ -310,25 +309,15 @@ impl Bounds {
 }
 
 impl<'a> Inside<'a> {
-    fn new(area: &'a Shapes) -> Self {
-        let shapes = area
-            .iter()
-            .map(|shape| shape.iter().map(|c| (Bounds::of(c), c)).collect())
-            .collect();
-        Self { shapes }
+    fn new(area: &'a [Contour]) -> Self {
+        Self(area.iter().map(|c| (Bounds::of(c), c)).collect())
     }
 
     /// Whether `p` is inside one of the shapes (in its outline, out of its
-    /// holes).
+    /// holes): in an odd number of their contours.
     fn contains(&self, p: Pt) -> bool {
-        self.shapes.iter().any(|shape| match shape.split_first() {
-            Some(((bounds, outline), holes)) => {
-                bounds.holds(p)
-                    && within(outline, p)
-                    && !holes.iter().any(|(b, hole)| b.holds(p) && within(hole, p))
-            }
-            None => false,
-        })
+        let round = |(bounds, contour): &&(Bounds, &Contour)| bounds.holds(p) && within(contour, p);
+        self.0.iter().filter(round).count() % 2 == 1
     }
 }
 
@@ -339,6 +328,8 @@ struct SpaceKey {
     layer: CopperLayer,
     board: Contour,
     clip: Vec<Contour>,
+    /// How many of `clip`, from its first, are the edge's.
+    strips: usize,
 }
 
 /// How many free spaces [`SpaceMemo`] keeps.
@@ -351,7 +342,7 @@ const SPACES_KEPT: usize = 8;
 /// router share it.
 #[derive(Clone, Default)]
 pub(crate) struct SpaceMemo(
-    std::sync::Arc<std::sync::Mutex<std::collections::VecDeque<(SpaceKey, FreeSpace)>>>,
+    Arc<std::sync::Mutex<std::collections::VecDeque<(SpaceKey, FreeSpace)>>>,
 );
 
 impl SpaceMemo {
@@ -500,10 +491,10 @@ fn within(contour: &Contour, p: Pt) -> bool {
 /// A constrained Delaunay triangulation of `area`, its outlines and holes'
 /// sides fixed; and whether every side is (one that crosses another can't
 /// be).
-fn triangulate(area: &Shapes) -> (Cdt, bool) {
+fn triangulate(area: &[Contour]) -> (Cdt, bool) {
     let mut cdt = Cdt::new();
     let mut whole = true;
-    for contour in area.iter().flatten() {
+    for contour in area {
         let corners: Vec<_> = contour
             .iter()
             .filter_map(|p| cdt.insert(Point2::new(p[0], p[1])).ok())
@@ -511,13 +502,8 @@ fn triangulate(area: &Shapes) -> (Cdt, bool) {
         whole &= corners.len() == contour.len();
         for (i, &a) in corners.iter().enumerate() {
             let b = corners[(i + 1) % corners.len()];
-            if a != b {
-                if cdt.can_add_constraint(a, b) {
-                    let _ = cdt.add_constraint(a, b);
-                } else {
-                    whole = false;
-                }
-            }
+            // None are added when it crosses one there is.
+            whole &= a == b || !cdt.try_add_constraint(a, b).is_empty();
         }
     }
     (cdt, whole)
@@ -593,19 +579,20 @@ mod tests {
     fn inside_answers_as_shape_contains_does() {
         // A board with two holes, one touching another's box, and a second
         // shape sitting in the first's hole.
-        let area: Shapes = vec![
+        let shapes: Vec<Vec<Contour>> = vec![
             vec![
                 square(0.0, 0.0, 20.0, 10.0),
-                square(2.0, 2.0, 8.0, 8.0),
+                square(2.0, 2.0, 6.5, 8.0),
                 square(7.0, 3.0, 12.0, 6.0),
             ],
             vec![square(3.0, 3.0, 5.0, 5.0)],
         ];
+        let area = shapes.concat();
         let inside = Inside::new(&area);
         for i in -4..=88 {
             for j in -4..=48 {
                 let p = Pt::new(i as f64 * 0.25 + 0.01, j as f64 * 0.25 + 0.01);
-                let expected = area.iter().any(|shape| shape_contains(shape, p));
+                let expected = shapes.iter().any(|shape| shape_contains(shape, p));
                 assert_eq!(inside.contains(p), expected, "at {p:?}");
             }
         }
@@ -615,14 +602,12 @@ mod tests {
     fn triangles_found_together_are_as_asked_one_by_one() {
         // A hole, a shape in it, a hole touching that one's corner, and a
         // shape of its own beside them.
-        let area: Shapes = vec![
-            vec![
-                square(0.0, 0.0, 20.0, 10.0),
-                square(2.0, 2.0, 8.0, 8.0),
-                square(8.0, 8.0, 12.0, 9.0),
-            ],
-            vec![square(3.0, 3.0, 5.0, 5.0)],
-            vec![square(22.0, 0.0, 25.0, 4.0)],
+        let area = vec![
+            square(0.0, 0.0, 20.0, 10.0),
+            square(2.0, 2.0, 8.0, 8.0),
+            square(8.0, 8.0, 12.0, 9.0),
+            square(3.0, 3.0, 5.0, 5.0),
+            square(22.0, 0.0, 25.0, 4.0),
         ];
         let (cdt, whole) = triangulate(&area);
         assert!(whole);
@@ -635,7 +620,7 @@ mod tests {
         };
         assert!(count(true) > 0 && count(false) > 0);
         // Sides that cross can't all be fixed, and that's said.
-        let crossed = vec![vec![square(0.0, 0.0, 4.0, 4.0), square(2.0, 2.0, 6.0, 6.0)]];
+        let crossed = [square(0.0, 0.0, 4.0, 4.0), square(2.0, 2.0, 6.0, 6.0)];
         assert!(!triangulate(&crossed).1);
     }
 
@@ -646,7 +631,7 @@ mod tests {
     /// `faces_at` finds the point without it.
     #[test]
     fn faces_at_finds_a_point_spades_walk_loops_on() {
-        let area: Shapes = vec![vec![
+        let area: Vec<Contour> = vec![
             vec![
                 [84.95685982704163, 24.59724187850952],
                 [85.99243664741516, 25.63281846046448],
@@ -676,14 +661,14 @@ mod tests {
                 [89.26090669631958, 25.28548264503479],
                 [89.29092693328857, 25.186519622802734],
             ],
-        ]];
+        ];
         let target = Point2::new(89.40373349189758, 26.6637438138326);
         let (cdt, _) = triangulate(&area);
         let space = FreeSpace {
             layer: CopperLayer::Top,
-            free: vec![true; cdt.num_all_faces()],
-            seeds: std::sync::Arc::new(Seeds::new(&cdt)),
-            cdt,
+            free: Arc::new(vec![true; cdt.num_all_faces()]),
+            seeds: Arc::new(Seeds::new(&cdt)),
+            cdt: Arc::new(cdt),
         };
 
         // spade's walk loops from some vertices. When it stops doing so,

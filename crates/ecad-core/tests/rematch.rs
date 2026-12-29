@@ -176,6 +176,29 @@ fn a_change_of_angles_lays_routes_again_both_ways() {
 }
 
 #[test]
+fn a_board_changed_to_90_lays_its_slanting_routes_square() {
+    let slants = |drawing: &Drawing| {
+        let tracks = &board_of(drawing).tracks;
+        tracks.iter().any(|t| !Style::Square.allows(&t.points))
+    };
+    for was in [Style::Diagonal, Style::AnyAngle] {
+        let (mut drawing, footprints) = laid(&[RIGHT], true, was);
+        assert!(slants(&drawing));
+        set_board_style(&mut drawing, Style::Square);
+        let list = found(&drawing, &footprints, Loosened::default());
+        assert_eq!(list.against(), 1);
+        let mut square = run(&drawing, &footprints, &list).drawing;
+        assert!(!slants(&square));
+        assert_eq!(counts(&square, &footprints, Loosened::default()), (0, 0, 0));
+        // And 45° allowed again cuts its corner.
+        set_board_style(&mut square, Style::Diagonal);
+        let list = found(&square, &footprints, ANGLES);
+        assert_eq!((list.against(), list.shorter()), (0, 1));
+        assert!(slants(&run(&square, &footprints, &list).drawing));
+    }
+}
+
+#[test]
 fn pads_joined_through_a_pour_stay_joined() {
     // Top pads, each down to a bottom pour by a via in it: joined with no
     // track, so with no route's record.

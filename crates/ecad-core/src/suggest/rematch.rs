@@ -54,7 +54,7 @@ const PASSES: usize = 3;
 pub struct Loosened {
     /// Vias may go in pads.
     pub vias: bool,
-    /// Tracks may go at any angle.
+    /// Tracks may go at more angles: any, or 45° as well as 90°.
     pub angles: bool,
 }
 
@@ -174,13 +174,19 @@ impl Rematch {
         }
         for (i, (route, net)) in routes.iter().enumerate() {
             let tracks = board.tracks.iter().filter(|t| route.tracks.contains(&t.id));
-            let (mut off, mut bent) = (false, false);
+            let (mut off, mut bent, mut slants) = (false, false, false);
             for track in tracks {
                 off |= off_angle(track);
                 bent |= track.points.len() > 2;
+                slants |= !Style::Square.allows(&track.points);
             }
             match style_of(*net) {
-                Style::Diagonal => against[i] |= off,
+                Style::Square => against[i] |= slants,
+                Style::Diagonal => {
+                    against[i] |= off;
+                    // Laid square, before 45° was allowed.
+                    shorter[i] |= loosened.angles && bent && !slants;
+                }
                 Style::AnyAngle => shorter[i] |= loosened.angles && bent && !off,
             }
         }
@@ -444,7 +450,7 @@ fn cost_beyond(board: &Board, other: &Board) -> f64 {
 
 /// Whether any of `tracks` and `vias` on the board in `drawing` goes
 /// against its routing options: a via in a pad where they're kept out, or a
-/// piece of track off 0, 45 and 90° on a net kept to those.
+/// piece of track at an angle its net's style doesn't have.
 pub(super) fn breaks_options(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
@@ -462,12 +468,12 @@ pub(super) fn breaks_options(
     }
     let style_of = style_of(drawing, &netlist);
     let nets = nets_of(&copper);
-    let diagonal = |id: &Uuid| {
-        nets.get(id)
-            .is_some_and(|net| style_of(*net) == Style::Diagonal)
-    };
     let mut own_tracks = board.tracks.iter().filter(|t| tracks.contains(&t.id));
-    own_tracks.any(|t| off_angle(t) && diagonal(&t.id))
+    own_tracks.any(|t| match nets.get(&t.id).map(|net| style_of(*net)) {
+        Some(Style::Diagonal) => off_angle(t),
+        Some(style) => !style.allows(&t.points),
+        None => false,
+    })
 }
 
 /// Whether a piece of `track` is at other than 0, 45 or 90°.

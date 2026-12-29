@@ -24,7 +24,7 @@ pub use along::{route_along, route_with};
 pub use best::{laying_cost, Best, BEST};
 pub use demand::{Demand, DemandMap};
 pub(crate) use maze::{
-    blocked_for, board_pitch, find_path, lay_runs, no_vias, runs_of, Toll, Window, NO_WAY,
+    blocked_for, board_pitch, find_path, lay_runs, no_vias, runs_of, Steps, Toll, Window, NO_WAY,
 };
 pub use maze::{MazeFinder, MAZE};
 pub use negotiate::{negotiate, threads, Ask, Fight, Going, Needed, Rounds, Settled};

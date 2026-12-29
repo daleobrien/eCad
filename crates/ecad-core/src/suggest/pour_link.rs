@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::shared_pour::{under_chip, under_pour, Parts};
 use super::{put, Request, Setup, Why};
 use crate::band::Style;
-use crate::board::{CopperLayer, Via};
+use crate::board::{CopperLayer, Track, Via};
 use crate::board_copper::{layer_bit, BoardCopper};
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
@@ -555,7 +555,8 @@ impl End<'_> {
                 };
                 let plan = Plan { legs: vec![leg] };
                 let mut laying = lay(self.router, map, &plan, self.style, ends, self.setup.via);
-                if laying.tracks.is_empty() {
+                let allowed = |t: &Track| self.style.0.allows(&t.points);
+                if laying.tracks.is_empty() || !laying.tracks.iter().all(allowed) {
                     return None;
                 }
                 if !same {

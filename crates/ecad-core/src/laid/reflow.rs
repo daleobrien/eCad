@@ -127,6 +127,9 @@ pub(super) fn along(
         }
         let tight = tighten(router, start, (leg.layer, half), &path);
         let (points, _) = finish(router, start, (leg.layer, half), tight, route.style);
+        if !route.style.allows(&points) {
+            return None;
+        }
         pieces.push(Piece {
             layer: leg.layer,
             points,

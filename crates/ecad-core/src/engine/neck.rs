@@ -396,6 +396,9 @@ pub(crate) fn along_again(
         if main.vias.len() != vias.len() {
             return None;
         }
+        if !main.tracks.iter().all(|t| route.style.allows(&t.points)) {
+            return None;
+        }
         main.route.vias = route.vias.clone();
         main.vias = vias.clone();
         let mut laying = join(main, head, tail);

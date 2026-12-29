@@ -11,7 +11,7 @@ mod bends;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use bends::bends;
+pub(crate) use bends::{bends, square_bends};
 
 use std::collections::{HashMap, HashSet};
 

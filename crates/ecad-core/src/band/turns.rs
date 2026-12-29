@@ -1,19 +1,23 @@
-//! Taking needless turns out of a 45° path. The finish reaches as far ahead
+//! Taking needless turns out of a 45° or 90° path. The finish reaches as far ahead
 //! as it can from each corner, which leaves jogs (level, up, level, up)
 //! where one bend would do. Done to routes once routing is over
 //! ([`crate::suggest`]), never while it goes on: which way one track goes
 //! changes what's left for the next.
 
+use super::Style;
 use crate::geometry::{path_length, Pt};
-use crate::route::bends;
 
 /// How much longer counts as no longer, millimetres: rounding only.
 const SAME_LENGTH: f64 = 1e-6;
 
 /// `points` with as few turns as a two-piece bend between any two of its
-/// corners can leave it, where that's `clear`, no longer, and turns no more
+/// corners, in `style`, can leave it, where that's `clear`, no longer, and turns no more
 /// sharply. The same path when none does.
-pub(crate) fn fewer_turns(mut points: Vec<Pt>, clear: impl Fn(Pt, &[Pt]) -> bool) -> Vec<Pt> {
+pub(crate) fn fewer_turns(
+    mut points: Vec<Pt>,
+    style: Style,
+    clear: impl Fn(Pt, &[Pt]) -> bool,
+) -> Vec<Pt> {
     loop {
         let (now, sharpest) = turns(&points);
         // One turn is the least between ends that aren't in line, and a
@@ -25,7 +29,7 @@ pub(crate) fn fewer_turns(mut points: Vec<Pt>, clear: impl Fn(Pt, &[Pt]) -> bool
         for i in 0..points.len() {
             for j in (i + 2..points.len()).rev() {
                 let was = path_length(&points[i..=j]);
-                for way in bends(points[i], points[j]) {
+                for way in style.ways(points[i], points[j]) {
                     let first = points[i].distance(way[0]);
                     if first + path_length(&way) > was + SAME_LENGTH {
                         continue;

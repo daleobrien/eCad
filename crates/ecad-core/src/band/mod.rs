@@ -1,10 +1,12 @@
 //! The rubber band (the P4 spike): a route's topology ([`crate::topo`])
 //! turned into copper. Each leg is pulled tight into the shortest path
 //! through its corridor ([`pull`]), then given a style: left any-angle, or
-//! redrawn in level, upright and 45° pieces where they stay clear.
+//! redrawn in level, upright and 45° pieces, or level and upright ones only
+//! ([`square`]), where they stay clear.
 
 mod diagonal;
 mod funnel;
+mod square;
 #[cfg(test)]
 mod tests;
 mod turns;
@@ -17,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::CopperLayer;
 use crate::geometry::path_length;
 use crate::geometry::Pt;
-use crate::route::{Router, Start};
+use crate::route::{bends, square_bends, Router, Start};
 use crate::topo::Plan;
 
 /// How the copper is drawn: set for each net class (see
@@ -30,7 +32,14 @@ pub enum Style {
     /// Level, upright and 45° pieces.
     #[default]
     Diagonal,
+    /// Level and upright pieces only. A route that can't be drawn so isn't
+    /// laid: the others would rather have a piece off their angles.
+    Square,
 }
+
+/// How far off level or upright a piece may be and still count as it,
+/// millimetres: what [`square_bends`] takes as in line.
+const LEVEL: f64 = 1e-3 + 1e-9;
 
 /// One layer's piece of a banded route: its corners, start to end.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,13 +60,40 @@ pub struct Banded {
 }
 
 impl Style {
-    pub const ALL: [Style; 2] = [Style::Diagonal, Style::AnyAngle];
+    pub const ALL: [Style; 3] = [Style::Square, Style::Diagonal, Style::AnyAngle];
 
     /// Its name, short enough for a row of choices.
     pub fn label(self) -> &'static str {
         match self {
             Style::AnyAngle => "Any",
             Style::Diagonal => "45°",
+            Style::Square => "90°",
+        }
+    }
+
+    /// The next of [`Style::ALL`], round to the first: for a button that
+    /// steps through them.
+    pub fn next(self) -> Style {
+        let at = Style::ALL.iter().position(|s| *s == self).unwrap_or(0);
+        Style::ALL[(at + 1) % Style::ALL.len()]
+    }
+
+    /// Whether tracks through `points` may be laid in this style. Only
+    /// [`Style::Square`] refuses any: those with a slanting piece.
+    pub fn allows(self, points: &[Pt]) -> bool {
+        self != Style::Square
+            || points.windows(2).all(|w| {
+                let by = w[1] - w[0];
+                by.x.abs().min(by.y.abs()) <= LEVEL
+            })
+    }
+
+    /// The ways straight from `from` to `to` in this style, one bend at most.
+    pub(crate) fn ways(self, from: Pt, to: Pt) -> Vec<Vec<Pt>> {
+        match self {
+            Style::AnyAngle => vec![vec![to]],
+            Style::Diagonal => bends(from, to),
+            Style::Square => square_bends(from, to),
         }
     }
 }
@@ -72,7 +108,7 @@ pub fn band(router: &Router, start: Start, half: f64, plan: &Plan, style: Style)
         .map(|leg| {
             let (points, all) = finish(router, start, (leg.layer, half), pull(leg), style);
             if !all {
-                problems.push("Some corners couldn't be made 45°".to_string());
+                problems.push(format!("Some corners couldn't be made {}", style.label()));
             }
             Piece {
                 layer: leg.layer,
@@ -115,6 +151,7 @@ pub fn finish(
     match style {
         Style::AnyAngle => (tight, true),
         Style::Diagonal => diagonal::redraw(router, start, (layer, half), &tight),
+        Style::Square => square::redraw(router, start, (layer, half), &tight),
     }
 }
 

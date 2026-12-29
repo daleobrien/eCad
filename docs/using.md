@@ -1500,14 +1500,17 @@ the same control: a grey strip with the chosen option raised in white.
   as it was, and the note says why. It changes layer by vias where that's
   shorter than going round. Its tracks follow the net's width, and its
   style comes from the net's class: each class in the **Rules** card has a
-  **45°**/**Any** switch (click to change; bold when set on the class,
+  **90°**/**45°**/**Any** switch (click for the next; bold when set on the class,
   plain when it follows its base), and a **narrows**/**full width** one
   (below). **Track angles**, in the **Route** activity's
-  **Options** card, sets every class at once: 0/45/90° (a track in
-  level, 45° and upright pieces) or any angle (a slanting track); neither
-  is lit when the classes differ. At 0/45/90° every piece is level,
-  upright or 45°: where no two-piece bend gets round the copper in the
-  way, the track steps along in shorter ones. Once routing is done, each
+  **Options** card, sets every class at once: 0/90° (a track in level and
+  upright pieces), 0/45/90° (45° pieces too) or any angle (a slanting
+  track); none is lit when the classes differ. At 0/45/90° every piece is
+  level, upright or 45°: where no two-piece bend gets round the copper in the
+  way, the track steps along in shorter ones. At 0/90° nothing the router
+  lays ever slants: a connection with no way in level and upright pieces is
+  left open, and copper that can't be pushed aside square isn't. Expect
+  longer tracks. Tracks you draw with the Route tool still turn at 45°. Once routing is done, each
   track loses the turns it can do without, where that's no longer and
   clear. Routes it lays remember which way round
   each pad, via and track they go, so they can follow their parts when
@@ -1834,7 +1837,7 @@ the same control: a grey strip with the chosen option raised in white.
   the dashed guide points at: the free space it searched on the current layer as faint triangles
   (the board less every other net's copper, grown by the gap each needs
   plus half the track), its shortest path through them as a thin line, the
-  same path in 45° pieces as a faint track, rings where it would add vias
+  same path in 45° pieces (90° for a net kept to those) as a faint track, rings where it would add vias
   to pass under something on the other layer, and a note by the pad with
   the engine's name, the length and vias (or why it found no way). It adds nothing to the
   board; it's there to compare with the route you draw.
@@ -1879,8 +1882,8 @@ the same control: a grey strip with the chosen option raised in white.
 - **Re-route … to match**, in the **Actions** card, is there
   when routes laid earlier don't go by the options as they are now: a via in
   a pad with vias kept out, or a track at another angle on a net kept to
-  0/45/90°. Click it to lay just those again, with the engine chosen, as one
-  undo. When you loosen an option (vias allowed in pads, or any angle) it
+  0/90° or 0/45/90°. Click it to lay just those again, with the engine chosen, as one
+  undo. When you loosen an option (vias allowed in pads, or more angles) it
   offers the routes that might now be shorter, once, and changes only those
   that come out better. Tracks drawn by hand stay, and so do nets with a pair
   or a length to keep; a via in a pad moves if no hand-drawn track meets it,

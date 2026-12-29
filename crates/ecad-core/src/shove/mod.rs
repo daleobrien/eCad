@@ -720,7 +720,10 @@ impl Shove<'_> {
         let track = self.work.copper().tracks[t].clone();
         let layer = track.layer;
         let points = self.tidy(&track.points, walked, start, (layer, half), id, (a, b, r));
-        if points == track.points {
+        let square = self.style_of(id) != Style::Square
+            || Style::Square.allows(&points)
+            || !Style::Square.allows(&track.points);
+        if points == track.points || !square {
             return Err(why(format!("No room to push {what} aside"), at));
         }
         let outline = &self.board.outline;
@@ -752,7 +755,8 @@ impl Shove<'_> {
     /// hugged round the room ([`Shove::hug`]): only the stretch by the
     /// pusher moves, with as few corners as it can; pieces still not 45°
     /// (round a pusher that isn't) are drawn again at 45° where clear. An
-    /// any-angle track is taken tight.
+    /// any-angle track is taken tight, and one laid at 90° that and then
+    /// drawn square.
     #[allow(clippy::too_many_arguments)]
     fn tidy(
         &self,
@@ -802,6 +806,11 @@ impl Shove<'_> {
                         hugged
                     }
                 }
+            }
+            // Where it can't be, `push_track` refuses.
+            Style::Square => {
+                let tight = tighten(&self.work, start, (layer, half), stretch);
+                finish(&self.work, start, (layer, half), tight, Style::Square).0
             }
             Style::AnyAngle => tighten(&self.work, start, (layer, half), stretch),
         };
@@ -1002,10 +1011,7 @@ impl Shove<'_> {
                 if points.last().is_some_and(|q| q.distance(c) <= ON) && points.len() >= 2 {
                     points.pop();
                     let q = *points.last().unwrap_or(&to);
-                    let ways = match style {
-                        Style::AnyAngle => vec![vec![to]],
-                        Style::Diagonal => bends(q, to),
-                    };
+                    let ways = style.ways(q, to);
                     let way = ways
                         .iter()
                         .find(|way| {

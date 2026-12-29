@@ -1220,6 +1220,35 @@ fn routes_are_laid_again_to_match_the_options_as_one_undo(cx: &mut TestAppContex
     });
 }
 
+/// Kept to 90°, the slanting routes are offered to lay again square; with
+/// 45° allowed after that, those it might shorten are.
+#[gpui::test]
+fn routes_are_laid_again_square_and_back(cx: &mut TestAppContext) {
+    use ecad_core::band::Style;
+    let view = view(routed(), cx);
+    let slanting = |view: &SheetView| {
+        let tracks = &view.board_ref().unwrap().tracks;
+        tracks.iter().any(|t| !Style::Square.allows(&t.points))
+    };
+    view.update(cx, |view, cx| {
+        assert!(slanting(view));
+        view.choose_board_style(Style::Square, cx);
+        assert!(view.rematch().against() > 0);
+        view.reroute_to_match(cx);
+    });
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        assert!(!slanting(view));
+        assert!(view.derived().connections.list.is_empty());
+        view.choose_board_style(Style::Diagonal, cx);
+        let found = view.rematch();
+        assert_eq!(found.against(), 0);
+        assert!(found.shorter() > 0);
+    });
+}
+
 #[gpui::test]
 fn the_route_panel_opens_as_it_was_left(cx: &mut TestAppContext) {
     let first = view(crossed(), cx);

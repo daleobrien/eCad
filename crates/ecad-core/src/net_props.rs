@@ -93,7 +93,7 @@ pub struct ClassRules {
     pub track_width: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clearance: Option<f64>,
-    /// How the new router draws its tracks; `None` is 45°.
+    /// How the new router draws its tracks (45°, 90° or any angle); `None` is 45°.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::band::Style>,
     /// Whether its tracks may be narrow at a pad too tight for them

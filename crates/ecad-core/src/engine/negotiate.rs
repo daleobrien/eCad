@@ -10,7 +10,7 @@
 //! of the same grid. The rounds never change the board: the ways found are
 //! laid afterwards ([`crate::suggest::suggest_negotiated`]).
 
-use super::maze::{blocked_for, find_path, no_vias, runs_of, Toll, Window, NO_WAY};
+use super::maze::{blocked_for, find_path, no_vias, runs_of, Steps, Toll, Window, NO_WAY};
 use super::neck::may_narrow;
 use super::stage::Aim;
 use super::{Job, Run};
@@ -699,7 +699,7 @@ fn search(
         shut,
         no_via,
         (aim.from, aim.to),
-        false,
+        Steps::of(job, Some(aim.net)),
         Some(&price),
     )?;
     let (wcells, bcells) = (window.cells(), crowd.board.cells());

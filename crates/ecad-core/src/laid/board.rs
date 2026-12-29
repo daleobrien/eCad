@@ -263,6 +263,9 @@ pub(super) fn reflow_one(
             };
             let mut laying = lay(router, &map, plan, (route.style, route.width), ends, via);
             laying.route.id = route.id;
+            if !laying.tracks.iter().all(|t| route.style.allows(&t.points)) {
+                return afresh();
+            }
             laying
         }
         // The same way round: new tracks, the same vias and bends.

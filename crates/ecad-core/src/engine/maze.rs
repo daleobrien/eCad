@@ -19,6 +19,7 @@ use super::demand::{DemandMap, Wanted};
 use super::reach::{Grid, LOOK_FIRST};
 use super::stage::{Finder, Ready, Staged};
 use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
+use crate::band::Style;
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::geometry::{Geometry, Pt, Rect};
@@ -217,6 +218,11 @@ impl Window {
     fn octile(&self, a: (usize, usize), b: (usize, usize)) -> f64 {
         let (dx, dy) = (a.0.abs_diff(b.0) as f64, a.1.abs_diff(b.1) as f64);
         (dx.max(dy) + (std::f64::consts::SQRT_2 - 1.0) * dx.min(dy)) * self.pitch
+    }
+
+    /// The distance between two cells by level and upright steps alone.
+    fn level_and_upright(&self, a: (usize, usize), b: (usize, usize)) -> f64 {
+        (a.0.abs_diff(b.0) + a.1.abs_diff(b.1)) as f64 * self.pitch
     }
 
     /// The box its cell centres span.
@@ -577,6 +583,25 @@ fn straighten(points: Vec<Pt>) -> Vec<Pt> {
     line
 }
 
+/// Which steps a search takes, and what it would rather.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Steps {
+    /// Whether each layer has a preferred direction ([`MazeFinder::prefer`]).
+    pub prefer: bool,
+    /// Level and upright steps only, for a net drawn so.
+    pub square: bool,
+}
+
+impl Steps {
+    /// Those for `net`'s style in `job`, no direction preferred.
+    pub(crate) fn of(job: &Job, net: Option<usize>) -> Steps {
+        Steps {
+            prefer: false,
+            square: net.is_some_and(|net| (job.style_of)(net) == Style::Square),
+        }
+    }
+}
+
 /// What a grid step costs on top of Maze's own: factors of 1 or more,
 /// so the estimate never overestimates.
 pub(crate) trait Toll {
@@ -597,7 +622,7 @@ pub(crate) fn find_path(
     shut: &[Vec<bool>],
     no_via: &[bool],
     ends: ((Pt, u32), (Pt, u32)),
-    prefer: bool,
+    how: Steps,
     toll: Option<&dyn Toll>,
 ) -> Result<Vec<usize>, NoWay> {
     let grid = Grid {
@@ -605,7 +630,7 @@ pub(crate) fn find_path(
         shut,
         no_via,
     };
-    find_path_after(LOOK_FIRST, job, &grid, ends, prefer, toll)
+    find_path_after(LOOK_FIRST, job, &grid, ends, how, toll)
 }
 
 /// [`find_path`] on `grid`, after looking at up to `look_first` states
@@ -616,7 +641,7 @@ pub(super) fn find_path_after(
     job: &Job,
     grid: &Grid,
     ends: ((Pt, u32), (Pt, u32)),
-    prefer: bool,
+    how: Steps,
     toll: Option<&dyn Toll>,
 ) -> Result<Vec<usize>, NoWay> {
     let &Grid {
@@ -647,7 +672,7 @@ pub(super) fn find_path_after(
         })
         .collect();
     let prefer = |k: usize, step: usize| -> f64 {
-        if !prefer {
+        if !how.prefer {
             return 1.0;
         }
         let (di, dj) = STEPS[step];
@@ -695,7 +720,12 @@ pub(super) fn find_path_after(
             } else {
                 0.0
             };
-            window.octile(cell, goal) + off
+            let far = if how.square {
+                window.level_and_upright(cell, goal)
+            } else {
+                window.octile(cell, goal)
+            };
+            far + off
         };
 
         for k in 0..stack.len() {
@@ -778,6 +808,9 @@ pub(super) fn find_path_after(
             };
             let here_shut = &shut[k];
             for (d, (di, dj)) in STEPS.iter().enumerate() {
+                if how.square && *di != 0 && *dj != 0 {
+                    continue;
+                }
                 let (i, j) = (cell.0 as i64 + di, cell.1 as i64 + dj);
                 if i < 0 || j < 0 || i as usize >= window.nx || j as usize >= window.ny {
                     continue;
@@ -898,7 +931,7 @@ pub(crate) fn lay_runs(job: &Job, request: Request, runs: &[Run]) -> Result<Layi
     let ready = Ready::new(job, request)?;
     let plan = follow(job, &ready.map, runs, ready.from, ready.to)
         .map_err(|no| diagnose(job.router, ready.start, ready.half, no))?;
-    Ok(ready.shape(job, &plan, &BandShaper))
+    ready.shape(job, &plan, &BandShaper)
 }
 
 impl MazeFinder {
@@ -929,7 +962,11 @@ impl MazeFinder {
         let no_via = no_vias(job, map.start(), job.setup.via.0 / 2.0, window);
         let wanted = demand.map(|map| Wanted::new(map, window));
         let toll = wanted.as_ref().map(|w| w as &dyn Toll);
-        let path = find_path(job, window, &shut, &no_via, (from, to), self.prefer, toll)?;
+        let how = Steps {
+            prefer: self.prefer,
+            ..Steps::of(job, map.start().net)
+        };
+        let path = find_path(job, window, &shut, &no_via, (from, to), how, toll)?;
         Ok(runs_of(window, stack, &path, from.0, to.0))
     }
 }

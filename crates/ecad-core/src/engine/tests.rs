@@ -601,10 +601,27 @@ fn a_toll_sends_the_grid_search_round() {
             .map(|s| window.at(window.cell(s % window.cells())))
             .collect()
     };
-    let plain = maze::find_path(&job, &window, &shut, &no_via, ends, false, None).unwrap();
+    let plain = maze::find_path(
+        &job,
+        &window,
+        &shut,
+        &no_via,
+        ends,
+        Default::default(),
+        None,
+    )
+    .unwrap();
     assert!(points(plain).iter().all(|p| p.y.abs() < 0.5));
     let band = Band { window: &window };
-    let round = maze::find_path(&job, &window, &shut, &no_via, ends, false, Some(&band));
+    let round = maze::find_path(
+        &job,
+        &window,
+        &shut,
+        &no_via,
+        ends,
+        Default::default(),
+        Some(&band),
+    );
     let round = points(round.unwrap());
     assert!(
         round
@@ -942,12 +959,12 @@ fn a_look_round_the_end_first_finds_what_the_search_alone_does() {
         };
         // Off the lattice, so no two cells are as near the end.
         let ends = ((Pt::new(0.52, 0.61), 1), (Pt::new(3.013, 2.927), 1));
-        let alone = maze::find_path_after(0, &job, &grid, ends, false, None);
+        let alone = maze::find_path_after(0, &job, &grid, ends, Default::default(), None);
         // An end boxed in by fewer states than this is seen to be.
         for look in [10, 100, 400] {
             match (
                 &alone,
-                maze::find_path_after(look, &job, &grid, ends, false, None),
+                maze::find_path_after(look, &job, &grid, ends, Default::default(), None),
             ) {
                 (Ok(path), Ok(same)) => assert_eq!(*path, same),
                 (Err(no), Err(same)) => {

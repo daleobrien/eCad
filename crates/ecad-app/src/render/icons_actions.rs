@@ -327,11 +327,11 @@ pub(crate) fn action_shape(
                 );
             }
         }
-        Icon::Angles45 | Icon::AnyAngle => {
-            let way: &[(f32, f32)] = if icon == Icon::Angles45 {
-                &[(3.0, 5.0), (9.0, 5.0), (16.0, 12.0), (16.0, 20.0)]
-            } else {
-                &[(3.0, 5.0), (11.0, 9.5), (16.0, 20.0)]
+        Icon::Angles45 | Icon::Angles90 | Icon::AnyAngle => {
+            let way: &[(f32, f32)] = match icon {
+                Icon::Angles45 => &[(3.0, 5.0), (9.0, 5.0), (16.0, 12.0), (16.0, 20.0)],
+                Icon::Angles90 => &[(3.0, 5.0), (16.0, 5.0), (16.0, 20.0)],
+                _ => &[(3.0, 5.0), (11.0, 9.5), (16.0, 20.0)],
             };
             icon_poly(stroke, sp, way, false);
             let (a, b) = (way[0], way[way.len() - 1]);

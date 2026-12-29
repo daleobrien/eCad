@@ -87,17 +87,14 @@ impl SheetView {
     }
 
     /// Switch class `row` (the built-in ones, then the drawing's own)
-    /// between the new router's styles. A built-in class at 45°, or an own
+    /// to the next of the new router's styles. A built-in class at 45°, or an own
     /// class matching its base, saves nothing.
     pub(super) fn toggle_class_style(&mut self, row: usize) {
         let builtin = BaseClass::ALL.len();
         let Some(name) = self.class_name(row) else {
             return;
         };
-        let next = match class_style(&self.drawing, &name) {
-            Style::Diagonal => Style::AnyAngle,
-            Style::AnyAngle => Style::Diagonal,
-        };
+        let next = class_style(&self.drawing, &name).next();
         self.push_undo();
         let drawing = Arc::make_mut(&mut self.drawing);
         if let Some(&base) = BaseClass::ALL.get(row) {

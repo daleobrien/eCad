@@ -1,5 +1,6 @@
 //! The ways a track can go from one point to another in 45° pieces: a
-//! straight run then a diagonal, or the diagonal first.
+//! straight run then a diagonal, or the diagonal first. And in level and
+//! upright pieces only: along then up, or up then along.
 
 use crate::geometry::Pt;
 
@@ -25,6 +26,25 @@ pub(crate) fn bends(from: Pt, to: Pt) -> Vec<Vec<Pt>> {
     vec![vec![straight_first, to], vec![diagonal_first, to]]
 }
 
+/// The ways from `from` to `to` in level and upright pieces only: one piece
+/// when they're in line, else by either corner, the longer piece first.
+pub(crate) fn square_bends(from: Pt, to: Pt) -> Vec<Vec<Pt>> {
+    let (ax, ay) = ((to.x - from.x).abs(), (to.y - from.y).abs());
+    if from.distance(to) < 1e-9 {
+        return Vec::new();
+    }
+    if ax < 1e-3 || ay < 1e-3 {
+        return vec![vec![to]];
+    }
+    let level = vec![Pt::new(to.x, from.y), to];
+    let upright = vec![Pt::new(from.x, to.y), to];
+    if ax >= ay {
+        vec![level, upright]
+    } else {
+        vec![upright, level]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -35,6 +55,17 @@ mod tests {
         assert_eq!(bends(o, Pt::new(5.0, 0.0)), vec![vec![Pt::new(5.0, 0.0)]]);
         assert_eq!(bends(o, Pt::new(3.0, 3.0)), vec![vec![Pt::new(3.0, 3.0)]]);
         assert!(bends(o, o).is_empty());
+    }
+
+    #[test]
+    fn square_ways_go_by_either_corner() {
+        let to = Pt::new(4.0, 4.0);
+        let ways = square_bends(Pt::ORIGIN, to);
+        assert_eq!(ways[0], vec![Pt::new(4.0, 0.0), to]);
+        assert_eq!(ways[1], vec![Pt::new(0.0, 4.0), to]);
+        let up = Pt::new(0.0, 5.0);
+        assert_eq!(square_bends(Pt::ORIGIN, up), vec![vec![up]]);
+        assert!(square_bends(to, to).is_empty());
     }
 
     #[test]

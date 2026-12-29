@@ -14,7 +14,8 @@ use std::collections::HashMap;
 use super::{setup, style_of, Request, Why};
 use crate::board_copper::layer_bit;
 use crate::engine::{
-    blocked_for, find_path, lay_runs, no_vias, runs_of, Job, Ready, Run, Toll, Window, NO_WAY,
+    blocked_for, find_path, lay_runs, no_vias, runs_of, Job, Ready, Run, Steps, Toll, Window,
+    NO_WAY,
 };
 use crate::footprint::Footprint;
 use crate::geometry::Rect;
@@ -198,7 +199,7 @@ fn search(job: &Job, real: &Router, ready: &Ready, window: &Window) -> Result<Ve
         &shut,
         &no_via,
         (ready.from, ready.to),
-        false,
+        Steps::of(job, Some(ready.net)),
         Some(&soft),
     )?;
     Ok(runs_of(window, stack, &path, ready.from.0, ready.to.0))

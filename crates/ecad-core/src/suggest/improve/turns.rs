@@ -50,7 +50,7 @@ fn tidied(
 ) -> Option<Drawing> {
     let routes = board_of(drawing)?.routes.iter();
     let routes =
-        routes.filter(|r| r.style == Style::Diagonal && r.tracks.iter().all(|t| may.contains(t)));
+        routes.filter(|r| r.style != Style::AnyAngle && r.tracks.iter().all(|t| may.contains(t)));
     let ids = routes.map(|r| r.id).collect();
     by_halves(
         drawing,
@@ -121,7 +121,7 @@ fn straightened(
             if !route.tracks.contains(&track.id) {
                 continue;
             }
-            if let Some(points) = with_fewer(&router, track) {
+            if let Some(points) = with_fewer(&router, track, route.style) {
                 track.points = points;
                 router.shift(std::slice::from_ref(track), &[]);
                 changed.insert(route.id);
@@ -137,13 +137,13 @@ fn straightened(
     Some(out)
 }
 
-/// `track`'s corners with fewer turns, if it can have fewer.
-fn with_fewer(router: &Router, track: &Track) -> Option<Vec<Pt>> {
+/// `track`'s corners with fewer turns, in `style`, if it can have fewer.
+fn with_fewer(router: &Router, track: &Track, style: Style) -> Option<Vec<Pt>> {
     let copper = router.copper();
     let at = copper.tracks.iter().position(|t| t.id == track.id)?;
     let start = router.start_of(copper.track_base() + at);
     let (half, end) = (track.width / 2.0, *track.points.last()?);
-    let points = fewer_turns(track.points.clone(), |from, way| {
+    let points = fewer_turns(track.points.clone(), style, |from, way| {
         router
             .in_the_way(start, track.layer, half, from, way, end)
             .is_none()

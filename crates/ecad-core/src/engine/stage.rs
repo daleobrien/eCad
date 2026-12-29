@@ -15,6 +15,9 @@ use crate::request::{diagnose, end_layers, end_pads, pad_via, Request, Why};
 use crate::route::Start;
 use crate::topo::{LayerPaint, Map, NoWay, Plan, Steer};
 
+/// Why a way found isn't laid when it can't be drawn square.
+const NOT_SQUARE: &str = "No way in level and upright pieces only";
+
 /// Finds a way from one end to the other: a corridor of legs, with vias
 /// between them.
 pub trait Finder: Sync + Send {
@@ -112,7 +115,7 @@ impl RouteEngine for Staged {
             .finder
             .find(job, &ready.map, ready.from, ready.to, steer)
             .map_err(|no| diagnose(job.router, ready.start, ready.half, no))?;
-        Ok(ready.shape(job, &plan, self.shaper))
+        ready.shape(job, &plan, self.shaper)
     }
 }
 
@@ -212,8 +215,9 @@ impl Ready {
     }
 
     /// The copper for `plan`, a way across its map between its ends,
-    /// shaped by `shaper` in its net's style.
-    pub(crate) fn shape(&self, job: &Job, plan: &Plan, shaper: &dyn Shaper) -> Laying {
+    /// shaped by `shaper` in its net's style; or that it can't be, for a
+    /// style that may not be strayed from ([`Style::allows`]).
+    pub(crate) fn shape(&self, job: &Job, plan: &Plan, shaper: &dyn Shaper) -> Result<Laying, Why> {
         let copper = job.router.copper();
         // The ends as found: at an end pad's via, when it has one off its
         // middle (on no pad, then: the via doesn't move with it).
@@ -224,6 +228,11 @@ impl Ready {
             to_pad: pad_ref(copper, self.to.0, self.to.1),
         };
         let style = (job.style_of)(self.net);
-        shaper.shape(job, &self.map, plan, (style, self.width), ends)
+        let laying = shaper.shape(job, &self.map, plan, (style, self.width), ends);
+        if laying.tracks.iter().all(|t| style.allows(&t.points)) {
+            Ok(laying)
+        } else {
+            Err(Why::plain(NOT_SQUARE))
+        }
     }
 }

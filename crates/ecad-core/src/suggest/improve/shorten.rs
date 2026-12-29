@@ -151,6 +151,7 @@ fn shortest(route: &LaidRoute) -> f64 {
     match route.style {
         Style::AnyAngle => route.from.distance(route.to),
         Style::Diagonal => long + (std::f64::consts::SQRT_2 - 1.0) * short,
+        Style::Square => long + short,
     }
 }
 

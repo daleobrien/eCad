@@ -244,14 +244,17 @@ impl Work<'_> {
             .collect();
         let (place, half) = places(&widths, &gaps);
         let step = place.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max);
-        // The bus's style: the lanes' own when they share one.
+        // The bus's style: the lanes' own when they share one, and square
+        // when any must be.
         let style = {
             let of = style_of(&self.drawing, self.netlist);
             let styles: Vec<Style> = lanes
                 .iter()
                 .map(|l| l.net.map_or_else(Style::default, &of))
                 .collect();
-            if styles.iter().all(|s| *s == styles[0]) {
+            if styles.contains(&Style::Square) {
+                Style::Square
+            } else if styles.iter().all(|s| *s == styles[0]) {
                 styles[0]
             } else {
                 Style::AnyAngle
@@ -531,6 +534,7 @@ fn lay_fans(
             let start = trial.start_at(pad_at, layer);
             let way = finish(trial, start, (layer, half), vec![pad_at, end], style).0;
             if way.len() >= 2
+                && style.allows(&way)
                 && trial
                     .in_the_way(start, layer, half, pad_at, &way[1..], end)
                     .is_none()
@@ -631,6 +635,9 @@ fn spine(
         }
         for leg in tries.into_iter().flatten() {
             let line = finish(router, open, (layer, half), band::pull(&leg), style).0;
+            if !style.allows(&line) {
+                continue;
+            }
             let length = path_length(&line);
             if best.as_ref().is_none_or(|(least, _, _)| length < *least) {
                 best = Some((length, layer, line));

@@ -1489,6 +1489,14 @@ Entries up to 2026-12-19 are in
 - `ecad-eval neat <run> --bundle <n>` tries it on boards already routed.
 - No saved field. Tests: `neaten/bundle/tests.rs`, `neaten/tests.rs`, `job/improve/tests.rs`, `copper_index`, `route`, the app's `improve_card` and `route_choice`, and the server's `routing.rs`.
 
+### 2026-12-29 — Tracks at 90° only
+
+- **Track angles** has a third choice, 0/90° (`band::Style::Square`; the class switch in Rules steps through all three, `Style::next`). It's strict: `Ready::shape` refuses a way with a slanting piece (`Style::allows`), so the connection is left open, and re-flow, pour stubs, buses and pushing aside hold to it too. A bus with any such net is laid square.
+- The band's finish for it is `band/square.rs`: two-piece bends as at 45°, and where a corner can't be reached so, a search along the lines that just clear the copper near the path, not a staircase. Maze, PathFinder and pushing search with level and upright steps alone (`engine::maze::Steps`).
+- Shorten, fewer turns, Re-route to match and the ghost know it. Neaten and bundles still take 45° routes only.
+- Routed afresh, each engine, Route and a short Improve, on the four samples and copies of 36Keys (2 and 4 layers): no slanting track, no Design Check error, and Route leaves as many open as at 45°. Tracks are 9 to 24% longer by Route. One engine alone left one connection of `macro-pad` open. The 45° copper measures the same as before (open, length, bends, vias), so no corpus run was made.
+- Drawing revision 6 (version 3): the new style value; an app from before can't open a drawing that uses it. Tests: `tests/square.rs`, `rematch.rs`, `format.rs`, `route/bends.rs`, the app's `edit_tests.rs`.
+
 ### 2026-12-29 — Shorts at a track's corner are found
 
 - 36Keys (2 layers), routed as far as Combine, came out with two nets' tracks on top of each other and nothing said so. A track's corner on another net's track, via or pad joined the two in one group (`board_copper/join.rs`), and the spacing check passes over what's joined. Every score uses that check, and a short is less track, so breeding kept it: a child has one board's nets laid on another's, and only the rules broken say which clash. Neater and the neat pass only handed it on.

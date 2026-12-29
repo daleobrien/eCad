@@ -241,7 +241,7 @@ fn unjogged(others: &[(f64, f64)]) -> Vec<Pt> {
     let (r, start) = past(others);
     let end = Pt::new(12.0, 4.0);
     let clear = |from: Pt, way: &[Pt]| r.in_the_way(start, TOP, HALF, from, way, end).is_none();
-    fewer_turns(jogged(), clear)
+    fewer_turns(jogged(), Style::Diagonal, clear)
 }
 
 #[test]
@@ -271,5 +271,5 @@ fn a_turn_that_saves_length_stays() {
     // Two turns round a corner cut at 45°: one would be longer.
     let cut = [(0.0, 0.0), (5.0, 0.0), (7.0, 2.0), (7.0, 8.0)].map(|(x, y)| Pt::new(x, y));
     let clear = |_: Pt, way: &[Pt]| way.len() == 1;
-    assert_eq!(fewer_turns(cut.to_vec(), clear), cut);
+    assert_eq!(fewer_turns(cut.to_vec(), Style::Diagonal, clear), cut);
 }

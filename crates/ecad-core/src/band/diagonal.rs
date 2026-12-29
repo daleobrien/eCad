@@ -8,7 +8,7 @@ use crate::geometry::Pt;
 use crate::route::{bends, Router, Start};
 
 /// How far ahead along the path a bend may reach, in corners.
-const REACH: usize = 48;
+pub(super) const REACH: usize = 48;
 
 /// The shortest step [`step_towards`] tries, millimetres.
 const LEAST_STEP: f64 = 0.02;

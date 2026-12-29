@@ -130,12 +130,15 @@ impl SheetView {
     }
 
     /// The Options card's Track angles row: every net class's tracks
-    /// drawn at 0, 45 and 90° only, or at any angle (a choice the drawing
-    /// keeps, in its classes' rules). Neither is lit when the classes
+    /// drawn at 0 and 90° only, at 45° too, or at any angle (a choice the
+    /// drawing keeps, in its classes' rules). Neither is lit when the classes
     /// differ (set one by one in the Rules card).
     pub(crate) fn angles_row(&self, cx: &mut Context<Self>) -> Div {
         let current = ecad_core::rules::board_style(&self.drawing);
         let choices = vec![
+            Choice::shown(choice_icon(Icon::Angles90), Some(Style::Square)).tip(
+                "0/90°: route every net in level and upright pieces only; one with no way like that is left open",
+            ),
             Choice::shown(choice_icon(Icon::Angles45), Some(Style::Diagonal))
                 .tip("0/45/90°: route every net in level, upright and 45° pieces"),
             Choice::shown(choice_icon(Icon::AnyAngle), Some(Style::AnyAngle))
@@ -152,6 +155,7 @@ impl SheetView {
     /// Draw every class's new tracks in `style` from now on (undoable).
     /// Suggestions worked out in the old style are put away.
     pub(crate) fn choose_board_style(&mut self, style: Style, cx: &mut Context<Self>) {
+        let was = ecad_core::rules::board_style(&self.drawing);
         let mut next = (*self.drawing).clone();
         if !ecad_core::rules::set_board_style(&mut next, style) {
             return;
@@ -159,7 +163,11 @@ impl SheetView {
         self.push_undo();
         self.drawing = Arc::new(next);
         self.file.dirty = true;
-        self.routing.loosened.angles = style == Style::AnyAngle;
+        self.routing.loosened.angles = match style {
+            Style::AnyAngle => true,
+            Style::Diagonal => was == Some(Style::Square),
+            Style::Square => false,
+        };
         self.forget_routing_found();
         cx.notify();
     }

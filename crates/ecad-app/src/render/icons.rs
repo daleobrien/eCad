@@ -68,6 +68,8 @@ pub enum Icon {
     PlaceByHand,
     /// A track in level, 45° and upright pieces.
     Angles45,
+    /// A track in level and upright pieces.
+    Angles90,
     /// A track at any angle.
     AnyAngle,
     /// A track pushing another into a bend round it: push copper aside.
@@ -227,6 +229,7 @@ impl Icon {
             Icon::TeardropOff => "Teardrops off",
             Icon::PlaceAuto => "Placed automatically",
             Icon::PlaceByHand => "Placed by hand",
+            Icon::Angles90 => "0/90° tracks",
             Icon::Angles45 => "0/45/90° tracks",
             Icon::AnyAngle => "Any-angle tracks",
             Icon::PushAside => "Push copper aside",
@@ -610,6 +613,7 @@ pub fn paint_icon(
         | Icon::PlaceAuto
         | Icon::PlaceByHand
         | Icon::Angles45
+        | Icon::Angles90
         | Icon::AnyAngle
         | Icon::PushAside
         | Icon::PushNot

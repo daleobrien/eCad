@@ -2,7 +2,7 @@
 //! New router on, a route in progress also shows what the chosen routing
 //! engine ([`ecad_core::engine`]) would do from its last corner to the pad
 //! it's heading for: the free space on the route's layer, its any-angle
-//! path, its 45° path and any vias. Nothing is added to the board; it's
+//! path, its 45° path (90° for a net drawn so) and any vias. Nothing is added to the board; it's
 //! there to compare with the route you draw.
 
 use std::cell::RefCell;
@@ -22,7 +22,7 @@ const VIA: f64 = 0.6;
 pub(crate) struct TopoGhost {
     /// The route's layer's free space: each triangle, and whether free.
     pub(crate) triangles: Vec<([Pt; 3], bool)>,
-    /// Its any-angle and 45° copper, or why there's no way.
+    /// Its any-angle copper and that at 45° (or 90°, for a net drawn so), or why there's no way.
     pub(crate) found: Result<(Banded, Banded), String>,
     /// The pad it's heading for.
     pub(crate) to: Pt,
@@ -57,7 +57,7 @@ impl TopoGhost {
 /// for.
 pub(crate) struct TopoCache {
     map: Option<Arc<Map>>,
-    key: Option<(Pt, Pt, CopperLayer, &'static str)>,
+    key: Option<(Pt, Pt, CopperLayer, &'static str, Style)>,
     ghost: Option<Rc<TopoGhost>>,
 }
 
@@ -89,13 +89,18 @@ impl SheetView {
         let cache = cell.as_mut()?;
         let map = cache.map.clone()?;
         let engine = self.route_engine();
-        let key = (from, to, layer, engine.id());
+        // Any angle is drawn as well as this one.
+        let style = match session.style {
+            Style::Square => Style::Square,
+            _ => Style::Diagonal,
+        };
+        let key = (from, to, layer, engine.id(), style);
         if cache.key != Some(key) {
             let setup = ecad_core::suggest::setup(&self.drawing)?;
             cache.key = Some(key);
             cache.ghost = Some(Rc::new(ghost(
                 (&map, router, &setup),
-                engine,
+                (engine, style),
                 layer,
                 from,
                 to,
@@ -144,10 +149,11 @@ impl SheetView {
 }
 
 /// `engine`'s way from `from` on `layer` to the pad at `to`, found by its
-/// finder (the topological one's, for an engine without stages).
+/// finder (the topological one's, for an engine without stages), at any
+/// angle and in `style`.
 fn ghost(
     (map, router, setup): (&Map, &Router, &Setup),
-    engine: &'static dyn RouteEngine,
+    (engine, style): (&'static dyn RouteEngine, Style),
     layer: CopperLayer,
     from: Pt,
     to: Pt,
@@ -167,7 +173,7 @@ fn ghost(
     let job = Job {
         router,
         setup,
-        style_of: &|_| Style::default(),
+        style_of: &|_| style,
     };
     let found = finder
         .find(&job, map, (from, on), (to, to_layers), Steer::default())
@@ -177,7 +183,7 @@ fn ghost(
             let half = map.half();
             (
                 band(router, start, half, &plan, Style::AnyAngle),
-                band(router, start, half, &plan, Style::Diagonal),
+                band(router, start, half, &plan, style),
             )
         });
     TopoGhost {

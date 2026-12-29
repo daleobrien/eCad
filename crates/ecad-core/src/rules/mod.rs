@@ -224,7 +224,7 @@ pub fn class_style(drawing: &Drawing, name: &str) -> Style {
 }
 
 /// How the new router draws every class's tracks, when they all agree
-/// (`None` when some are 45° and some any-angle): the board-wide choice.
+/// (`None` when they differ): the board-wide choice.
 pub fn board_style(drawing: &Drawing) -> Option<Style> {
     let mut styles = BaseClass::ALL
         .iter()

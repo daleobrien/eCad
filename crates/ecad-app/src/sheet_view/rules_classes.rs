@@ -1,6 +1,6 @@
 //! The Rules card's classes (the built-in ones, then the drawing's own,
 //! each based on one), each with its track width and gap and how the new
-//! router draws it (45° or any angle, narrow at tight pads or not), and, for
+//! router draws it (90°, 45° or any angle, narrow at tight pads or not), and, for
 //! a board made to its own minimums, those minimums typed in.
 
 use super::cards::icon_button;
@@ -53,12 +53,12 @@ impl SheetView {
         }
     }
 
-    /// How class `row` has the new router draw (45° or any angle), in bold
-    /// when `set` on the class itself; click to switch.
+    /// How class `row` has the new router draw (90°, 45° or any angle), in
+    /// bold when `set` on the class itself; click for the next.
     fn style_chip(&self, row: usize, set: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let name = self.class_name(row).unwrap_or_default();
         let shown = class_style(&self.drawing, &name).label();
-        let help = "How the new router draws this class's tracks: at 45° or any angle";
+        let help = "How the new router draws this class's tracks: at 90° only, at 45° too, or at any angle; click for the next";
         self.chip(
             ("rules-class-style", row),
             shown,

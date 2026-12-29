@@ -643,6 +643,17 @@ fn revision_four_of_version_three_keeps_corners_rounded() {
 }
 
 #[test]
+fn drawing_version_three_revision_six_keeps_square_tracks() {
+    use ecad_core::band::Style;
+    use ecad_core::rules::class_style;
+    let drawing = round_trips("drawing-v3-r6.json");
+    assert_eq!(class_style(&drawing, "Ground"), Style::Square);
+    assert_eq!(class_style(&drawing, "Clock"), Style::AnyAngle);
+    let before = read_drawing(&fixture("drawing-v3-r5.json")).unwrap();
+    assert_eq!(class_style(&before, "Ground"), Style::Diagonal);
+}
+
+#[test]
 fn a_view_from_before_the_routing_options_has_them_open() {
     use ecad_core::model::Cards;
     let cards: Cards = serde_json::from_str(r#"{"connections": false}"#).unwrap();

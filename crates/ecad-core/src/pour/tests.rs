@@ -164,3 +164,56 @@ fn signal_fills_before_power_before_ground() {
     assert!(kind_priority(BaseClass::Signal) > kind_priority(BaseClass::Power));
     assert!(kind_priority(BaseClass::Power) > kind_priority(BaseClass::Ground));
 }
+
+#[test]
+fn a_pour_in_two_pieces_keeps_clear_in_both() {
+    // A board shaped like a U, a pour across both its arms.
+    let mut b = board(vec![Zone {
+        outline: [(0.0, 10.0), (20.0, 10.0), (20.0, 20.0), (0.0, 20.0)]
+            .map(|(x, y)| Pt::new(x, y))
+            .to_vec(),
+        keep_islands: true,
+        ..Zone::new("GND", CopperLayer::Top)
+    }]);
+    b.outline = [
+        (0.0, 0.0),
+        (20.0, 0.0),
+        (20.0, 20.0),
+        (13.0, 20.0),
+        (13.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 20.0),
+        (0.0, 20.0),
+    ]
+    .map(|(x, y)| Pt::new(x, y))
+    .to_vec();
+    let pads = vec![
+        pad("R1", 3.5, 15.0, 1),
+        pad("R2", 16.5, 15.0, 1),
+        pad("R3", 16.5, 12.0, 0),
+    ];
+    let f = &fill(&b, copper(pads, Vec::new(), Vec::new()), vec![Some(0)])[0];
+    assert_eq!(f.shapes.len(), 2);
+    for x in [3.5, 16.5] {
+        assert!(!filled_at(f, x, 15.0), "over the pad at {x}");
+        assert!(filled_at(f, x, 17.0));
+    }
+    // Its own pad, joined by a spoke.
+    assert!(filled_at(f, 16.5, 12.0));
+}
+
+#[test]
+fn a_pour_drawn_from_its_pads_middle_stays() {
+    // The pad's middle is a corner of the pour, or on a side of it.
+    for (x, y) in [(5.0, 5.0), (5.0, 7.0), (12.0, 9.0), (8.0, 12.0)] {
+        let b = board(vec![Zone {
+            outline: [(5.0, 5.0), (12.0, 5.0), (12.0, 12.0), (5.0, 12.0)]
+                .map(|(x, y)| Pt::new(x, y))
+                .to_vec(),
+            ..Zone::new("GND", CopperLayer::Top)
+        }]);
+        let c = copper(vec![pad("R1", x, y, 0)], Vec::new(), Vec::new());
+        let f = &fill(&b, c, vec![Some(0)])[0];
+        assert!(filled_at(f, 9.0, 8.0), "from the pad at {x}, {y}");
+    }
+}

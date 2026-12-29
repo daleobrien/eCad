@@ -1432,3 +1432,12 @@ Entries up to 2026-12-19 are in
 - `core`, Route and Improve, 1,000 steps (`speed-after` → `maps-after`): the same copper in 101 of 104 lines. The others tip at a corner a step away, and come out the same at 1, 3 and more threads. Improve: `control_board` 5 → 0 open, `zx-multisound` 144 → 146 open, both stopped by the budget. Route: `Pi5_M2_Hat` 0.17 mm longer, which is why `compare` says worse there, at a quality ratio of 1.000. None breaks a rule. `baseline.json` isn't written again: it's at 5,000 steps.
 - What's left of a map is the last putting together and the triangulation, about half each.
 - No saved field. Tests: `topo/cutout.rs`, against cutting it all at once.
+
+### 2026-12-29 — Pours keep what a route didn't change
+
+- A pour near a new track was filled whole again, 58% of Improve on 36Keys. It's now cut as free space is, by clusters and tiles that are kept: `topo/cutout.rs` is `pour/cutout.rs`, for both, and takes an area of several shapes with holes. A fill was three overlays, one for the spokes and one to join them on; it's one now, the rings round its own pads being cut out but for the spokes. Its grid's edges are whole 16 mm, so one contour more doesn't move it and lose what's kept.
+- At 12 threads: Improve on 36Keys 13.0 → 6.8 s, `anotter-sensor-hub` 4.9 → 3.4 s, `BLDCM-Power` 6.5 → 5.4 s; Route on 36Keys 4.2 → 3.5 s, `Cyclometer_v1` 6.6 → 6.4 s. The same copper on all five, and a little less memory.
+- 26,010 fills on the 235 corpus boards, made both ways: the same to rounding (an edge 2e-6 mm away on average at worst), but for one speck. `16Ch-Sensor-Hub` has a keep-out that crosses itself, and the part that winds backwards cancelled another net's room, leaving 0.0016 mm² of copper in both. Tiles don't; a small cluster still can.
+- A pad's middle right on a pour's edge now counts as reached (within 1e-6 mm). Which side of it was rounding, and the pour could go as an island.
+- `core`, Route and Improve, 1,000 steps (`maps-after` → `pours-after`): the same copper in 101 of 104 lines, and no rule broken. `sc14cvmdect-devboard`, both, has 3 connections fewer to make: a pour's edge already joins them. `minuet`, Route, 7 → 10 open, so `compare` says worse (open ratio 1.006); it tips where the budget stops it, and at 3,000 steps the copper is the same, 7 open. `baseline.json` isn't written again.
+- No saved field. Tests: `pour/cutout.rs`, and in `pour/tests.rs` a pour in two pieces and one drawn from its pad's middle.

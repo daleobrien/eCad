@@ -3,13 +3,15 @@
 //! reaches its area counts, and [`FillMemo`] keeps a pour's last fill while
 //! that stays the same (a board being routed refills after each route). On a
 //! board of many pours nearly all stay the same, so what's too far from one
-//! is left out before its shape is made ([`Near`]).
+//! is left out before its shape is made ([`Near`]). One filled again keeps
+//! the parts of it nothing new is near ([`super::cutout`]).
 
 use std::collections::HashMap;
 
 use i_overlay::core::overlay_rule::OverlayRule;
 use uuid::Uuid;
 
+use super::cutout::{cut_out, less, steady_grid};
 use super::outlines::{
     capsule, circle, edge_strips, grown_rectangle, overlay, polygon, shape_area, shape_contains,
     spoke, Contour,
@@ -17,7 +19,7 @@ use super::outlines::{
 use super::{outline_of, Fill, SPOKE};
 use crate::board::{Board, Zone};
 use crate::board_copper::{BoardCopper, PadSite};
-use crate::geometry::Pt;
+use crate::geometry::{Geometry, Pt};
 use crate::pad_polygon::room_round;
 use crate::rules::NetLimits;
 
@@ -134,7 +136,6 @@ pub(super) fn fill_zone(
     }
     others.retain(|c| meets(c, reach));
     rings.retain(|c| meets(c, reach));
-    let keep_out: Vec<Contour> = others.iter().chain(&rings).cloned().collect();
     // Thermal spokes from its own pads out into the fill.
     let width = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
     let spoke_shapes: Vec<Contour> = own_pads
@@ -152,8 +153,8 @@ pub(super) fn fill_zone(
         layer,
         net,
         area,
-        keep_out,
         others,
+        rings,
         spokes: spoke_shapes,
         anchors,
     };
@@ -177,10 +178,11 @@ struct Inputs {
     net: Option<usize>,
     /// Where it may fill.
     area: Shapes,
-    /// What it keeps clear of, its own pads' rings with the rest.
-    keep_out: Vec<Contour>,
-    /// What its spokes keep clear of: other nets' copper and the pours above.
+    /// What it and its spokes keep clear of: other nets' copper and the
+    /// pours above.
     others: Vec<Contour>,
+    /// The room round its own pads, but for the spokes.
+    rings: Vec<Contour>,
     spokes: Vec<Contour>,
     /// What a piece must reach to stay; `None` when islands are kept.
     anchors: Option<Vec<Pt>>,
@@ -267,24 +269,26 @@ fn fill_from(zone: &Zone, inputs: &Inputs) -> Fill {
         layer,
         net,
         area,
-        keep_out,
         others,
+        rings,
         spokes,
         anchors,
     } = inputs;
-    let mut filled: Shapes = overlay(area, keep_out, OverlayRule::Difference);
-    // The spokes, kept clear of everything else.
-    if !spokes.is_empty() {
-        let spokes: Shapes = overlay(&vec![spokes.clone()], others, OverlayRule::Difference);
-        let spokes: Shapes = overlay(&spokes, area, OverlayRule::Intersect);
-        filled = overlay(&filled, &spokes, OverlayRule::Union);
-    }
+    let area: Vec<Contour> = area.concat();
+    let every = area.iter().chain(others).chain(rings).chain(spokes);
+    let grid = steady_grid(every);
+    // Its rings are cut out but where a spoke crosses them, and the rest
+    // wherever it is, spoke or not. The rings and spokes stay as they are
+    // while a board is routed.
+    let mut clip = others.clone();
+    clip.extend(less(grid.clone(), rings, spokes));
+    let mut filled: Shapes = cut_out(grid, &area, &clip);
 
     // Islands: pieces that reach none of its pads, tracks or vias.
     let mut islands = 0;
     if let Some(anchors) = anchors {
         let before = filled.len();
-        filled.retain(|shape| anchors.iter().any(|a| shape_contains(shape, *a)));
+        filled.retain(|shape| anchors.iter().any(|a| reaches(shape, *a)));
         islands = before - filled.len();
     }
 
@@ -306,6 +310,18 @@ fn fill_from(zone: &Zone, inputs: &Inputs) -> Fill {
         islands,
         area,
     }
+}
+
+/// Whether a piece of fill reaches `p`: it's in it, or on its edge, where
+/// which side it falls is down to rounding.
+fn reaches(shape: &[Contour], p: Pt) -> bool {
+    /// A few steps of the grid fills are worked out on, millimetres.
+    const ON: f64 = 1e-6;
+    let on_edge = |c: &Contour| {
+        let point = |i: usize| Pt::new(c[i % c.len()][0], c[i % c.len()][1]);
+        (0..c.len()).any(|i| Geometry::distance_to_segment(p, point(i), point(i + 1)) < ON)
+    };
+    shape_contains(shape, p) || shape.iter().any(on_edge)
 }
 
 /// The box round `contours`, as (least x, least y, most x, most y); `None`

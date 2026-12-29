@@ -10,6 +10,7 @@
 //! others. Filling is plain data in, plain data out, so the app can run it
 //! away from the screen ([`fill_board`]).
 
+pub(crate) mod cutout;
 mod fill;
 pub(crate) mod outlines;
 pub use fill::FillMemo;

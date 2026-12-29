@@ -14,9 +14,10 @@
 //!   clear" (`ON`, `MEET`, `NEAR`, `CLEAR`, `ROOM`, `KEEPOUT_ROOM`,
 //!   `ON_ROOM`, `STAND_OFF`, `LEAST_STEP`): changing one fixes
 //!   or breaks geometry, it doesn't price a choice.
-//! - Memo and table sizes (`SPACES_KEPT`, `MARK_KEYS`, `CORNERS_KEPT`), and how many
-//!   tries Improve makes at once (`AHEAD`): they change speed, not the copper.
-//!   So does free space's `TILE`, but for a corner a step of the grid away.
+//! - Memo and table sizes (`SPACES_KEPT`, `MARK_KEYS`, `CORNERS_KEPT`), and
+//!   how many tries Improve makes at once (`AHEAD`): they change speed, not
+//!   the copper. So does `TILE`, free space's and pours', but for a corner a
+//!   step of the grid away.
 //! - Shares of the progress bar (`BUS_SHARE`, `MCTS_SHARE`, `MEND_SHARE`,
 //!   `PATHFINDER_SHARE`, `RE_LAY_SHARE`) and limits of
 //!   ways the eval's routers don't run alone: the bus (`BUS_SPARE`,

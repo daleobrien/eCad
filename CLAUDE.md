@@ -89,7 +89,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Names that don't say where they live
 
-- Routing: `topo/` (the new router's map; `cutout.rs` cuts copper's room out of a layer, keeping what a route didn't change), `engine/` (engines: Topological,
+- Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
   Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`; `neck.rs` narrow ends at tight pads, `overlap.rs` a via in pads overlapping on opposite faces, `share.rs` a route ended at its net's via to save one,
   `cost.rs` what a routing costs, `along.rs` a route by a given way),
   `request/` (one connection asked for, and `why.rs`, why it can't be routed), `suggest/`
@@ -104,6 +104,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `band/` (rubber band), `route/` (click routing), `copper_index/`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.
+- Copper's room cut out of a layer's free space or a pour, keeping what a route didn't change: `pour/cutout.rs`.
 - How neat tracks look: `neat.rs` (N1), its weights in `tuning.rs`; `suggest/improve/play.rs` is what could move for nothing.
 - LCSC numbers in the BOM: `gerber/lcsc.rs`, its dated table `gerber/lcsc.txt`.
 - Library search: `part_search.rs` (what a part is found by, and plain passives offered with the value typed), shown by `sheet_view/library_search.rs`.

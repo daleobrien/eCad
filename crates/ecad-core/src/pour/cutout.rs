@@ -1,18 +1,18 @@
-//! What's left of a layer once the room copper needs is cut out of it
-//! ([`cut_out`]). A route laid changes a little of that, so what it hasn't
-//! come near is kept and used again.
+//! What's left of an area once the room copper needs is cut out of it
+//! ([`cut_out`]): a layer's free space, or a pour. A route laid changes a
+//! little of that, so what it hasn't come near is kept and used again.
 //!
 //! The contours to cut are put in clusters: those that meet, straight or
-//! through others. A cluster is cut on its own, and its holes kept
-//! ([`Kept`]) by what it's made of. One with many contours, most often what
-//! joins the board's edge, is first added up by tiles ([`TILE`]), each kept
-//! as well, so a contour more costs its own tile and putting the tiles
+//! through others or the area's border. A cluster is cut on its own, and its
+//! holes kept ([`Kept`]) by what it's made of. One with many contours, most
+//! often what joins the border, is first added up by tiles ([`TILE`]), each
+//! kept as well, so a contour more costs its own tile and putting the tiles
 //! together, which have far fewer corners than what they're made of.
 //!
-//! All of it is worked out on the one grid `i_overlay` would use for the
-//! whole layer, so a corner is where cutting it all at once puts it, or a
-//! step of the grid (about 1e-7 mm) away where tiles were put together. The
-//! contours come in the same order too: the order decides the triangulation
+//! All of it is worked out on one [`Grid`], so a corner is where cutting it
+//! all at once on that puts it, or a step of the grid (about 1e-7 mm) away
+//! where tiles were put together. The contours come in the order
+//! `i_overlay` gives them too: it decides the triangulation of a free space
 //! where there's more than one.
 
 use std::collections::{BTreeMap, HashMap};
@@ -25,13 +25,31 @@ use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::core::solver::{Precision, Solver, Strategy};
 use i_overlay::float::overlay::FloatOverlay;
 use i_overlay::i_float::adapter::FloatPointAdapter;
+use i_overlay::i_float::float::rect::FloatRect;
 
+use super::outlines::{shape_contains, signed_area, Contour};
 use crate::geometry::Pt;
-use crate::pour::outlines::{shape_contains, signed_area, Contour};
 use crate::threads::lock;
 
 /// Where `i_overlay` puts points: whole numbers, so many to a millimetre.
-type Grid = FloatPointAdapter<[f64; 2], i32>;
+pub(crate) type Grid = FloatPointAdapter<[f64; 2], i32>;
+
+/// The grid `i_overlay` would use to cut `clip` out of `area`.
+pub(crate) fn grid_round(area: &[Contour], clip: &[Contour]) -> Grid {
+    Grid::with_iter_conservative(area.iter().chain(clip).flatten())
+}
+
+/// A grid for `contours` that stays as it is when one more goes a little
+/// further: what's kept is on one grid, so is lost with it.
+pub(crate) fn steady_grid<'a>(contours: impl Iterator<Item = &'a Contour>) -> Grid {
+    let [x0, y0, x1, y1] = contours.map(bounds).reduce(around).unwrap_or_default();
+    let (least, most) = (
+        |v: f64| (v / STEADY).floor() * STEADY,
+        |v: f64| (v / STEADY).ceil() * STEADY,
+    );
+    let rect = FloatRect::new(least(x0), most(x1), least(y0), most(y1));
+    Grid::new_conservative(rect.unwrap_or_else(|_| FloatRect::zero()))
+}
 
 /// Contours nearer than this count as meeting, millimetres: many steps of
 /// the grid.
@@ -39,6 +57,9 @@ const NEAR: f64 = 1e-5;
 
 /// How far outside a cluster the box it's cut from is, millimetres.
 const ROUND: f64 = 1e-4;
+
+/// What a [`steady_grid`]'s edges are whole numbers of, millimetres.
+const STEADY: f64 = 16.0;
 
 /// The side of a tile, millimetres. From 2.5 to 10 it's much the same.
 const TILE: f64 = 5.0;
@@ -49,35 +70,66 @@ const FEW: usize = 16;
 /// The most corners kept, about, twice over ([`Kept`]): 16 MB each.
 const CORNERS_KEPT: usize = 1_000_000;
 
-/// What's left of `board` with `clip` cut out of it, filled by non-zero
-/// winding: the outlines anticlockwise, each followed by its holes,
-/// clockwise. The first `strips` of `clip` are those along the board's edge.
-/// In `clip` a hole comes after the outline it's in.
-pub(super) fn cut_out(board: &Contour, clip: &[Contour], strips: usize) -> Vec<Contour> {
-    if board.is_empty() {
+/// What's left of `area` with `clip` cut out of it, both filled by non-zero
+/// winding, as shapes: an outline, anticlockwise, then its holes, clockwise.
+/// `area` is shapes too, one after another, that don't meet. In `clip` a
+/// hole comes after the outline it's in.
+pub(crate) fn cut_out(grid: Grid, area: &[Contour], clip: &[Contour]) -> Vec<Vec<Contour>> {
+    if area.is_empty() {
         return Vec::new();
     }
-    let grid = Grid::with_iter_conservative(board.iter().chain(clip.iter().flatten()));
-    let pieces: Vec<Piece> = clip.iter().map(Piece::new).collect();
-    let cutter = Cutter {
-        board,
-        key: [grid.offset(), [grid.dir_scale(), 0.0]]
-            .iter()
-            .chain(board)
-            .flatten()
-            .fold(Mark::default(), |mark, v| mark.and(v.to_bits())),
-        grid,
-    };
+    // The border's sides first, only to say what meets them.
+    let sides: Vec<Contour> = area.iter().flat_map(sides).collect();
+    let border = sides.len();
+    let mut pieces: Vec<Piece> = sides.iter().map(Piece::side).collect();
+    pieces.extend(clip.iter().map(Piece::new));
+    let cutter = Cutter::new(grid, area);
     let mut out: Vec<Contour> = Vec::new();
-    for (first, cluster) in clusters(&pieces, strips) {
-        let at_edge = first < strips;
-        // One clear of the edge is all on the board, or all off it.
-        if !at_edge && !cutter.on_board(pieces[first].contour) {
+    for (first, mut cluster) in clusters(&pieces, border) {
+        if first < border {
+            cluster.drain(..border);
+            out.extend(cutter.cut_area(&cluster).iter().cloned());
+        } else if cutter.in_area(pieces[first].contour) {
+            // One clear of the border is all in the area, or all out of it.
+            out.extend(cutter.cut_inside(&cluster).iter().cloned());
+        }
+    }
+    in_shapes(out)
+}
+
+/// What's left of `subject`, contours that may meet, with `clip` cut out of
+/// it: outlines, each followed by its holes. Kept as in [`cut_out`].
+pub(crate) fn less(grid: Grid, subject: &[Contour], clip: &[Contour]) -> Vec<Contour> {
+    let pieces: Vec<Piece> = subject.iter().chain(clip).map(Piece::new).collect();
+    let cutter = Cutter::new(grid, &[]);
+    let mut out = Vec::new();
+    for (_, cluster) in clusters(&pieces, 0) {
+        // In a cluster they're in order still, the subject's first.
+        let is_subject = |p: &&Piece| {
+            subject
+                .as_ptr_range()
+                .contains(&std::ptr::from_ref(p.contour))
+        };
+        let (of, by): (Vec<&Piece>, Vec<&Piece>) = cluster.into_iter().partition(is_subject);
+        if of.is_empty() {
             continue;
         }
-        out.extend(cutter.cut(&cluster, at_edge).iter().cloned());
+        let key = cutter
+            .key(What::Less, &of)
+            .with(cutter.key(What::Less, &by));
+        let made = kept(key, || {
+            let (of, by) = (of.iter().map(|p| p.contour), by.iter().map(|p| p.contour));
+            cutter.overlay(of, by, OverlayRule::Difference)
+        });
+        out.extend(made.iter().cloned());
     }
-    in_order(out)
+    out
+}
+
+/// The sides of `contour`, each as its two ends.
+fn sides(contour: &Contour) -> impl Iterator<Item = Contour> + '_ {
+    let n = contour.len();
+    (0..n).map(move |i| vec![contour[i], contour[(i + 1) % n]])
 }
 
 /// A contour to cut, and what's asked of it over and over.
@@ -92,12 +144,9 @@ struct Piece<'a> {
 
 impl<'a> Piece<'a> {
     fn new(contour: &'a Contour) -> Self {
-        let none = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
         Self {
             contour,
-            bounds: contour
-                .iter()
-                .fold(none, |b, p| around(b, [p[0], p[1], p[0], p[1]])),
+            bounds: bounds(contour),
             convex: is_convex(contour),
             mark: contour
                 .iter()
@@ -105,6 +154,16 @@ impl<'a> Piece<'a> {
                 .fold(Mark::default().and(contour.len() as u64), |mark, v| {
                     mark.and(v.to_bits())
                 }),
+        }
+    }
+
+    /// A side of the area's border: with no inside, it's convex.
+    fn side(ends: &'a Contour) -> Self {
+        Self {
+            contour: ends,
+            bounds: bounds(ends),
+            convex: true,
+            mark: Mark::default(),
         }
     }
 
@@ -124,6 +183,14 @@ impl<'a> Piece<'a> {
         let at = |a: f64, b: f64| ((a + b) / 2.0 / TILE).floor() as i64;
         (at(x0, x1), at(y0, y1))
     }
+}
+
+/// The box round `contour`.
+fn bounds(contour: &Contour) -> [f64; 4] {
+    let none = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    contour
+        .iter()
+        .fold(none, |b, p| around(b, [p[0], p[1], p[0], p[1]]))
 }
 
 /// The box round two.
@@ -162,11 +229,11 @@ fn beyond_a_side(convex: &Contour, other: &Contour) -> bool {
 }
 
 /// `pieces` in clusters, each by the place of its first and in order; the
-/// first `strips` are in one.
-fn clusters<'a, 'b>(pieces: &'b [Piece<'a>], strips: usize) -> BTreeMap<usize, Vec<&'b Piece<'a>>> {
+/// first `border` are in one.
+fn clusters<'a, 'b>(pieces: &'b [Piece<'a>], border: usize) -> BTreeMap<usize, Vec<&'b Piece<'a>>> {
     // Each piece's way to the first of its cluster.
     let mut up: Vec<usize> = (0..pieces.len())
-        .map(|i| if i < strips { 0 } else { i })
+        .map(|i| if i < border { 0 } else { i })
         .collect();
     fn first(up: &mut [usize], mut i: usize) -> usize {
         while up[i] != i {
@@ -197,49 +264,75 @@ fn clusters<'a, 'b>(pieces: &'b [Piece<'a>], strips: usize) -> BTreeMap<usize, V
 }
 
 struct Cutter<'a> {
-    board: &'a Contour,
+    area: &'a [Contour],
     grid: Grid,
-    /// Names the board and the grid.
+    /// Names the grid.
     key: Mark,
 }
 
 /// What a kept shape is.
 #[derive(Clone, Copy)]
 enum What {
-    Cluster,
-    AtEdge,
+    /// The holes a cluster makes, and what's free inside them.
+    Inside,
+    /// What a cluster on the border leaves of the area.
+    Area,
+    /// A tile's contours added up.
     Tile,
+    /// What [`less`] leaves.
+    Less,
 }
 
-impl Cutter<'_> {
-    fn on_board(&self, contour: &Contour) -> bool {
-        let board = std::slice::from_ref(self.board);
-        contour
-            .first()
-            .is_some_and(|p| shape_contains(board, Pt::new(p[0], p[1])))
+impl<'a> Cutter<'a> {
+    fn new(grid: Grid, area: &'a [Contour]) -> Self {
+        let [x, y] = grid.offset();
+        let key = [x, y, grid.dir_scale()];
+        Self {
+            area,
+            key: key
+                .iter()
+                .fold(Mark::default(), |mark, v| mark.and(v.to_bits())),
+            grid,
+        }
+    }
+
+    /// Whether where `contour` starts is in the area: in one of its shapes,
+    /// so in an odd number of their contours.
+    fn in_area(&self, contour: &Contour) -> bool {
+        let Some(&[x, y]) = contour.first() else {
+            return false;
+        };
+        let round = |c: &&Contour| shape_contains(std::slice::from_ref(*c), Pt::new(x, y));
+        self.area.iter().filter(round).count() % 2 == 1
     }
 
     fn key(&self, what: What, pieces: &[&Piece]) -> Mark {
-        let start = self.key.and(what as u64);
+        let start = self.key.and(what as u64).and(pieces.len() as u64);
         pieces.iter().fold(start, |mark, p| mark.with(p.mark))
     }
 
-    /// What `cluster` leaves: the holes it makes and what's free inside
-    /// them, or with `at_edge` what's left of the board.
-    fn cut(&self, cluster: &[&Piece], at_edge: bool) -> Arc<Vec<Contour>> {
-        let what = if at_edge { What::AtEdge } else { What::Cluster };
-        kept(self.key(what, cluster), || {
+    /// What `cluster`, all that meets the border, leaves of the area.
+    fn cut_area(&self, cluster: &[&Piece]) -> Arc<Vec<Contour>> {
+        let area = self.area.iter().map(Piece::new);
+        let key = area.fold(self.key(What::Area, cluster), |mark, p| mark.with(p.mark));
+        kept(key, || {
             let parts = self.parts(cluster);
             let clip = parts.iter().flat_map(|part| part.iter());
-            if at_edge {
-                return self.overlay(self.board, clip, OverlayRule::Difference);
-            }
+            self.overlay(self.area.iter(), clip, OverlayRule::Difference)
+        })
+    }
+
+    /// The holes `cluster` makes well inside the area, and what's free in them.
+    fn cut_inside(&self, cluster: &[&Piece]) -> Arc<Vec<Contour>> {
+        kept(self.key(What::Inside, cluster), || {
+            let parts = self.parts(cluster);
+            let clip = parts.iter().flat_map(|part| part.iter());
             // Cut from a box round it, which comes first and is left out.
             let boxes = cluster.iter().map(|p| p.bounds);
             let [x0, y0, x1, y1] = boxes.reduce(around).unwrap_or_default();
             let (x0, y0, x1, y1) = (x0 - ROUND, y0 - ROUND, x1 + ROUND, y1 + ROUND);
             let round = vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-            let mut left = self.overlay(&round, clip, OverlayRule::Difference);
+            let mut left = self.overlay([&round].into_iter(), clip, OverlayRule::Difference);
             left.drain(..1.min(left.len()));
             left
         })
@@ -267,7 +360,7 @@ impl Cutter<'_> {
                 1 => as_they_are(&pieces),
                 _ => kept(self.key(What::Tile, &pieces), || {
                     let all = pieces.iter().map(|p| p.contour);
-                    self.overlay(&Vec::new(), all, OverlayRule::Union)
+                    self.overlay(all, std::iter::empty(), OverlayRule::Union)
                 }),
             })
             .collect()
@@ -275,50 +368,64 @@ impl Cutter<'_> {
 
     fn overlay<'c>(
         &self,
-        subject: &Contour,
+        subject: impl Iterator<Item = &'c Contour>,
         clip: impl Iterator<Item = &'c Contour>,
         rule: OverlayRule,
     ) -> Vec<Contour> {
         let solver = Solver::with_strategy_and_precision(Strategy::Frag, Precision::HIGH);
         let grid = self.grid.clone();
-        let subject = FloatOverlay::<[f64; 2]>::new_custom(grid, Default::default(), solver, 0)
-            .unsafe_add_contour(subject, ShapeType::Subject);
-        clip.fold(subject, |all, c| all.unsafe_add_contour(c, ShapeType::Clip))
-            .overlay(rule, FillRule::NonZero)
+        let mut all = FloatOverlay::<[f64; 2]>::new_custom(grid, Default::default(), solver, 0);
+        for contour in subject {
+            all = all.unsafe_add_contour(contour, ShapeType::Subject);
+        }
+        for contour in clip {
+            all = all.unsafe_add_contour(contour, ShapeType::Clip);
+        }
+        all.overlay(rule, FillRule::NonZero)
             .into_iter()
             .flatten()
             .collect()
     }
 }
 
-/// `contours` as `i_overlay` gives them: outlines by their leftmost point,
-/// each followed by the holes in it, by theirs.
-fn in_order(contours: Vec<Contour>) -> Vec<Contour> {
+/// `contours` as the shapes `i_overlay` gives: by the leftmost point of
+/// their outlines, each with the holes in it, by theirs.
+fn in_shapes(contours: Vec<Contour>) -> Vec<Vec<Contour>> {
     let leftmost = |c: &Contour| {
         let points = c.iter().copied();
         points
             .min_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])))
             .unwrap_or_default()
     };
-    let mut all: Vec<([f64; 2], Contour)> =
-        contours.into_iter().map(|c| (leftmost(&c), c)).collect();
-    all.sort_by(|(a, _), (b, _)| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    let mut all: Vec<([f64; 2], f64, Contour)> = contours
+        .into_iter()
+        .map(|c| (leftmost(&c), signed_area(&c), c))
+        .collect();
+    all.sort_by(|(a, ..), (b, ..)| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
     let (outlines, holes): (Vec<_>, Vec<_>) =
-        all.into_iter().partition(|(_, c)| signed_area(c) >= 0.0);
-    let areas: Vec<f64> = outlines.iter().map(|(_, c)| signed_area(c)).collect();
-    let mut shapes: Vec<Vec<Contour>> = outlines.into_iter().map(|(_, c)| vec![c]).collect();
-    for (at, hole) in holes {
-        // The smallest it's in.
-        let p = Pt::new(at[0], at[1]);
-        let round = (0..shapes.len())
-            .filter(|_| shapes.len() > 1)
-            .filter(|i| shape_contains(&shapes[*i][..1], p))
-            .min_by(|a, b| areas[*a].total_cmp(&areas[*b]));
-        if let Some(shape) = shapes.get_mut(round.unwrap_or(0)) {
-            shape.push(hole);
+        all.into_iter().partition(|(_, area, _)| *area >= 0.0);
+    // The outlines a hole may be in, the smallest first.
+    let mut by_size: Vec<(usize, f64, [f64; 4])> = outlines
+        .iter()
+        .enumerate()
+        .map(|(i, (_, area, c))| (i, *area, bounds(c)))
+        .collect();
+    by_size.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let mut shapes: Vec<Vec<Contour>> = outlines.into_iter().map(|(.., c)| vec![c]).collect();
+    for ([x, y], _, hole) in holes {
+        let boxed = by_size
+            .iter()
+            .filter(|(.., [x0, y0, x1, y1])| x >= *x0 && x <= *x1 && y >= *y0 && y <= *y1);
+        let mut boxed = boxed.map(|(i, ..)| *i).peekable();
+        // It's in one of them: the last needn't be asked, most often the
+        // largest by far.
+        let within = std::iter::from_fn(|| boxed.next().map(|i| (i, boxed.peek().is_none())))
+            .find(|(i, last)| *last || shape_contains(&shapes[*i][..1], Pt::new(x, y)));
+        if let Some((i, _)) = within {
+            shapes[i].push(hole);
         }
     }
-    shapes.into_iter().flatten().collect()
+    shapes
 }
 
 /// Names contours by every bit of their corners. 128 bits, so no two of the
@@ -340,9 +447,9 @@ impl Mark {
     }
 }
 
-/// Clusters and tiles worked out, for every router: what each is depends on
-/// its [`Mark`] and nothing else. When there are enough, those not asked for
-/// since the last time there were are let go.
+/// Clusters and tiles worked out, for every router and pour: what each is
+/// depends on its [`Mark`] and nothing else. When there are enough, those not
+/// asked for since the last time there were are let go.
 #[derive(Default)]
 struct Kept {
     new: HashMap<Mark, Arc<Vec<Contour>>>,
@@ -386,8 +493,8 @@ fn kept(key: Mark, make: impl FnOnce() -> Vec<Contour>) -> Arc<Vec<Contour>> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::outlines::{capsule, circle, edge_strips, overlay, polygon};
     use super::*;
-    use crate::pour::outlines::{capsule, circle, edge_strips, overlay, polygon};
     use crate::random::Random;
 
     fn board() -> Vec<Pt> {
@@ -412,6 +519,12 @@ mod tests {
         clip
     }
 
+    /// What's left of the board with `clip` cut out.
+    fn left_by(clip: &[Contour]) -> Vec<Contour> {
+        let board = [polygon(&board())];
+        cut_out(grid_round(&board, clip), &board, clip).concat()
+    }
+
     fn at_once(clip: &Vec<Contour>) -> Vec<Contour> {
         let board = vec![vec![polygon(&board())]];
         overlay(&board, clip, OverlayRule::Difference).concat()
@@ -427,7 +540,7 @@ mod tests {
         for n in [0, 1, 5, 12] {
             for _ in 0..20 {
                 let clip = copper(&mut random, n, 2.0);
-                let left = cut_out(&polygon(&board()), &clip, 4);
+                let left = left_by(&clip);
                 assert_eq!(left, at_once(&clip), "{n} pieces");
             }
         }
@@ -441,7 +554,7 @@ mod tests {
             // Then a piece more at a time, as routes are laid.
             for _ in 0..8 {
                 clip.extend(copper(&mut random, 2, 6.0).split_off(4));
-                let left = cut_out(&polygon(&board()), &clip, 4);
+                let left = left_by(&clip);
                 let expected = at_once(&clip);
                 assert!((area(&left) - area(&expected)).abs() < 1e-4);
                 let near = |a: &Contour, p: Pt| {
@@ -477,7 +590,7 @@ mod tests {
         clip.extend([circle(Pt::new(20.0, 15.0), 9.0), hole]);
         clip.push(circle(Pt::new(20.0, 15.0), 1.0));
         clip.extend((0..20).map(|i| circle(Pt::new(13.0 + f64::from(i) * 0.1, 15.0), 0.5)));
-        let left = cut_out(&polygon(&board()), &clip, 4);
+        let left = left_by(&clip);
         assert!((area(&left) - area(&at_once(&clip))).abs() < 1e-4);
         assert!(shape_in(&left, Pt::new(20.0, 17.0)));
         assert!(!shape_in(&left, Pt::new(20.0, 15.0)));
@@ -487,8 +600,53 @@ mod tests {
     #[test]
     fn copper_off_the_board_leaves_it_whole() {
         let mut clip = edge_strips(&board(), 0.4);
-        let bare = cut_out(&polygon(&board()), &clip, 4);
+        let bare = left_by(&clip);
         clip.push(circle(Pt::new(60.0, 15.0), 1.0));
-        assert_eq!(cut_out(&polygon(&board()), &clip, 4).len(), bare.len());
+        assert_eq!(left_by(&clip).len(), bare.len());
+    }
+
+    #[test]
+    fn what_is_cut_from_contours_that_meet_is_as_cut_at_once() {
+        let mut random = Random(3);
+        for n in [1, 6, 30] {
+            let subject = copper(&mut random, n, 3.0).split_off(4);
+            let clip = copper(&mut random, n, 3.0).split_off(4);
+            let all = subject.iter().chain(&clip);
+            let left = less(steady_grid(all), &subject, &clip);
+            let expected = overlay(&subject, &clip, OverlayRule::Difference).concat();
+            assert_eq!(left.len(), expected.len());
+            assert!((area(&left) - area(&expected)).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn an_area_of_two_shapes_one_with_a_hole_is_cut_as_at_once() {
+        let at = |x: f64, y: f64| Pt::new(x, y);
+        let square = |x: f64, y: f64, side: f64| {
+            polygon(&[
+                at(x, y),
+                at(x + side, y),
+                at(x + side, y + side),
+                at(x, y + side),
+            ])
+        };
+        let mut hole = square(8.0, 8.0, 6.0);
+        hole.reverse();
+        let pour = [square(2.0, 2.0, 18.0), hole, square(24.0, 4.0, 12.0)];
+        let mut random = Random(5);
+        for n in [3, 30, 90] {
+            let clip = copper(&mut random, n, 4.0).split_off(4);
+            let mut left = cut_out(steady_grid(pour.iter().chain(&clip)), &pour, &clip);
+            let shapes = vec![pour[..2].to_vec(), pour[2..].to_vec()];
+            let mut expected = overlay(&shapes, &clip, OverlayRule::Difference);
+            // On another grid, two that start as far left may change places.
+            left.sort_by(|a, b| area(a).total_cmp(&area(b)));
+            expected.sort_by(|a, b| area(a).total_cmp(&area(b)));
+            assert_eq!(left.len(), expected.len(), "{n} pieces");
+            for (a, b) in left.iter().zip(&expected) {
+                assert_eq!(a.len(), b.len());
+                assert!((area(a) - area(b)).abs() < 1e-4);
+            }
+        }
     }
 }

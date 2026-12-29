@@ -4,7 +4,7 @@
 //! anywhere in the free triangles, and the triangles' sides along an
 //! obstacle or the board edge are fixed (constraint) edges it can't cross.
 //! What's cut out is kept piece by piece from one map to the next
-//! ([`super::cutout`]); the triangulation is made afresh.
+//! ([`crate::pour::cutout`]); the triangulation is made afresh.
 //! A router keeps the last few worked out ([`SpaceMemo`]), so maps made
 //! from the same copper and room share one. Points are found in it with
 //! [`Seeds`] and a search over neighbouring triangles, not spade's
@@ -16,12 +16,12 @@ use std::sync::Arc;
 use spade::handles::{FixedFaceHandle, InnerTag};
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 
-use super::cutout::cut_out;
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
 use crate::geometry::Pt;
 use crate::pad_polygon::room_round;
+use crate::pour::cutout::{cut_out, grid_round};
 use crate::pour::outlines::{
     capsule, circle, edge_strips, grown_rectangle, polygon, shape_contains, Contour,
 };
@@ -72,13 +72,11 @@ impl FreeSpace {
     pub(crate) fn new(router: &Router, room: Room, outline: &[Pt], layer: CopperLayer) -> Self {
         let edge = router.limits().fab.edge + room.half;
         let mut clip = edge_strips(outline, edge);
-        let strips = clip.len();
         clip.extend(obstacles(router, room, layer));
         let key = SpaceKey {
             layer,
             board: polygon(outline),
             clip,
-            strips,
         };
         if let Some(space) = router.spaces().get(&key) {
             return space;
@@ -91,7 +89,8 @@ impl FreeSpace {
     /// The free space `key` describes, worked out.
     fn build(key: &SpaceKey) -> Self {
         let layer = key.layer;
-        let area = cut_out(&key.board, &key.clip, key.strips);
+        let board = std::slice::from_ref(&key.board);
+        let area = cut_out(grid_round(board, &key.clip), board, &key.clip).concat();
         let (cdt, whole) = triangulate(&area);
         let free = free_faces(&cdt, &Inside::new(&area), whole);
         let seeds = Arc::new(Seeds::new(&cdt));
@@ -328,8 +327,6 @@ struct SpaceKey {
     layer: CopperLayer,
     board: Contour,
     clip: Vec<Contour>,
-    /// How many of `clip`, from its first, are the edge's.
-    strips: usize,
 }
 
 /// How many free spaces [`SpaceMemo`] keeps.

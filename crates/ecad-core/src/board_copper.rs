@@ -5,6 +5,8 @@ mod join;
 
 use std::collections::HashMap;
 
+use crate::fast_hash::FastMap;
+
 use uuid::Uuid;
 
 use self::join::find;
@@ -325,22 +327,25 @@ impl BoardCopper {
                             && crosses(near, &|a, b| pad.distance_to_segment(a, b) <= 0.0)))
             })
             .map(|(i, _)| i);
-        let tracks =
-            self.tracks
-                .iter()
-                .enumerate()
-                .filter(|(t, track)| {
-                    let near = boxes.tracks[*t];
-                    track.layer == layer
-                        && near.intersects(&area)
-                        && (track.points.iter().any(|p| inside(*p))
-                            || crosses(near, &|a, b| {
-                                track.points.windows(2).any(|w| {
-                                    segment_distance(w[0], w[1], a, b) <= track.width / 2.0
-                                })
-                            }))
-                })
-                .map(|(t, _)| base + t);
+        let tracks = self
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(t, track)| {
+                let near = boxes.tracks[*t];
+                track.layer == layer
+                    && near.intersects(&area)
+                    && (track.points.iter().any(|p| inside(*p))
+                        || track.points.windows(2).any(|w| {
+                            // Piece by piece: the box round a whole
+                            // track can cover much of the board.
+                            let half = track.width / 2.0;
+                            crosses(Bounds::round([w[0], w[1]], half + RING_SLACK), &|a, b| {
+                                segment_distance(w[0], w[1], a, b) <= half
+                            })
+                        }))
+            })
+            .map(|(t, _)| base + t);
         let base = base + self.tracks.len();
         let vias = self
             .vias
@@ -404,8 +409,8 @@ impl BoardCopper {
     }
 
     /// The net of each connected group, from the pads in it.
-    pub fn net_of_group(&self) -> HashMap<usize, usize> {
-        let mut map = HashMap::new();
+    pub fn net_of_group(&self) -> FastMap<usize, usize> {
+        let mut map = FastMap::default();
         for (i, pad) in self.pads.iter().enumerate() {
             if let Some(net) = pad.net {
                 map.insert(self.group[i], net);
@@ -872,7 +877,7 @@ struct FiledPiece<'a> {
 /// A piece's edges, and which of them are in each square.
 struct FiledEdges {
     edges: Vec<(Pt, Pt)>,
-    squares: HashMap<(i64, i64), Vec<usize>>,
+    squares: FastMap<(i64, i64), Vec<usize>>,
 }
 
 /// The box round each of a board's pads, tracks and vias.
@@ -898,7 +903,7 @@ impl FiledEdges {
             .iter()
             .flat_map(|c| (0..c.len()).map(move |i| (c[i], c[(i + 1) % c.len()])))
             .collect();
-        let mut squares: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+        let mut squares: FastMap<(i64, i64), Vec<usize>> = FastMap::default();
         for (i, &(a, b)) in edges.iter().enumerate() {
             for square in squares_of(&Bounds::round([a, b], 0.0)) {
                 squares.entry(square).or_default().push(i);

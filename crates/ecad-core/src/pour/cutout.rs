@@ -15,8 +15,7 @@
 //! `i_overlay` gives them too: it decides the triangulation of a free space
 //! where there's more than one.
 
-use std::collections::{BTreeMap, HashMap};
-use std::f64::consts::TAU;
+use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
 use i_overlay::core::fill_rule::FillRule;
@@ -28,6 +27,7 @@ use i_overlay::i_float::adapter::FloatPointAdapter;
 use i_overlay::i_float::float::rect::FloatRect;
 
 use super::outlines::{shape_contains, signed_area, Contour};
+use crate::fast_hash::FastMap;
 use crate::geometry::Pt;
 use crate::threads::lock;
 
@@ -206,15 +206,17 @@ fn around(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
 /// Whether `contour` turns left at every corner, and once round in all.
 fn is_convex(contour: &Contour) -> bool {
     let n = contour.len();
-    let mut turned = 0.0;
+    // Turning only left, it goes from up to down once each time round.
+    let mut ups = 0;
+    let up = |v: [f64; 2]| v[1] > 0.0 || (v[1] == 0.0 && v[0] > 0.0);
     let left = (0..n).all(|i| {
         let (a, b, c) = (contour[i], contour[(i + 1) % n], contour[(i + 2) % n]);
         let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
         let cross = u[0] * v[1] - u[1] * v[0];
-        turned += cross.atan2(u[0] * v[0] + u[1] * v[1]);
+        ups += usize::from(up(u) && !up(v));
         cross >= -1e-12
     });
-    left && (turned - TAU).abs() < 1e-6
+    left && ups == 1
 }
 
 /// Whether all of `other` is outside one of the sides of `convex`.
@@ -431,10 +433,19 @@ fn in_shapes(contours: Vec<Contour>) -> Vec<Vec<Contour>> {
 /// Names contours by every bit of their corners. 128 bits, so no two of the
 /// millions a run makes share one.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-struct Mark(u128);
+pub(crate) struct Mark(u128);
 
 impl Mark {
-    fn and(self, value: u64) -> Self {
+    /// Names `contours`, in that order.
+    pub(crate) fn of<'a>(contours: impl Iterator<Item = &'a Contour>) -> Self {
+        contours.fold(Self::default(), |mark, contour| {
+            let mark = mark.and(contour.len() as u64);
+            let corners = contour.iter().flatten();
+            corners.fold(mark, |mark, v| mark.and(v.to_bits()))
+        })
+    }
+
+    pub(crate) fn and(self, value: u64) -> Self {
         const BY: u128 = 0x2d35_8dcc_aa6c_78a5_8bb8_4b93_962e_acc9;
         let mixed = (self.0 ^ u128::from(value))
             .wrapping_add(1)
@@ -452,8 +463,8 @@ impl Mark {
 /// asked for since the last time there were are let go.
 #[derive(Default)]
 struct Kept {
-    new: HashMap<Mark, Arc<Vec<Contour>>>,
-    old: HashMap<Mark, Arc<Vec<Contour>>>,
+    new: FastMap<Mark, Arc<Vec<Contour>>>,
+    old: FastMap<Mark, Arc<Vec<Contour>>>,
     /// The corners in `new`.
     corners: usize,
 }

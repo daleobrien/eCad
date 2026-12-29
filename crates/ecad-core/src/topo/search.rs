@@ -5,7 +5,9 @@
 //! board with inner layers, the outer ones cost a little more ([`OUTER`]).
 
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::BinaryHeap;
+
+use crate::fast_hash::FastMap;
 
 use super::{Face, Leg, Map, Plan, Steer};
 use crate::board::CopperLayer;
@@ -237,7 +239,7 @@ impl Map {
         // How near the search got to the end, and where: where it's stuck.
         let mut nearest: Option<(f64, Pt, CopperLayer)> = None;
 
-        let mut reached: HashMap<Node, Reached> = HashMap::new();
+        let mut reached: FastMap<Node, Reached> = FastMap::default();
         let mut open = BinaryHeap::new();
         // The faces the search starts in, for a via at the start.
         let first = starts.clone();
@@ -256,14 +258,14 @@ impl Map {
                 node,
             });
         }
-        let mut fits: HashMap<(Node, u8), bool> = HashMap::new();
+        let mut fits: FastMap<(Node, u8), bool> = FastMap::default();
         // Where vias aren't to go in pads: places beside the end pads,
         // filed by the triangle they're in, a layer at a time.
         let beside: Vec<Pt> = [from, to]
             .into_iter()
             .flat_map(|end| beside_pads(router, self.start, end, self.via_radius))
             .collect();
-        let mut beside_in: HashMap<Node, Vec<(u8, Pt)>> = HashMap::new();
+        let mut beside_in: FastMap<Node, Vec<(u8, Pt)>> = FastMap::default();
         let mut filed = vec![beside.is_empty(); self.layers.len()];
         let mut looked = 0;
         while let Some(Open { cost, node, .. }) = open.pop() {
@@ -368,7 +370,7 @@ impl Map {
     }
 
     /// The legs of the corridor that ends at `end`, walking back from it.
-    fn plan(&self, reached: &HashMap<Node, Reached>, end: Node, from: Pt, to: Pt) -> Plan {
+    fn plan(&self, reached: &FastMap<Node, Reached>, end: Node, from: Pt, to: Pt) -> Plan {
         let mut steps: Vec<(Node, Option<Link>)> = Vec::new();
         let mut node = end;
         loop {

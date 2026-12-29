@@ -1456,3 +1456,13 @@ Entries up to 2026-12-19 are in
 - `held-out`, once (`crates/ecad-eval/tuning.md`, look 6): 0.837, 56 of 58 boards neater and none less, nothing else worse, no track tighter, 21.0% CPU.
 - The version without more bends is left out. Still to do: bring the patch to `main` with tests, as a choice, and check N2's pass for tracks left tighter when only some of its moves are put on.
 - No saved field. No code changed on `main`.
+
+### 2026-12-29 — Routing does the same work for less
+
+- Nothing here changes an answer, to the last bit. How far a point is from copper (most of what was asked, by the grid's closed cells and by whether a via fits) has a way of its own, `Shape::distance_to`, and the least of several distances takes one square root. A track is held against a pour's edge piece by piece, not by the box round all of it. Maze's search keeps its notes on a state together, and a thread uses them again (`Notes`). Small keys are hashed by `fast_hash.rs`. The netlist passes over wires by the box round them, and isn't made twice for each router and each try scored.
+- Free spaces are kept for every router (`topo/space.rs`, `Spaces`), not eight for each: up to a quarter of those made were made before. It's worth about 5% on `BLDCM-Power` and `minuet`.
+- `core`, Route and Improve, 1,000 steps at 1 thread (`pours-after` → `exact-after`): the same copper in all 104 lines. CPU in all: Route 1,434 → 1,050 s, Improve 2,045 → 1,475 s; of the boards over a second, 1.28 and 1.33 times as fast in the middle, 1.09 at least.
+- At 12 threads: Route on `Cyclometer_v1` 6.1 → 4.6 s, `ErgoSNM_right` 40.9 → 36.6 s, 36Keys 3.3 → 3.2 s; Improve on 36Keys 6.5 → 5.2 s, `BLDCM-Power` 5.2 → 4.0 s, `anotter-sensor-hub` 3.2 → 2.5 s. The most memory held goes up on some: `Cyclometer_v1` 300 → 380 MB, `ErgoSNM_right` 950 → 1,085 MB.
+- Tried and left out: spade's bulk loading, slower than adding corners one by one (2.96 ms a map against 2.52 on 36Keys).
+- What's left: a free space is 20 to 50% of the time, two thirds of that its triangulation. Route gains nothing past 4 to 6 threads.
+- No saved field. Tests: `copper_index/tests.rs` and `engine/maze.rs`, `fast_hash.rs`.

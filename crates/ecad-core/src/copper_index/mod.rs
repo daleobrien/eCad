@@ -14,10 +14,9 @@ mod tests;
 
 pub use shape::{Item, Shape};
 
-use std::collections::HashMap;
-
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, BoardCopper};
+use crate::fast_hash::FastMap;
 use crate::geometry::{Pt, Rect};
 
 /// The side of each square, board millimetres.
@@ -27,7 +26,7 @@ const CELL: f64 = 2.5;
 #[derive(Clone, Debug, Default)]
 pub struct CopperIndex {
     pub shapes: Vec<Shape>,
-    squares: HashMap<(i64, i64), Vec<usize>>,
+    squares: FastMap<(i64, i64), Vec<usize>>,
 }
 
 /// Copper nearer a piece of track than its gap allows.

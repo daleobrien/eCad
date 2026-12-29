@@ -176,10 +176,14 @@ impl<'a> Whole<'a> {
 
     /// The fills of `drawing`'s pours, and its copper with them.
     pub fn filled(&self, drawing: &Drawing) -> (Vec<Fill>, BoardCopper) {
-        let netlist = Netlist::new(drawing);
+        self.filled_with(drawing, &Netlist::new(drawing))
+    }
+
+    /// [`Self::filled`], `drawing`'s nets being `netlist`.
+    fn filled_with(&self, drawing: &Drawing, netlist: &Netlist) -> (Vec<Fill>, BoardCopper) {
         let memo = &mut *self.memo.borrow_mut();
-        let fills = fill_board_with(drawing, self.footprints, &netlist, Some(memo));
-        let copper = BoardCopper::with_netlist(drawing, self.footprints, Some(&fills), &netlist);
+        let fills = fill_board_with(drawing, self.footprints, netlist, Some(memo));
+        let copper = BoardCopper::with_netlist(drawing, self.footprints, Some(&fills), netlist);
         (fills, copper)
     }
 
@@ -191,7 +195,9 @@ impl<'a> Whole<'a> {
     /// The connections open on `drawing`'s board that may be routed one at
     /// a time: all the run is for, but those of a differential pair.
     pub fn open(&self, drawing: &Drawing) -> Vec<Connection> {
-        self.may_route(drawing, &Netlist::new(drawing), &self.copper(drawing))
+        let netlist = Netlist::new(drawing);
+        let (_, copper) = self.filled_with(drawing, &netlist);
+        self.may_route(drawing, &netlist, &copper)
     }
 
     fn may_route(
@@ -208,8 +214,8 @@ impl<'a> Whole<'a> {
     }
 
     pub fn look(&self, drawing: &Drawing) -> Seen {
-        let (fills, copper) = self.filled(drawing);
         let netlist = Netlist::new(drawing);
+        let (fills, copper) = self.filled_with(drawing, &netlist);
         let empty = Board::default();
         let board = board_of(drawing).unwrap_or(&empty);
         let limits = NetLimits::new(drawing, &netlist, board);

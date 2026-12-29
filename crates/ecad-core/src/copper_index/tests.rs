@@ -4,6 +4,8 @@ use super::spacing::too_close;
 use super::*;
 use crate::board::Via;
 use crate::board_copper::PadSite;
+use crate::keepout::Keepout;
+use crate::random::Random;
 use crate::rules::{FabLimits, NetLimits};
 use crate::test_copper::{copper, hole, pad, track};
 
@@ -157,5 +159,46 @@ fn a_track_through_a_bare_hole_is_too_close_on_any_layer() {
             "{}",
             found[0].message
         );
+    }
+}
+
+#[test]
+fn how_far_a_point_is_is_the_same_to_the_last_bit() {
+    let at = |x: f64, y: f64| Pt::new(x, y);
+    let mut square = pad("U1", 2.0, 2.0, 0);
+    square.corners = Some([at(1.1, 1.3), at(2.7, 1.2), at(2.9, 2.6), at(1.3, 2.7)]);
+    let mut odd = pad("U2", 6.0, 2.0, 0);
+    odd.corners = square.corners;
+    odd.polygon = vec![at(5.1, 1.1), at(7.3, 1.7), at(6.1, 2.1), at(6.9, 3.3)];
+    let pads = vec![
+        square,
+        odd,
+        pad("R1", 2.0, 6.0, 0),
+        hole("H1", 6.0, 6.0, 1.0),
+    ];
+    let mut c = copper(
+        pads,
+        vec![(track(&[(0.3, 0.4), (4.1, 7.7), (4.1, 7.7)]), None)],
+        Vec::new(),
+    );
+    let outline = vec![at(3.3, 3.1), at(5.2, 3.4), at(4.4, 5.3)];
+    let keepout = Keepout::new(outline);
+    c.keepouts = vec![keepout.clone()];
+    let index = CopperIndex::new(&c, 0.2);
+    assert_eq!(index.shapes.len(), 7);
+    let mut random = Random(11);
+    for _ in 0..2000 {
+        let p = at(random.unit() * 8.0, random.unit() * 8.0);
+        for shape in &index.shapes {
+            let (short, long) = (shape.distance_to(p), shape.distance_to_segment(p, p));
+            assert_eq!(
+                short.to_bits(),
+                long.to_bits(),
+                "{:?} from {p:?}",
+                shape.item
+            );
+        }
+        let (short, long) = (keepout.distance_to(p), keepout.distance_to_segment(p, p));
+        assert_eq!(short.to_bits(), long.to_bits());
     }
 }

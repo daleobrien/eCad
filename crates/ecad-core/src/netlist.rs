@@ -6,9 +6,11 @@
 
 use std::collections::HashMap;
 
+use crate::fast_hash::FastMap;
+
 use uuid::Uuid;
 
-use crate::geometry::{Geometry, Pt};
+use crate::geometry::{Geometry, Pt, Rect};
 use crate::model::{Drawing, PrimitiveKind};
 
 /// How close two points must be to count as the same point, in millimetres.
@@ -44,9 +46,9 @@ pub struct Netlist {
 
 impl Netlist {
     pub fn new(drawing: &Drawing) -> Netlist {
-        let mut parent: HashMap<ItemRef, ItemRef> = HashMap::new();
+        let mut parent: FastMap<ItemRef, ItemRef> = FastMap::default();
         let mut labels_by_name: HashMap<String, Vec<ItemRef>> = HashMap::new();
-        let mut kinds: HashMap<ItemRef, PrimitiveKind> = HashMap::new();
+        let mut kinds: FastMap<ItemRef, PrimitiveKind> = FastMap::default();
         let mut order: Vec<ItemRef> = Vec::new();
         let mut junctions: HashMap<usize, Vec<Pt>> = HashMap::new();
 
@@ -86,11 +88,16 @@ impl Netlist {
                 }
             }
 
+            // The box round each wire says no to most of what follows.
+            let boxes: Vec<Rect> = wires.iter().map(|(_, path)| box_round(path)).collect();
             // Wire to wire: a corner or end of one on the other.
             for a in 0..wires.len() {
                 for b in (a + 1)..wires.len() {
                     let (ra, pa) = &wires[a];
                     let (rb, pb) = &wires[b];
+                    if !boxes[a].intersects(&boxes[b]) {
+                        continue;
+                    }
                     if pa.iter().any(|p| Self::is_on(*p, pb))
                         || pb.iter().any(|p| Self::is_on(*p, pa))
                     {
@@ -100,15 +107,16 @@ impl Netlist {
             }
             // Pins and labels: on a wire, or on each other.
             for (r, p) in &points {
-                for (wire, path) in &wires {
-                    if Self::is_on(*p, path) {
+                for ((wire, path), near) in wires.iter().zip(&boxes) {
+                    if near.contains(*p) && Self::is_on(*p, path) {
                         union(&mut parent, *r, *wire);
                     }
                 }
             }
             for a in 0..points.len() {
                 for b in (a + 1)..points.len() {
-                    if points[a].1.distance(points[b].1) < TOLERANCE {
+                    let (p, q) = (points[a].1, points[b].1);
+                    if same_point(p, q) {
                         union(&mut parent, points[a].0, points[b].0);
                     }
                 }
@@ -120,7 +128,10 @@ impl Netlist {
                 .map(|(_, p)| *p)
                 .collect();
             let wire_paths: Vec<Vec<Pt>> = wires.iter().map(|(_, p)| p.clone()).collect();
-            junctions.insert(page_index, junction_points(&wire_paths, &pin_points));
+            junctions.insert(
+                page_index,
+                junction_points(&wire_paths, &boxes, &pin_points),
+            );
         }
 
         // Same-named labels join, on any page.
@@ -131,7 +142,7 @@ impl Netlist {
         }
 
         // Collect nets: anything with a wire or label, or two pins touching.
-        let mut groups: HashMap<ItemRef, Net> = HashMap::new();
+        let mut groups: FastMap<ItemRef, Net> = FastMap::default();
         let mut group_order: Vec<ItemRef> = Vec::new();
         for r in &order {
             let root = find(&mut parent, *r);
@@ -146,7 +157,7 @@ impl Netlist {
             }
         }
 
-        let mut label_text: HashMap<ItemRef, String> = HashMap::new();
+        let mut label_text: FastMap<ItemRef, String> = FastMap::default();
         for (name, refs) in &labels_by_name {
             for r in refs {
                 label_text.insert(*r, name.clone());
@@ -382,7 +393,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
-fn find(parent: &mut HashMap<ItemRef, ItemRef>, x: ItemRef) -> ItemRef {
+fn find(parent: &mut FastMap<ItemRef, ItemRef>, x: ItemRef) -> ItemRef {
     let mut root = x;
     while let Some(&p) = parent.get(&root) {
         if p == root {
@@ -402,7 +413,7 @@ fn find(parent: &mut HashMap<ItemRef, ItemRef>, x: ItemRef) -> ItemRef {
     root
 }
 
-fn union(parent: &mut HashMap<ItemRef, ItemRef>, a: ItemRef, b: ItemRef) {
+fn union(parent: &mut FastMap<ItemRef, ItemRef>, a: ItemRef, b: ItemRef) {
     let ra = find(parent, a);
     let rb = find(parent, b);
     if ra != rb {
@@ -410,12 +421,29 @@ fn union(parent: &mut HashMap<ItemRef, ItemRef>, a: ItemRef, b: ItemRef) {
     }
 }
 
-/// Points where three or more wire arms (or pins) meet.
-fn junction_points(wires: &[Vec<Pt>], pins: &[Pt]) -> Vec<Pt> {
+/// The box round `path`, grown to hold all that [`Netlist::is_on`] says is
+/// on it.
+fn box_round(path: &[Pt]) -> Rect {
+    let first = path.first().copied().unwrap_or(Pt::ORIGIN);
+    path.iter()
+        .fold(Rect::from_corners(first, first), |r, p| {
+            r.union(Rect::from_corners(*p, *p))
+        })
+        .inset(2.0 * TOLERANCE)
+}
+
+/// Whether two points are one.
+fn same_point(p: Pt, q: Pt) -> bool {
+    (p.x - q.x).abs() < TOLERANCE && p.distance(q) < TOLERANCE
+}
+
+/// Points where three or more wire arms (or pins) meet; `boxes` are the
+/// wires' ([`box_round`]).
+fn junction_points(wires: &[Vec<Pt>], boxes: &[Rect], pins: &[Pt]) -> Vec<Pt> {
     let mut candidates: Vec<Pt> = pins.to_vec();
     for path in wires {
         for end in [path.first(), path.last()].into_iter().flatten() {
-            if !candidates.iter().any(|c| c.distance(*end) < TOLERANCE) {
+            if !candidates.iter().any(|c| same_point(*c, *end)) {
                 candidates.push(*end);
             }
         }
@@ -423,8 +451,11 @@ fn junction_points(wires: &[Vec<Pt>], pins: &[Pt]) -> Vec<Pt> {
     candidates
         .into_iter()
         .filter(|p| {
-            let mut arms = pins.iter().filter(|q| q.distance(*p) < TOLERANCE).count() as i32;
-            for path in wires {
+            let mut arms = pins.iter().filter(|q| same_point(**q, *p)).count() as i32;
+            for (path, near) in wires.iter().zip(boxes) {
+                if !near.contains(*p) {
+                    continue;
+                }
                 let (Some(first), Some(last)) = (path.first(), path.last()) else {
                     continue;
                 };

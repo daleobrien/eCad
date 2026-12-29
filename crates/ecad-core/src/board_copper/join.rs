@@ -4,13 +4,12 @@
 //! finds it. [`links`] says what joins what, for asking what comes apart
 //! without a piece of it.
 
-use std::collections::HashMap;
-
 use super::{
     joined_inside, pad_box, pads_overlap, pieces_touch, track_box, tracks_overlap, via_box,
     BoardCopper, Bounds, FiledPiece, ItemBoxes,
 };
 use crate::board::{Board, CopperLayer};
+use crate::fast_hash::FastMap;
 use crate::geometry::{polygon_contains, Geometry};
 use crate::netlist::Netlist;
 use crate::pour::Fill;
@@ -27,7 +26,7 @@ pub(super) fn groups(
     let mut groups = Groups {
         parent: (0..item_count).collect(),
         links: None,
-        net: HashMap::new(),
+        net: FastMap::default(),
         over: Vec::new(),
     };
     groups.join_touching(copper);
@@ -51,7 +50,7 @@ pub(super) fn links(
     let mut groups = Groups {
         parent: (0..item_count).collect(),
         links: Some(Vec::new()),
-        net: HashMap::new(),
+        net: FastMap::default(),
         over: Vec::new(),
     };
     groups.join_touching(copper);
@@ -94,7 +93,7 @@ struct Groups {
     /// Each two joined, when they're wanted ([`links`]).
     links: Option<Vec<(usize, usize)>>,
     /// The net of each group that has one, by its root.
-    net: HashMap<usize, usize>,
+    net: FastMap<usize, usize>,
     /// Copper that overlaps without a corner on the other (a track over
     /// a pad, two tracks crossing or side by side, a via's ring on a
     /// track, two pads), joined once the rest is; and whether the two
@@ -265,7 +264,7 @@ impl Groups {
     /// overlaps a single group is a stray, left apart.
     fn join_bridged(&mut self) {
         let over = std::mem::take(&mut self.over);
-        let mut bridge: HashMap<usize, usize> = HashMap::new();
+        let mut bridge: FastMap<usize, usize> = FastMap::default();
         let mut reaches: Vec<(usize, usize)> = Vec::new();
         for &(a, b, _) in &over {
             let (ra, rb) = (self.find(a), self.find(b));
@@ -279,12 +278,12 @@ impl Groups {
                 (true, true) => {}
             }
         }
-        let mut known_of: HashMap<usize, Vec<usize>> = HashMap::new();
+        let mut known_of: FastMap<usize, Vec<usize>> = FastMap::default();
         for (unknown, known) in reaches {
             let cluster = top(&mut bridge, unknown);
             known_of.entry(cluster).or_default().push(known);
         }
-        let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
+        let mut members: FastMap<usize, Vec<usize>> = FastMap::default();
         for x in bridge.keys().copied().collect::<Vec<_>>() {
             let cluster = top(&mut bridge, x);
             members.entry(cluster).or_default().push(x);
@@ -409,7 +408,7 @@ impl Groups {
     /// it, not by a piece of fill.
     fn named(&mut self, item_count: usize) -> Vec<usize> {
         let roots: Vec<usize> = (0..item_count).map(|i| self.find(i)).collect();
-        let mut name_of: HashMap<usize, usize> = HashMap::new();
+        let mut name_of: FastMap<usize, usize> = FastMap::default();
         for (i, &root) in roots.iter().enumerate() {
             name_of
                 .entry(root)
@@ -442,7 +441,7 @@ fn join(parent: &mut [usize], a: usize, b: usize) {
 }
 
 /// The end of the chain from `x` in `map`, each on the way pointed at it.
-fn top(map: &mut HashMap<usize, usize>, x: usize) -> usize {
+fn top(map: &mut FastMap<usize, usize>, x: usize) -> usize {
     let next = *map.entry(x).or_insert(x);
     if next == x {
         return x;

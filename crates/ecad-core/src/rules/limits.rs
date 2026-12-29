@@ -1,6 +1,6 @@
 //! Each net's rules by net index, for checking the board's copper.
 
-use std::collections::HashMap;
+use crate::fast_hash::FastMap;
 
 use super::{guessed_base, net_rules, FabLimits, NarrowEnds};
 use crate::board::Board;
@@ -11,12 +11,12 @@ use crate::netlist::Netlist;
 /// [`Netlist::nets`]), for checking the board's copper.
 #[derive(Clone, Debug, Default)]
 pub struct NetLimits {
-    width: HashMap<usize, f64>,
-    gap: HashMap<usize, f64>,
+    width: FastMap<usize, f64>,
+    gap: FastMap<usize, f64>,
     /// How narrow nets' tracks may be at tight pads, for those that may.
-    narrow: HashMap<usize, NarrowEnds>,
+    narrow: FastMap<usize, NarrowEnds>,
     /// Differential pairs' own gaps, by their nets, lower first.
-    pair_gap: HashMap<(usize, usize), f64>,
+    pair_gap: FastMap<(usize, usize), f64>,
     /// For copper on no net.
     fallback_gap: f64,
     /// The fab's minimums.

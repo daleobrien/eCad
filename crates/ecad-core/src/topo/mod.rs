@@ -15,7 +15,6 @@ mod tests;
 pub use guide::{Guide, LayerPaint, Steer};
 pub use search::NoWay;
 pub(crate) use search::{via_fits, OUTER};
-pub(crate) use space::SpaceMemo;
 pub use space::{Face, FreeSpace};
 
 use std::sync::atomic::{AtomicUsize, Ordering};

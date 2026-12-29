@@ -33,6 +33,7 @@ pub mod draft_edit;
 pub mod draw_track;
 pub mod engine;
 pub mod examples;
+pub mod fast_hash;
 pub mod file_mark;
 mod fnv;
 pub mod follow;

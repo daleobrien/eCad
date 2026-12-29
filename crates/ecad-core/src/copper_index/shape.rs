@@ -150,6 +150,22 @@ impl Shape {
         self.group == other.group || (self.net.is_some() && self.net == other.net)
     }
 
+    /// How far its edge is from `p` (0 inside it): just what
+    /// [`Self::distance_to_segment`] says from `p` to `p`, for less.
+    pub fn distance_to(&self, p: Pt) -> f64 {
+        match &self.outline {
+            Outline::Piece { a, b, half } => {
+                let ends = p.distance(*a).min(p.distance(*b));
+                (Geometry::distance_to_segment(p, *a, *b).min(ends) - half).max(0.0)
+            }
+            Outline::Round { centre, radius } => (centre.distance(p) - radius).max(0.0),
+            Outline::Corners(corners) if polygon_contains(corners, p) => 0.0,
+            Outline::Corners(corners) => Geometry::distance_to_ring(p, corners),
+            Outline::Area(points) if polygon_contains(points, p) => 0.0,
+            Outline::Area(points) => Geometry::distance_to_ring(p, points),
+        }
+    }
+
     /// How far its edge is from the segment `a`–`b` (0 when they meet).
     pub fn distance_to_segment(&self, a: Pt, b: Pt) -> f64 {
         match &self.outline {

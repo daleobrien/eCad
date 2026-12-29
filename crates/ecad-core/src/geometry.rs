@@ -226,13 +226,36 @@ impl Geometry {
 
     /// Distance from a point to the segment `a`–`b`.
     pub fn distance_to_segment(p: Pt, a: Pt, b: Pt) -> f64 {
+        Self::square_to_segment(p, a, b).sqrt()
+    }
+
+    /// The square of [`Self::distance_to_segment`]: for the least of many,
+    /// whose root is then taken once.
+    fn square_to_segment(p: Pt, a: Pt, b: Pt) -> f64 {
         let ab = b - a;
         let len2 = ab.dot(ab);
-        if len2 <= 0.0 {
-            return p.distance(a);
-        }
-        let t = ((p - a).dot(ab) / len2).clamp(0.0, 1.0);
-        p.distance(a + ab * t)
+        let t = if len2 <= 0.0 {
+            0.0
+        } else {
+            ((p - a).dot(ab) / len2).clamp(0.0, 1.0)
+        };
+        let off = p - (a + ab * t);
+        off.dot(off)
+    }
+
+    /// The distance from `p` to the closed line through `points`:
+    /// [`segment_distance`] from a segment with no length to each of its
+    /// sides, the least of them, to the last bit.
+    pub fn distance_to_ring(p: Pt, points: &[Pt]) -> f64 {
+        let n = points.len();
+        let least = (0..n).fold(f64::MAX, |least, i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            let off = p - a;
+            least
+                .min(Self::square_to_segment(p, a, b))
+                .min(off.dot(off))
+        });
+        least.sqrt()
     }
 
     /// Centre of the circle through three points (the original
@@ -322,10 +345,11 @@ pub fn segment_distance(a1: Pt, a2: Pt, b1: Pt, b2: Pt) -> f64 {
     {
         return 0.0;
     }
-    Geometry::distance_to_segment(a1, b1, b2)
-        .min(Geometry::distance_to_segment(a2, b1, b2))
-        .min(Geometry::distance_to_segment(b1, a1, a2))
-        .min(Geometry::distance_to_segment(b2, a1, a2))
+    Geometry::square_to_segment(a1, b1, b2)
+        .min(Geometry::square_to_segment(a2, b1, b2))
+        .min(Geometry::square_to_segment(b1, a1, a2))
+        .min(Geometry::square_to_segment(b2, a1, a2))
+        .sqrt()
 }
 
 /// The length of the path through `points`.

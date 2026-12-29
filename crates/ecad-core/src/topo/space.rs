@@ -5,13 +5,13 @@
 //! obstacle or the board edge are fixed (constraint) edges it can't cross.
 //! What's cut out is kept piece by piece from one map to the next
 //! ([`crate::pour::cutout`]); the triangulation is made afresh.
-//! A router keeps the last few worked out ([`SpaceMemo`]), so maps made
-//! from the same copper and room share one. Points are found in it with
+//! The last worked out are kept ([`Spaces`]), so maps made from the same
+//! copper and room share one. Points are found in it with
 //! [`Seeds`] and a search over neighbouring triangles, not spade's
 //! `locate`, whose walk can go round for ever in a constrained
 //! triangulation and panic.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex};
 
 use spade::handles::{FixedFaceHandle, InnerTag};
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
@@ -19,9 +19,10 @@ use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
+use crate::fast_hash::FastMap;
 use crate::geometry::Pt;
 use crate::pad_polygon::room_round;
-use crate::pour::cutout::{cut_out, grid_round};
+use crate::pour::cutout::{cut_out, grid_round, Mark};
 use crate::pour::outlines::{
     capsule, circle, edge_strips, grown_rectangle, polygon, shape_contains, Contour,
 };
@@ -73,24 +74,22 @@ impl FreeSpace {
         let edge = router.limits().fab.edge + room.half;
         let mut clip = edge_strips(outline, edge);
         clip.extend(obstacles(router, room, layer));
-        let key = SpaceKey {
-            layer,
-            board: polygon(outline),
-            clip,
-        };
-        if let Some(space) = router.spaces().get(&key) {
+        let board = polygon(outline);
+        let of = Mark::of(std::iter::once(&board).chain(&clip));
+        let key = of.and(u64::from(layer_bit(layer)));
+        if let Some(space) = lock(&SPACES).get(key) {
             return space;
         }
-        let space = Self::build(&key);
-        router.spaces().put(key, &space);
+        // Made with the lock let go: at worst two threads do it.
+        let space = Self::build(layer, &board, &clip);
+        lock(&SPACES).put(key, &space);
         space
     }
 
-    /// The free space `key` describes, worked out.
-    fn build(key: &SpaceKey) -> Self {
-        let layer = key.layer;
-        let board = std::slice::from_ref(&key.board);
-        let area = cut_out(grid_round(board, &key.clip), board, &key.clip).concat();
+    /// The free space on `layer` of `board` with `clip` cut out, worked out.
+    fn build(layer: CopperLayer, board: &Contour, clip: &[Contour]) -> Self {
+        let board = std::slice::from_ref(board);
+        let area = cut_out(grid_round(board, clip), board, clip).concat();
         let (cdt, whole) = triangulate(&area);
         let free = free_faces(&cdt, &Inside::new(&area), whole);
         let seeds = Arc::new(Seeds::new(&cdt));
@@ -320,45 +319,45 @@ impl<'a> Inside<'a> {
     }
 }
 
-/// What a layer's free space is made from: the board's outline, and the
-/// edge strips and other copper taken from it.
-#[derive(PartialEq)]
-struct SpaceKey {
-    layer: CopperLayer,
-    board: Contour,
-    clip: Vec<Contour>,
+/// The most corners in the free spaces kept, about, twice over
+/// ([`Spaces`]): some 15 MB each.
+const SPACE_CORNERS_KEPT: usize = 80_000;
+
+/// The last free spaces worked out, for every router, each under what it was
+/// made from: the layer, the board's outline, and the edge strips and other
+/// copper taken from it. Routing one connection makes a map at each end and
+/// one across, often the same (the route's own net is left out of each), and
+/// ways that start from one board, or tries at one connection, make each
+/// other's. When there are enough, those not asked for since the last time
+/// there were are let go.
+#[derive(Default)]
+struct Spaces {
+    new: FastMap<Mark, FreeSpace>,
+    old: FastMap<Mark, FreeSpace>,
+    /// The corners in `new`.
+    corners: usize,
 }
 
-/// How many free spaces [`SpaceMemo`] keeps.
-const SPACES_KEPT: usize = 8;
+static SPACES: LazyLock<Mutex<Spaces>> = LazyLock::new(Mutex::default);
 
-/// The last few layers' free spaces worked out round a router's copper,
-/// with what each was made from. Routing one connection makes a map at
-/// each end and one across, often the same (the route's own net is left
-/// out of each): those after the first are taken from here. Clones of a
-/// router share it.
-#[derive(Clone, Default)]
-pub(crate) struct SpaceMemo(
-    Arc<std::sync::Mutex<std::collections::VecDeque<(SpaceKey, FreeSpace)>>>,
-);
-
-impl SpaceMemo {
-    /// The free space made from `key`, if it's kept.
-    fn get(&self, key: &SpaceKey) -> Option<FreeSpace> {
-        let kept = lock(&self.0);
-        kept.iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, space)| space.clone())
+impl Spaces {
+    /// The free space `key` names, if it's kept.
+    fn get(&mut self, key: Mark) -> Option<FreeSpace> {
+        if let Some(space) = self.new.get(&key) {
+            return Some(space.clone());
+        }
+        let space = self.old.remove(&key)?;
+        self.put(key, &space);
+        Some(space)
     }
 
-    /// Keep `space`, made from `key`, in place of the oldest.
-    fn put(&self, key: SpaceKey, space: &FreeSpace) {
-        let space = space.clone();
-        let mut kept = lock(&self.0);
-        if kept.len() >= SPACES_KEPT {
-            kept.pop_front();
+    fn put(&mut self, key: Mark, space: &FreeSpace) {
+        self.corners += space.cdt.num_vertices();
+        self.new.insert(key, space.clone());
+        if self.corners > SPACE_CORNERS_KEPT {
+            self.old = std::mem::take(&mut self.new);
+            self.corners = 0;
         }
-        kept.push_back((key, space));
     }
 }
 

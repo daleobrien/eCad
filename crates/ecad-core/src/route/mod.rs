@@ -15,6 +15,8 @@ pub(crate) use bends::bends;
 
 use std::collections::{HashMap, HashSet};
 
+use crate::fast_hash::FastMap;
+
 use uuid::Uuid;
 
 use crate::board::{CopperLayer, Track, Via};
@@ -27,7 +29,6 @@ use crate::laid::Laying;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::rules::NetLimits;
-use crate::topo::SpaceMemo;
 
 /// What a route started on: a piece of copper's connected group and net,
 /// or neither for a route started in the open.
@@ -70,7 +71,7 @@ pub struct Router {
     copper: BoardCopper,
     index: CopperIndex,
     limits: NetLimits,
-    nets: HashMap<usize, usize>,
+    nets: FastMap<usize, usize>,
     names: Vec<String>,
     /// Copper a route may come right up to but never over, as a keep-out
     /// ([`Router::squeezing`]).
@@ -78,8 +79,6 @@ pub struct Router {
     /// Tracks and vias, by id, that only hold room for a route to come
     /// ([`Router::hold`]).
     held: HashSet<Uuid>,
-    /// Free spaces worked out round its copper, for maps to share.
-    spaces: SpaceMemo,
     /// The board's outline, which shaped copper keeps inside
     /// ([`Router::clear_of_edge`]); none for a router made without a board.
     outline: Vec<Pt>,
@@ -104,8 +103,9 @@ impl Router {
         let board = drawing.pages[page].board.as_ref()?;
         let netlist = Netlist::new(drawing);
         let limits = NetLimits::new(drawing, &netlist, board);
+        let copper = BoardCopper::with_netlist(drawing, footprints, None, &netlist);
         let names = netlist.nets.into_iter().map(|net| net.name).collect();
-        let router = Self::from_parts(BoardCopper::new(drawing, footprints), limits, names);
+        let router = Self::from_parts(copper, limits, names);
         Some(router.on_board(&board.outline))
     }
 
@@ -134,14 +134,8 @@ impl Router {
             names,
             squeezed: Squeezed::default(),
             held: HashSet::new(),
-            spaces: SpaceMemo::default(),
             outline: Vec::new(),
         }
-    }
-
-    /// The free spaces worked out round its copper so far.
-    pub(crate) fn spaces(&self) -> &SpaceMemo {
-        &self.spaces
     }
 
     /// Add `laying`'s copper, a route from pad `pad` (an index into the
@@ -441,7 +435,7 @@ impl Router {
             .filter_map(|s| {
                 let shape = &index.shapes[s];
                 let needs = self.via_needs(start, shape, radius)?;
-                let has = shape.distance_to_segment(at, at) - radius;
+                let has = shape.distance_to(at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
                     shape: s,
                     has: has.max(0.0),
@@ -481,7 +475,7 @@ impl Router {
                 .any(|shape| {
                     matches!(shape.item, Item::Pad(_))
                         && start.owns(shape)
-                        && shape.distance_to_segment(at, at) < radius - 1e-6
+                        && shape.distance_to(at) < radius - 1e-6
                 })
     }
 
@@ -514,7 +508,7 @@ impl Router {
             .filter(|&s| start.owns(&index.shapes[s]))
             .filter_map(|s| {
                 let needs = self.via_needs(start, &index.shapes[s], radius)?;
-                let has = index.shapes[s].distance_to_segment(at, at) - radius;
+                let has = index.shapes[s].distance_to(at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
                     shape: s,
                     has: has.max(0.0),

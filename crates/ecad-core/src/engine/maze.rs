@@ -11,6 +11,7 @@
 //! it's tried once more ([`blocked_eased`]): the misjudged gap is often the
 //! only way out of a fine-pitch pad.
 
+use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -315,7 +316,7 @@ fn blocked_by(
         }
         let grow = router.needs(start, shape) + half - ease;
         block_near(&mut blocked, window, shape.bounds, grow, |c| {
-            shape.distance_to_segment(c, c) < grow - 1e-6
+            shape.distance_to(c) < grow - 1e-6
         });
     }
     blocked
@@ -343,7 +344,7 @@ pub(crate) fn no_vias(job: &Job, start: Start, radius: f64, window: &Window) -> 
             continue;
         };
         block_near(&mut blocked, window, shape.bounds, needs + radius, |c| {
-            shape.distance_to_segment(c, c) - radius < needs - 1e-6
+            shape.distance_to(c) - radius < needs - 1e-6
         });
     }
     blocked
@@ -407,6 +408,83 @@ fn off_board(outline: &[Pt], edge: f64, window: &Window) -> Vec<bool> {
         });
     }
     blocked
+}
+
+/// [`Note::parent`] for a state the search started on.
+const NONE: u32 = u32::MAX;
+
+/// What a search has noted of a state: kept together, as they're asked for
+/// together.
+#[derive(Clone, Copy)]
+struct Note {
+    cost: f32,
+    parent: u32,
+    /// The search it's of ([`Notes::search`]).
+    search: u16,
+    came: u8,
+    closed: bool,
+}
+
+/// A thread's notes, used again by its next search without being cleared
+/// first: a search looks at a small part of its window most often.
+struct Notes {
+    all: Vec<Note>,
+    /// Numbers the search under way; a note of another says nothing.
+    search: u16,
+}
+
+/// The most states a thread keeps notes for between searches (6 MB): a
+/// search of a whole big board's are let go.
+const NOTES_KEPT: usize = 500_000;
+
+thread_local! {
+    static NOTES: RefCell<Notes> = const { RefCell::new(Notes { all: Vec::new(), search: 0 }) };
+}
+
+impl Notes {
+    /// Start a search over `states`.
+    fn begin(&mut self, states: usize) {
+        self.search = self.search.wrapping_add(1);
+        if self.search == 0 {
+            // Old numbers come round again.
+            self.all.clear();
+            self.search = 1;
+        }
+        if self.all.len() < states {
+            let none = Note {
+                search: 0,
+                ..self.fresh()
+            };
+            // The old go first: nothing in them is wanted.
+            self.all = Vec::new();
+            self.all = vec![none; states];
+        }
+    }
+
+    /// The search is over.
+    fn end(&mut self) {
+        if self.all.len() > NOTES_KEPT {
+            self.all = Vec::new();
+        }
+    }
+
+    /// What's noted of a state not come to yet.
+    fn fresh(&self) -> Note {
+        Note {
+            cost: f32::INFINITY,
+            parent: NONE,
+            search: self.search,
+            came: START,
+            closed: false,
+        }
+    }
+
+    fn at(&mut self, state: usize) -> &mut Note {
+        if self.all[state].search != self.search {
+            self.all[state] = self.fresh();
+        }
+        &mut self.all[state]
+    }
 }
 
 /// A state waiting to be looked at: smallest estimate first, and on a tie
@@ -582,164 +660,179 @@ pub(super) fn find_path_after(
         }
     };
 
-    let states = stack.len() * n;
-    let mut cost = vec![f32::INFINITY; states];
-    let mut parent = vec![u32::MAX; states];
-    let mut closed = vec![false; states];
-    let mut came = vec![START; states];
-    let mut heap = BinaryHeap::new();
-
-    let goal = window.snap(to.0);
-    let goals: Vec<usize> = (0..stack.len())
-        .filter(|k| to.1 & layer_bit(stack[*k]) != 0)
-        .flat_map(|k| {
-            window
-                .near(goal, to.0)
-                .into_iter()
-                .map(move |cell| k * n + window.index(cell))
+    // What each step costs, before any toll or bend.
+    let steps: Vec<[f64; 8]> = (0..stack.len())
+        .map(|k| {
+            std::array::from_fn(|d| {
+                let length = match STEPS[d] {
+                    (0, _) | (_, 0) => 1.0,
+                    _ => std::f64::consts::SQRT_2,
+                };
+                window.pitch * length * face[k] * prefer(k, d)
+            })
         })
-        .filter(|s| !shut[s / n][s % n])
         .collect();
-    let guess = |k: usize, cell: (usize, usize)| {
-        let off = if to.1 & layer_bit(stack[k]) == 0 {
-            via_cost
-        } else {
-            0.0
-        };
-        window.octile(cell, goal) + off
-    };
 
-    for k in 0..stack.len() {
-        if from.1 & layer_bit(stack[k]) == 0 {
-            continue;
-        }
-        for cell in window.near(window.snap(from.0), from.0) {
-            let at = window.index(cell);
-            if shut[k][at] {
-                continue;
-            }
-            let g = from.0.distance(window.at(cell)) * face[k];
-            let s = k * n + at;
-            if (g as f32) < cost[s] {
-                cost[s] = g as f32;
-                heap.push(Open::new(g + guess(k, cell), g, s));
-            }
-        }
-    }
-    if heap.is_empty() {
-        return Err(NoWay {
-            reason: "The start is too close to another net's copper".into(),
-            near: first_of(from.1).map(|layer| (from.0, layer)),
-        });
-    }
-    if goals.is_empty() {
-        return Err(NoWay {
-            reason: "The end is too close to another net's copper".into(),
-            near: first_of(to.1).map(|layer| (to.0, layer)),
-        });
-    }
+    let states = stack.len() * n;
+    let way = NOTES.with_borrow_mut(|notes| {
+        notes.begin(states);
+        let mut heap = BinaryHeap::new();
 
-    let starts: Vec<usize> = heap.iter().map(|open| open.state as usize).collect();
-    if let Some(s) = grid.cut_off(&starts, &goals, to.0, look_first) {
-        return Err(NoWay {
-            reason: NO_WAY.into(),
-            near: Some((window.at(window.cell(s % n)), stack[s / n])),
-        });
-    }
-
-    let mut looked = 0;
-    let mut nearest: Option<(f64, Pt, CopperLayer)> = None;
-    let mut found = None;
-    while let Some(Open { state, .. }) = heap.pop() {
-        let s = state as usize;
-        if closed[s] {
-            continue;
-        }
-        closed[s] = true;
-        looked += 1;
-        let (k, at) = (s / n, s % n);
-        let cell = window.cell(at);
-        let here = window.at(cell);
-        let left = here.distance(to.0);
-        if nearest.is_none_or(|(best, _, _)| left < best) {
-            nearest = Some((left, here, stack[k]));
-        }
-        if goals.contains(&s) {
-            found = Some(s);
-            break;
-        }
-        if looked > maze.search_limit {
-            break;
-        }
-        let g = f64::from(cost[s]);
-        let came_here = came[s];
-        let mut relax = |next: usize, g: f64, how: u8, heap: &mut BinaryHeap<Open>| {
-            if closed[next] || (g as f32) >= cost[next] {
-                return;
-            }
-            cost[next] = g as f32;
-            parent[next] = state;
-            came[next] = how;
-            let (k2, c2) = (next / n, window.cell(next % n));
-            heap.push(Open::new(g + guess(k2, c2), g, next));
-        };
-        let here_shut = &shut[k];
-        for (d, (di, dj)) in STEPS.iter().enumerate() {
-            let (i, j) = (cell.0 as i64 + di, cell.1 as i64 + dj);
-            if i < 0 || j < 0 || i as usize >= window.nx || j as usize >= window.ny {
-                continue;
-            }
-            let next = (i as usize, j as usize);
-            let next_at = window.index(next);
-            if here_shut[next_at] {
-                continue;
-            }
-            let diagonal = *di != 0 && *dj != 0;
-            if diagonal
-                && (here_shut[window.index((next.0, cell.1))]
-                    || here_shut[window.index((cell.0, next.1))])
-            {
-                continue;
-            }
-            let length = if diagonal {
-                std::f64::consts::SQRT_2
+        let goal = window.snap(to.0);
+        let goals: Vec<usize> = (0..stack.len())
+            .filter(|k| to.1 & layer_bit(stack[*k]) != 0)
+            .flat_map(|k| {
+                window
+                    .near(goal, to.0)
+                    .into_iter()
+                    .map(move |cell| k * n + window.index(cell))
+            })
+            .filter(|s| !shut[s / n][s % n])
+            .collect();
+        let guess = |k: usize, cell: (usize, usize)| {
+            let off = if to.1 & layer_bit(stack[k]) == 0 {
+                via_cost
             } else {
-                1.0
+                0.0
             };
-            let mut step = window.pitch * length * face[k] * prefer(k, d);
-            if let Some(toll) = toll {
-                step *= toll.step(k, next_at);
+            window.octile(cell, goal) + off
+        };
+
+        for k in 0..stack.len() {
+            if from.1 & layer_bit(stack[k]) == 0 {
+                continue;
             }
-            if came_here < VIA && usize::from(came_here) != d {
-                step += maze.bend_cost;
-            }
-            relax(k * n + next_at, g + step, d as u8, &mut heap);
-        }
-        if stack.len() > 1 && came_here != VIA && !no_via[at] {
-            let via = match toll {
-                Some(toll) => via_cost * toll.via(at),
-                None => via_cost,
-            };
-            for (k2, other) in shut.iter().enumerate() {
-                if k2 != k && !other[at] {
-                    relax(k2 * n + at, g + via, VIA, &mut heap);
+            for cell in window.near(window.snap(from.0), from.0) {
+                let at = window.index(cell);
+                if shut[k][at] {
+                    continue;
+                }
+                let g = from.0.distance(window.at(cell)) * face[k];
+                let s = k * n + at;
+                if (g as f32) < notes.at(s).cost {
+                    *notes.at(s) = Note {
+                        cost: g as f32,
+                        ..notes.fresh()
+                    };
+                    heap.push(Open::new(g + guess(k, cell), g, s));
                 }
             }
         }
-    }
+        if heap.is_empty() {
+            return Err(NoWay {
+                reason: "The start is too close to another net's copper".into(),
+                near: first_of(from.1).map(|layer| (from.0, layer)),
+            });
+        }
+        if goals.is_empty() {
+            return Err(NoWay {
+                reason: "The end is too close to another net's copper".into(),
+                near: first_of(to.1).map(|layer| (to.0, layer)),
+            });
+        }
 
-    let Some(last) = found else {
-        return Err(NoWay {
-            reason: NO_WAY.into(),
-            near: nearest.map(|(_, at, layer)| (at, layer)),
-        });
-    };
-    let mut path = vec![last];
-    while parent[*path.last().unwrap_or(&last)] != u32::MAX {
-        path.push(parent[*path.last().unwrap_or(&last)] as usize);
-    }
-    path.reverse();
-    Ok(path)
+        let starts: Vec<usize> = heap.iter().map(|open| open.state as usize).collect();
+        if let Some(s) = grid.cut_off(&starts, &goals, to.0, look_first) {
+            return Err(NoWay {
+                reason: NO_WAY.into(),
+                near: Some((window.at(window.cell(s % n)), stack[s / n])),
+            });
+        }
+
+        let mut looked = 0;
+        let mut nearest: Option<(f64, Pt, CopperLayer)> = None;
+        let mut found = None;
+        while let Some(Open { state, .. }) = heap.pop() {
+            let s = state as usize;
+            let note = notes.at(s);
+            if note.closed {
+                continue;
+            }
+            note.closed = true;
+            let (g, came_here) = (f64::from(note.cost), note.came);
+            looked += 1;
+            let (k, at) = (s / n, s % n);
+            let cell = window.cell(at);
+            let here = window.at(cell);
+            let left = here.distance(to.0);
+            if nearest.is_none_or(|(best, _, _)| left < best) {
+                nearest = Some((left, here, stack[k]));
+            }
+            if goals.contains(&s) {
+                found = Some(s);
+                break;
+            }
+            if looked > maze.search_limit {
+                break;
+            }
+            let mut relax = |(k, cell, at): (usize, (usize, usize), usize), g: f64, how: u8| {
+                let next = k * n + at;
+                let note = notes.at(next);
+                if note.closed || (g as f32) >= note.cost {
+                    return;
+                }
+                note.cost = g as f32;
+                note.parent = state;
+                note.came = how;
+                heap.push(Open::new(g + guess(k, cell), g, next));
+            };
+            let here_shut = &shut[k];
+            for (d, (di, dj)) in STEPS.iter().enumerate() {
+                let (i, j) = (cell.0 as i64 + di, cell.1 as i64 + dj);
+                if i < 0 || j < 0 || i as usize >= window.nx || j as usize >= window.ny {
+                    continue;
+                }
+                let next = (i as usize, j as usize);
+                let next_at = window.index(next);
+                if here_shut[next_at] {
+                    continue;
+                }
+                let diagonal = *di != 0 && *dj != 0;
+                if diagonal
+                    && (here_shut[window.index((next.0, cell.1))]
+                        || here_shut[window.index((cell.0, next.1))])
+                {
+                    continue;
+                }
+                let mut step = steps[k][d];
+                if let Some(toll) = toll {
+                    step *= toll.step(k, next_at);
+                }
+                if came_here < VIA && usize::from(came_here) != d {
+                    step += maze.bend_cost;
+                }
+                relax((k, next, next_at), g + step, d as u8);
+            }
+            if stack.len() > 1 && came_here != VIA && !no_via[at] {
+                let via = match toll {
+                    Some(toll) => via_cost * toll.via(at),
+                    None => via_cost,
+                };
+                for (k2, other) in shut.iter().enumerate() {
+                    if k2 != k && !other[at] {
+                        relax((k2, cell, at), g + via, VIA);
+                    }
+                }
+            }
+        }
+
+        let Some(last) = found else {
+            return Err(NoWay {
+                reason: NO_WAY.into(),
+                near: nearest.map(|(_, at, layer)| (at, layer)),
+            });
+        };
+        let mut path = vec![last];
+        let mut at = last;
+        while notes.at(at).parent != NONE {
+            at = notes.at(at).parent as usize;
+            path.push(at);
+        }
+        path.reverse();
+        Ok(path)
+    });
+    NOTES.with_borrow_mut(Notes::end);
+    way
 }
 
 /// `path` as runs, layer by layer, from `from` to `to`, straightened.
@@ -901,7 +994,25 @@ pub static MAZE: Staged = Staged {
 
 #[cfg(test)]
 mod tests {
-    use super::Open;
+    use super::{Notes, Open, NONE};
+
+    #[test]
+    fn a_search_sees_nothing_another_noted() {
+        let mut notes = Notes {
+            all: Vec::new(),
+            search: u16::MAX - 1,
+        };
+        // Past where the numbers start again, too.
+        for states in [4, 4, 9, 2, 9] {
+            notes.begin(states);
+            for state in 0..states {
+                let note = notes.at(state);
+                assert!(note.cost.is_infinite() && note.parent == NONE && !note.closed);
+                (note.cost, note.parent, note.closed) = (1.0, 0, true);
+            }
+            assert!((0..states).all(|state| notes.at(state).closed));
+        }
+    }
 
     #[test]
     fn states_wait_in_order_of_guess_then_the_larger_cost() {

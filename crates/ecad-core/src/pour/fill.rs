@@ -19,6 +19,7 @@ use super::outlines::{
 use super::{outline_of, Fill, SPOKE};
 use crate::board::{Board, Zone};
 use crate::board_copper::{BoardCopper, PadSite};
+use crate::fast_hash::FastMap;
 use crate::geometry::{Geometry, Pt};
 use crate::pad_polygon::room_round;
 use crate::rules::NetLimits;
@@ -33,7 +34,7 @@ type Shapes = Vec<Vec<Contour>>;
 pub(super) fn fill_zone(
     board: &Board,
     copper: &BoardCopper,
-    nets: &HashMap<usize, usize>,
+    nets: &FastMap<usize, usize>,
     limits: &NetLimits,
     zone: &Zone,
     net: Option<usize>,
@@ -390,7 +391,7 @@ fn anchors(
     copper: &BoardCopper,
     own_pads: &[&PadSite],
     net: Option<usize>,
-    nets: &HashMap<usize, usize>,
+    nets: &FastMap<usize, usize>,
     layer: crate::board::CopperLayer,
 ) -> Vec<Pt> {
     let Some(net) = net else {

@@ -114,7 +114,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `teardrop.rs` adds teardrops, both worked out, never saved; `arc_path.rs` is a path with true arcs. `pad_polygon.rs` adds up and grows polygon pads' outlines
   (KiCad's custom pads, read by `kicad/custom_pad.rs`). `random.rs` is chance
   that repeats, from a seed. `track_electrical.rs` is a track's resistance, impedance and the rest
-  (shown by `sheet_view/electrical_card.rs`). `fnv.rs` hashes fingerprints
+  (shown by `sheet_view/electrical_card.rs`). `fast_hash.rs` is the quick map routing looks things up in. `fnv.rs` hashes fingerprints
   saved in files and the keys the server hands out.
 - Schematic stage names: blocks and variants (S6), `text_form.rs` (S8),
   `dc.rs` live values (S9), `knowledge.rs` (datasheet facts),

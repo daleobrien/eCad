@@ -14,7 +14,7 @@
 //!   clear" (`ON`, `MEET`, `NEAR`, `CLEAR`, `ROOM`, `KEEPOUT_ROOM`,
 //!   `ON_ROOM`, `STAND_OFF`, `LEAST_STEP`): changing one fixes
 //!   or breaks geometry, it doesn't price a choice.
-//! - Memo and table sizes (`SPACES_KEPT`, `MARK_KEYS`, `CORNERS_KEPT`), and
+//! - Memo and table sizes (`SPACE_CORNERS_KEPT`, `MARK_KEYS`, `CORNERS_KEPT`), and
 //!   how many tries Improve makes at once (`AHEAD`): they change speed, not
 //!   the copper. So does `TILE`, free space's and pours', but for a corner a
 //!   step of the grid away.

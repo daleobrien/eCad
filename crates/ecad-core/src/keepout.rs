@@ -16,7 +16,7 @@ use crate::board::{Board, CopperLayer};
 use crate::board_copper::{layer_bit, BoardCopper, Problem};
 use crate::checks::Rule;
 use crate::footprint::Footprint;
-use crate::geometry::{polygon_contains, segment_distance};
+use crate::geometry::{polygon_contains, segment_distance, Geometry};
 use crate::geometry::{Pt, Rect};
 
 /// A keep-out area.
@@ -132,6 +132,17 @@ impl Keepout {
     /// Whether `p` is inside it.
     pub fn contains(&self, p: Pt) -> bool {
         self.is_area() && polygon_contains(&self.outline, p)
+    }
+
+    /// How far `p` is from it: 0 on or inside it.
+    pub fn distance_to(&self, p: Pt) -> f64 {
+        if !self.is_area() {
+            return f64::MAX;
+        }
+        if polygon_contains(&self.outline, p) {
+            return 0.0;
+        }
+        Geometry::distance_to_ring(p, &self.outline)
     }
 
     /// How far the segment `a`–`b` is from it: 0 when it touches or is
@@ -264,7 +275,7 @@ pub fn via_clear(keepouts: &[Keepout], p: Pt, radius: f64) -> bool {
     keepouts
         .iter()
         .filter(|k| k.vias)
-        .all(|k| k.distance_to_segment(p, p) >= radius - 1e-6)
+        .all(|k| k.distance_to(p) >= radius - 1e-6)
 }
 
 /// Whether `p` is in a keep-out that keeps parts out on that side.

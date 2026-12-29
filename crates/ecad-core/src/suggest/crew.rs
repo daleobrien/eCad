@@ -14,7 +14,7 @@ use std::sync::Mutex;
 
 use super::Suggestion;
 use crate::engine::Needed;
-use crate::threads::{lock, Team};
+use crate::threads::{lock, AtWork, Team};
 
 /// What a stage tells as it goes.
 pub(super) enum Event {
@@ -120,6 +120,7 @@ pub(super) fn with_crew<S: Send, R>(
         if !needed() {
             continue;
         }
+        let _at_work = AtWork::start();
         if work(stage, &needed, &mut |event| {
             tell.send(Told::Event(event)).is_ok()
         }) {

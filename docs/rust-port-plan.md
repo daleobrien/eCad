@@ -1536,3 +1536,11 @@ Entries up to 2026-12-19 are in
 - The same 12 runs, 1 thread, side by side: 127.3 → 122.2 s of CPU, 0.955 in the middle, the same copper on all.
 - Tried and left out: keeping fills for every board of a run, islands and all (no faster), and five times the free spaces kept (0.8% for 100 MB more).
 - No saved field. Tests: `board_copper/touches.rs`, boards changed at random against the same asked afresh.
+
+### 2026-12-29 — Hard connections tried ahead on idle threads
+
+- Route gained nothing past 4 threads: it waited for one chain of tries, most of them at connections with no way, one after another. Such a try leaves the board as it was, so the ones after it are now made at the same time on threads with nothing to do (`suggest/run_ahead.rs`; `threads::spare` counts those). They're heard in order, and dropped once one does change the board: the same copper and the same steps, whatever the threads.
+- It starts after two in a row had no way, or at once for what other runs left open. It runs in a way's first pass, making room, narrow ends, mending and laying the best again.
+- At 12 threads: Route on `moco-rd501` 7.9 → 6.7 s, `laptop__power` 7.7 → 6.4 s; `Cyclometer_v1` and `BLDCM-Power`, where making room mostly works, no change; Improve much the same. At 1 thread nothing is run ahead, and the CPU is the same (1.001). The same copper on all.
+- Tried and left out: a batch at a time, heard once all were done. One long try held up the rest, and `moco-rd501` took 20 s.
+- No saved field. Tests: `suggest/run_ahead.rs`, `suggest/rip_up.rs` (run ahead or not, stopped anywhere, the same).

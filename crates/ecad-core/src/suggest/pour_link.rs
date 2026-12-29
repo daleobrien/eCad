@@ -9,6 +9,7 @@
 //! and the pad under it.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use uuid::Uuid;
 
@@ -52,20 +53,20 @@ const STAND_OFF: f64 = 0.1;
 /// whole board out each time was most of a run's time.
 #[derive(Default)]
 pub struct Pours {
-    fills: Option<Vec<Fill>>,
-    copper: Option<BoardCopper>,
+    fills: Option<Arc<Vec<Fill>>>,
+    copper: Option<Arc<BoardCopper>>,
     /// The schematic's nets: routes put don't change them, so they're
     /// kept for the whole run.
-    netlist: Option<Netlist>,
+    netlist: Option<Arc<Netlist>>,
     /// The last fills, kept for the whole run: a refill fills again only
     /// the pours a route put has come near.
     memo: FillMemo,
     /// The board's copper without its fills, for nets no pour is on: as
     /// good, and much sooner had.
-    bare: Option<BoardCopper>,
+    bare: Option<Arc<BoardCopper>>,
     /// Where the pads on nets with a pour are. Pads and their nets stay
     /// put through a run.
-    poured: Option<Vec<Pt>>,
+    poured: Option<Arc<Vec<Pt>>>,
 }
 
 impl Pours {
@@ -76,9 +77,12 @@ impl Pours {
         drawing: &Drawing,
         footprints: &HashMap<String, Footprint>,
     ) -> &BoardCopper {
-        let netlist = self.netlist.get_or_insert_with(|| Netlist::new(drawing));
+        let netlist = self
+            .netlist
+            .get_or_insert_with(|| Arc::new(Netlist::new(drawing)));
         self.bare.get_or_insert_with(|| {
-            BoardCopper::with_netlist(drawing, footprints, Some(&[]), netlist)
+            let bare = BoardCopper::with_netlist(drawing, footprints, Some(&[]), netlist);
+            Arc::new(bare)
         })
     }
 
@@ -95,9 +99,9 @@ impl Pours {
             let copper = self.bare_copper(drawing, footprints);
             let on = |net: Option<usize>| net.is_some() && copper.zone_nets.contains(&net);
             let pads = copper.pads.iter().filter(|p| on(p.net));
-            self.poured = Some(pads.map(|p| p.center).collect());
+            self.poured = Some(Arc::new(pads.map(|p| p.center).collect()));
         }
-        let spots = self.poured.as_deref().unwrap_or_default();
+        let spots = self.poured.as_deref().map_or(&[][..], Vec::as_slice);
         spots
             .iter()
             .any(|p| p.distance(a) < 1e-6 || p.distance(b) < 1e-6)
@@ -115,7 +119,9 @@ impl Pours {
     /// pour nothing reaches yet (one on the bottom under SMD parts, say)
     /// is still somewhere to go.
     pub fn of(&mut self, drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> &[Fill] {
-        let netlist = self.netlist.get_or_insert_with(|| Netlist::new(drawing));
+        let netlist = self
+            .netlist
+            .get_or_insert_with(|| Arc::new(Netlist::new(drawing)));
         let memo = &mut self.memo;
         self.fills.get_or_insert_with(|| {
             let mut kept = drawing.clone();
@@ -127,7 +133,7 @@ impl Pours {
                     zone.keep_islands = true;
                 }
             }
-            fill_board_with(&kept, footprints, netlist, Some(memo))
+            Arc::new(fill_board_with(&kept, footprints, netlist, Some(memo)))
         })
     }
 
@@ -138,12 +144,49 @@ impl Pours {
         footprints: &HashMap<String, Footprint>,
     ) -> (&[Fill], &BoardCopper) {
         self.of(drawing, footprints);
-        let fills = self.fills.as_deref().unwrap_or_default();
-        let netlist = self.netlist.get_or_insert_with(|| Netlist::new(drawing));
+        let fills = self.fills.as_deref().map_or(&[][..], Vec::as_slice);
+        let netlist = self
+            .netlist
+            .get_or_insert_with(|| Arc::new(Netlist::new(drawing)));
         let copper = self.copper.get_or_insert_with(|| {
-            BoardCopper::with_netlist(drawing, footprints, Some(fills), netlist)
+            let copper = BoardCopper::with_netlist(drawing, footprints, Some(fills), netlist);
+            Arc::new(copper)
         });
         (fills, copper)
+    }
+
+    /// What's known of the board as it is, to go by at the same time as this
+    /// or to go back to ([`Pours::back_to`]): all but the last fills.
+    pub(super) fn share(&self) -> Self {
+        Self {
+            fills: self.fills.clone(),
+            copper: self.copper.clone(),
+            netlist: self.netlist.clone(),
+            memo: FillMemo::default(),
+            bare: self.bare.clone(),
+            poured: self.poured.clone(),
+        }
+    }
+
+    /// The board is once more as it was when `then` was shared.
+    pub(super) fn back_to(&mut self, then: Self) {
+        self.fills = then.fills;
+        self.copper = then.copper;
+        self.bare = then.bare;
+    }
+
+    /// Work out what joining the pads at `a` and `b` will ask of the board in `drawing`, for
+    /// what's shared to have it.
+    pub(super) fn make_ready(
+        &mut self,
+        drawing: &Drawing,
+        footprints: &HashMap<String, Footprint>,
+        (a, b): (Pt, Pt),
+    ) {
+        self.bare_copper(drawing, footprints);
+        if self.reach(drawing, footprints, a, b) {
+            self.with_copper(drawing, footprints);
+        }
     }
 
     /// Put `laying` on the board in `drawing`; the fills and copper are out

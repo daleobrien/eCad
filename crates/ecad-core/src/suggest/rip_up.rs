@@ -11,16 +11,23 @@
 //! more with narrow ends at tight pads ([`super::neck`]), last: laid in
 //! turn, one would take room the others need, and wouldn't have room made
 //! for it. So narrow ends never leave more open than none would.
+//!
+//! A connection with no way leaves the board as it was, so where many in a
+//! row have none, the ones after are tried at the same time on threads with
+//! nothing else to do ([`super::run_ahead`]). What's laid doesn't depend on
+//! it.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use uuid::Uuid;
 
+use super::run_ahead::Ahead;
 use super::{end_pads, grow, joined, plan_connection_in, Pours, Request, Suggestion, Why};
 use crate::board::Via;
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
 use crate::engine::neck::may_narrow;
+use crate::engine::Needed;
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
 use crate::laid::Laying;
@@ -47,6 +54,7 @@ pub fn suggest_rip_up(
     let netlist = Netlist::new(drawing);
     let each = &mut |_| go_on();
     let mut pass = Pass::first(drawing, footprints, &netlist, wanted, steer, each)?;
+    pass.left_over = true;
     pass.retry(go_on)?;
     pass.narrow(go_on)?;
     Some(pass.into_suggestions())
@@ -93,19 +101,30 @@ pub(super) fn take_up(
         laid,
         failed: vec![None; n],
         order: (0..ways.len()).collect(),
+        left_over: true,
     };
     let mut on = true;
-    for i in ways.len()..n {
-        match pass.run.route(i) {
-            Ok(laying) => {
-                pass.laid[i] = Some(laying);
-                pass.order.push(i);
-            }
-            Err(why) => pass.failed[i] = Some(why),
+    let mut i = ways.len();
+    // They had no way when the others were laid: most have none now.
+    let mut ahead = Ahead::new(true);
+    while on && i < n {
+        let left: Vec<usize> = (i..n).collect();
+        let mut failed = Vec::new();
+        let way = pass.next_way(&mut ahead, &left, false, &mut |j, tried| {
+            i = j + 1;
+            failed.extend(tried.err().map(|why| (j, why)));
+            on = go_on();
+            on
+        });
+        for (j, why) in failed {
+            pass.failed[j] = Some(why);
         }
-        on = go_on();
-        if !on {
-            break;
+        if let Some((j, laying)) = way {
+            i = j + 1;
+            pass.run.put(j, &laying);
+            pass.laid[j] = Some(laying);
+            pass.order.push(j);
+            on = go_on();
         }
     }
     let ended = on && pass.retry(go_on).is_some();
@@ -129,6 +148,9 @@ pub(crate) struct Pass<'a> {
     failed: Vec<Option<Why>>,
     /// The connections laid, in the order they were laid.
     order: Vec<usize>,
+    /// Whether these are what other runs left open: most can't have room
+    /// made for them either, so they're run ahead ([`Ahead`]).
+    left_over: bool,
 }
 
 impl<'a> Pass<'a> {
@@ -164,27 +186,95 @@ impl<'a> Pass<'a> {
             laid: vec![None; n],
             failed: vec![None; n],
             order: Vec::new(),
+            left_over: false,
         };
-        for (i, (from, to)) in wanted.iter().enumerate() {
-            let run = &mut pass.run;
-            if joined(&run.drawing, footprints, &mut run.pours, from.at, to.at) {
-                pass.skipped[i] = true;
-                continue;
+        let mut ahead = Ahead::new(false);
+        let mut i = 0;
+        while i < n {
+            let left: Vec<usize> = (i..n).collect();
+            let mut skipped = Vec::new();
+            let mut failed = Vec::new();
+            let mut on = true;
+            let way = pass.next_way(&mut ahead, &left, true, &mut |j, tried| {
+                i = j + 1;
+                let Err(why) = tried else {
+                    skipped.push(j);
+                    return true;
+                };
+                failed.push((j, why.clone()));
+                let (from, to) = wanted[j].clone();
+                let result = Err(why);
+                on = each(Suggestion { from, to, result });
+                on
+            });
+            for j in skipped {
+                pass.skipped[j] = true;
             }
-            let result = run.route(i);
-            match result.clone() {
-                Ok(laying) => {
-                    pass.laid[i] = Some(laying);
-                    pass.order.push(i);
-                }
-                Err(why) => pass.failed[i] = Some(why),
+            for (j, why) in failed {
+                pass.failed[j] = Some(why);
             }
-            let (from, to) = (from.clone(), to.clone());
-            if !each(Suggestion { from, to, result }) {
+            if let Some((j, laying)) = way {
+                i = j + 1;
+                pass.run.put(j, &laying);
+                pass.laid[j] = Some(laying.clone());
+                pass.order.push(j);
+                let (from, to) = wanted[j].clone();
+                let result = Ok(laying);
+                on = each(Suggestion { from, to, result });
+            }
+            if !on {
                 return None;
             }
         }
         Some(pass)
+    }
+
+    /// The first of the connections `of`, tried in order on the board as it
+    /// is, that has a way, not laid yet; with `ask`, but for those joined
+    /// already. `hear` is told of those before it,
+    /// `Ok` for one joined already or why there's no way, and stops it when it
+    /// says no.
+    fn next_way(
+        &mut self,
+        ahead: &mut Ahead,
+        of: &[usize],
+        ask: bool,
+        hear: &mut dyn FnMut(usize, Result<(), Why>) -> bool,
+    ) -> Option<(usize, Laying)> {
+        let mut way = None;
+        let mut hear = |i: usize, tried: Tried| match tried {
+            Tried::Joined => hear(i, Ok(())),
+            Tried::NoWay(why) => hear(i, Err(why)),
+            Tried::Way(laying) => {
+                way = Some((i, *laying));
+                false
+            }
+        };
+        let run = &mut self.run;
+        let mut left = of;
+        // One by one until some have changed nothing.
+        while let Some((&i, rest)) = left.split_first() {
+            let helpers = ahead.helpers();
+            if helpers > 0 && !rest.is_empty() {
+                // What's to be shared is asked for the first, most often what
+                // the rest need too.
+                let (from, to) = &run.wanted[i];
+                let ends = (from.at, to.at);
+                run.pours.make_ready(&run.drawing, run.footprints, ends);
+                let run = &*run;
+                ahead.run(helpers, left, &|i, _| run.tried_apart(i, ask), &mut hear);
+                break;
+            }
+            left = rest;
+            ahead.heard(false);
+            if !hear(i, run.tried(i, ask)) {
+                break;
+            }
+        }
+        if way.is_some() {
+            ahead.heard(true);
+        }
+        way
     }
 
     /// Lay the routes `up` again, in turn, those of `i` staying where they
@@ -255,117 +345,259 @@ impl<'a> Pass<'a> {
     /// undone. How many tries.
     pub(crate) fn retry(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<usize> {
         let n = self.failed.len();
-        let mut tries = vec![0; n];
         let (mut taken, mut made) = (0, 0);
-        for i in 0..n {
-            while self.failed[i].is_some()
-                && tries[i] < tuning::current().rip_up.retries
-                && taken < tuning::current().rip_up.most
-            {
-                let Some(at) = self.failed[i].as_ref().and_then(|w| w.at) else {
-                    break;
-                };
-                let mut blockers = in_the_way(at, i, &self.nets, &self.laid);
-                let laid: Vec<_> = self.laid.iter().map(Option::as_ref).collect();
-                let leaning = leaning(&blockers, &self.nets, &laid);
-                // One that pushed copper aside can't be taken up.
-                let stays = |j: &usize| laid[*j].is_some_and(|l| !l.shoved.is_empty());
-                if blockers.is_empty() || leaning.iter().any(stays) {
-                    break;
-                }
-                blockers.extend(leaning);
-                // Take them up in the order they were laid.
-                let up: Vec<usize> = self
-                    .order
-                    .iter()
-                    .copied()
-                    .filter(|j| blockers.contains(j))
-                    .collect();
-                let kept_drawing = self.run.drawing.clone();
-                let kept_router = self.run.router.clone();
-                let kept_laid = self.laid.clone();
-                for &j in &up {
-                    if let Some(laying) = self.laid[j].take() {
-                        take_away(&mut self.run.drawing, &laying);
+        let mut ahead = Ahead::new(self.left_over);
+        let mut i = 0;
+        while i < n && taken < tuning::current().rip_up.most {
+            if !self.failed[i].as_ref().is_some_and(|w| w.at.is_some()) {
+                i += 1;
+                continue;
+            }
+            let helpers = ahead.helpers();
+            if helpers == 0 {
+                // On this board itself, each try heard as it's made.
+                let mut won = false;
+                for _ in 0..tuning::current().rip_up.retries {
+                    if won || taken >= tuning::current().rip_up.most {
+                        break;
+                    }
+                    let Some(room) = self.make_room(i, go_on)? else {
+                        break;
+                    };
+                    (taken, made, won) = (taken + room.up, made + 1, room.won);
+                    if !go_on() {
+                        return None;
                     }
                 }
-                // Taken up from the middle of the run: the router is made
-                // again, once a try.
-                self.run.router = Router::new(&self.run.drawing, self.run.footprints);
-                self.run.pours.changed();
-                let mut all = true;
-                match self.run.route(i) {
-                    Ok(laying) => self.laid[i] = Some(laying),
-                    Err(why) => {
-                        all = false;
-                        if why.at.is_some() {
-                            self.failed[i] = Some(why);
+                ahead.heard(won);
+                i += 1;
+                continue;
+            }
+            // Each on a board of its own, then heard as if on this one.
+            let failed: Vec<usize> = (i..n)
+                .filter(|&j| self.failed[j].as_ref().is_some_and(|w| w.at.is_some()))
+                .collect();
+            let pass = &*self;
+            let mut reasons: Vec<(usize, Why)> = Vec::new();
+            let mut change = None;
+            let mut on = true;
+            ahead.run(
+                helpers,
+                &failed,
+                &|j, needed| pass.share().retried(j, needed),
+                &mut |j, (tries, won)| {
+                    i = j + 1;
+                    for room in tries {
+                        if taken >= tuning::current().rip_up.most {
+                            // It wouldn't have been tried, nor would the rest.
+                            return false;
+                        }
+                        on = (0..room.steps).all(|_| go_on());
+                        if !on {
+                            return false;
+                        }
+                        (taken, made) = (taken + room.up, made + 1);
+                        reasons.extend(room.why.map(|why| (j, why)));
+                        on = go_on();
+                        if room.won {
+                            // It's the last of them.
+                            break;
+                        }
+                        if !on {
+                            return false;
                         }
                     }
-                }
-                let mut again = Vec::new();
-                let mut stopped = false;
-                if all {
-                    match self.lay_again(i, &up, go_on) {
-                        Some(Some(laid)) => again = laid,
-                        Some(None) => all = false,
-                        None => (all, stopped) = (false, true),
-                    }
-                }
-                if all {
-                    self.failed[i] = None;
-                    self.order.retain(|j| !again.contains(j));
-                    self.order.push(i);
-                    self.order.extend(again);
-                } else {
-                    self.run.drawing = kept_drawing;
-                    self.run.router = kept_router;
-                    self.laid = kept_laid;
-                }
-                self.run.pours.changed();
-                if stopped {
-                    return None;
-                }
-                tries[i] += 1;
-                taken += up.len();
-                made += 1;
-                if !go_on() {
-                    return None;
-                }
+                    change = won.map(|won| (j, won));
+                    on && change.is_none()
+                },
+            );
+            for (j, why) in reasons {
+                self.failed[j] = Some(why);
+            }
+            if let Some((j, won)) = change {
+                ahead.heard(true);
+                self.take_over(j, *won);
+            }
+            if !on {
+                return None;
             }
         }
         Some(made)
+    }
+
+    /// The same run on a board of its own.
+    fn share(&self) -> Self {
+        Self {
+            run: Run {
+                drawing: self.run.drawing.clone(),
+                router: self.run.router.clone(),
+                pours: self.run.pours.share(),
+                ..self.run
+            },
+            nets: self.nets.clone(),
+            skipped: self.skipped.clone(),
+            laid: self.laid.clone(),
+            failed: self.failed.clone(),
+            order: self.order.clone(),
+            left_over: self.left_over,
+        }
+    }
+
+    /// Every try at making room for `i`, as [`Pass::retry`] makes them; and
+    /// this, when the last did. Cut short when it's not `needed`.
+    fn retried(mut self, i: usize, needed: Needed) -> (Vec<Room>, Option<Box<Self>>) {
+        let mut tries: Vec<Room> = Vec::new();
+        for _ in 0..tuning::current().rip_up.retries {
+            let mut steps = 0;
+            let room = self.make_room(i, &mut || {
+                steps += 1;
+                needed()
+            });
+            let Some(Some(room)) = room.filter(|_| needed()) else {
+                break;
+            };
+            let won = room.won;
+            tries.push(Room { steps, ..room });
+            if won {
+                return (tries, Some(Box::new(self)));
+            }
+        }
+        (tries, None)
+    }
+
+    /// Carry on from `won`, this run but for room made for `i`.
+    fn take_over(&mut self, i: usize, won: Self) {
+        self.failed[i] = None;
+        self.laid = won.laid;
+        self.order = won.order;
+        self.run.drawing = won.run.drawing;
+        self.run.router = won.run.router;
+        self.run.pours.changed();
+    }
+
+    /// Try to route `i`, which failed, by taking up what this run laid in its
+    /// way; undone unless all of it routes again. `Some(None)` when there's
+    /// nothing to take up, `None` when `go_on` stopped it.
+    #[allow(clippy::option_option)]
+    fn make_room(&mut self, i: usize, go_on: &mut dyn FnMut() -> bool) -> Option<Option<Room>> {
+        let Some(at) = self.failed[i].as_ref().and_then(|w| w.at) else {
+            return Some(None);
+        };
+        let mut blockers = in_the_way(at, i, &self.nets, &self.laid);
+        let laid: Vec<_> = self.laid.iter().map(Option::as_ref).collect();
+        let leaning = leaning(&blockers, &self.nets, &laid);
+        // One that pushed copper aside can't be taken up.
+        let stays = |j: &usize| laid[*j].is_some_and(|l| !l.shoved.is_empty());
+        if blockers.is_empty() || leaning.iter().any(stays) {
+            return Some(None);
+        }
+        blockers.extend(leaning);
+        // Take them up in the order they were laid.
+        let up: Vec<usize> = self
+            .order
+            .iter()
+            .copied()
+            .filter(|j| blockers.contains(j))
+            .collect();
+        let kept_drawing = self.run.drawing.clone();
+        let kept_router = self.run.router.clone();
+        let kept_laid = self.laid.clone();
+        let kept_pours = self.run.pours.share();
+        for &j in &up {
+            if let Some(laying) = self.laid[j].take() {
+                take_away(&mut self.run.drawing, &laying);
+            }
+        }
+        // Taken up from the middle of the run: the router is made
+        // again, once a try.
+        self.run.router = Router::new(&self.run.drawing, self.run.footprints);
+        self.run.pours.changed();
+        let mut room = Room {
+            up: up.len(),
+            won: true,
+            why: None,
+            steps: 0,
+        };
+        match self.run.route(i) {
+            Ok(laying) => self.laid[i] = Some(laying),
+            Err(why) => {
+                room.won = false;
+                if why.at.is_some() {
+                    self.failed[i] = Some(why.clone());
+                    room.why = Some(why);
+                }
+            }
+        }
+        let mut again = Vec::new();
+        let mut stopped = false;
+        if room.won {
+            match self.lay_again(i, &up, go_on) {
+                Some(Some(laid)) => again = laid,
+                Some(None) => room.won = false,
+                None => (room.won, stopped) = (false, true),
+            }
+        }
+        if room.won {
+            self.failed[i] = None;
+            self.order.retain(|j| !again.contains(j));
+            self.order.push(i);
+            self.order.extend(again);
+            self.run.pours.changed();
+        } else {
+            self.run.drawing = kept_drawing;
+            self.run.router = kept_router;
+            self.laid = kept_laid;
+            self.run.pours.back_to(kept_pours);
+        }
+        (!stopped).then_some(Some(room))
     }
 
     /// Try each connection still open once more, with narrow ends where its
     /// net may have them. `go_on` is called after each; `None` when that
     /// stopped it. Nothing is taken up, so none that's laid is lost.
     pub(crate) fn narrow(&mut self, go_on: &mut dyn FnMut() -> bool) -> Option<()> {
-        for i in 0..self.failed.len() {
-            let may = self.failed[i].is_some()
-                && self.run.router.as_ref().is_some_and(|router| {
-                    self.nets[i].is_some_and(|net| may_narrow(router.limits(), net))
-                });
-            if !may {
-                continue;
+        let n = self.failed.len();
+        let full_width = self.run.steer;
+        // Most that had no way have none with narrow ends either.
+        let mut ahead = Ahead::new(true);
+        let mut i = 0;
+        while i < n {
+            let router = self.run.router.as_ref();
+            let may = |i: &usize| {
+                let net = self.nets[*i].filter(|_| self.failed[*i].is_some());
+                let narrows = |net| router.is_some_and(|r| may_narrow(r.limits(), net));
+                net.is_some_and(narrows)
+            };
+            let left: Vec<usize> = (i..n).filter(may).collect();
+            if left.is_empty() {
+                break;
             }
-            let run = &mut self.run;
-            let (from, to) = &run.wanted[i];
-            if joined(&run.drawing, run.footprints, &mut run.pours, from.at, to.at) {
-                self.failed[i] = None;
-                self.skipped[i] = true;
-                continue;
+            self.run.steer = full_width.with_full_width(false);
+            let mut joined = Vec::new();
+            let mut on = true;
+            let way = self.next_way(&mut ahead, &left, true, &mut |j, tried| {
+                i = j + 1;
+                if tried.is_ok() {
+                    joined.push(j);
+                    return true;
+                }
+                on = go_on();
+                on
+            });
+            self.run.steer = full_width;
+            for j in joined {
+                self.failed[j] = None;
+                self.skipped[j] = true;
             }
-            let full_width = run.steer;
-            run.steer = full_width.with_full_width(false);
-            let result = run.route(i);
-            run.steer = full_width;
-            if let Ok(laying) = result {
-                self.laid[i] = Some(laying);
-                self.failed[i] = None;
-                self.order.push(i);
+            if let Some((j, laying)) = way {
+                i = j + 1;
+                self.run.put(j, &laying);
+                self.laid[j] = Some(laying);
+                self.failed[j] = None;
+                self.order.push(j);
+                on = go_on();
             }
-            if !go_on() {
+            if !on {
                 return None;
             }
         }
@@ -398,6 +630,27 @@ impl<'a> Pass<'a> {
     }
 }
 
+/// How a try at a connection on the board as it is came out.
+enum Tried {
+    /// The board joins it already.
+    Joined,
+    NoWay(Why),
+    /// A way, not laid yet.
+    Way(Box<Laying>),
+}
+
+/// How a try at making room for a connection came out ([`Pass::make_room`]).
+struct Room {
+    /// How many routes it took up.
+    up: usize,
+    /// Whether they all routed again, and the connection with them.
+    won: bool,
+    /// Why the connection had no way with them gone, where that says more.
+    why: Option<Why>,
+    /// How many times it asked whether to go on.
+    steps: usize,
+}
+
 /// The working board of a run and what routing on it needs.
 struct Run<'a> {
     drawing: Drawing,
@@ -412,40 +665,85 @@ struct Run<'a> {
 }
 
 impl Run<'_> {
-    /// Route connection `i` round what's on the working board, and put it
-    /// there if it's found.
-    fn route(&mut self, i: usize) -> Result<Laying, Why> {
+    fn request(&self, i: usize) -> Request {
         let (from, to) = &self.wanted[i];
-        let request = Request {
+        Request {
             from: from.at,
             from_layers: None,
             to: to.at,
             to_layers: None,
             width: None,
+        }
+    }
+
+    /// The way to route connection `i` round what's on the working board,
+    /// `pours` being that board's.
+    fn plan(&self, i: usize, pours: &mut Pours) -> Result<Laying, Why> {
+        let Some(router) = &self.router else {
+            return Err(Why::plain("There's no board"));
         };
-        let result = match &self.router {
-            Some(router) => plan_connection_in(
-                router,
-                &self.drawing,
-                self.footprints,
-                self.netlist,
-                &mut self.pours,
-                request,
-                self.steer,
-            ),
-            None => Err(Why::plain("There's no board")),
-        };
+        plan_connection_in(
+            router,
+            &self.drawing,
+            self.footprints,
+            self.netlist,
+            pours,
+            self.request(i),
+            self.steer,
+        )
+    }
+
+    /// Put the way found for connection `i` on the working board.
+    fn put(&mut self, i: usize, laying: &Laying) {
+        self.pours.put(&mut self.drawing, laying);
+        let request = self.request(i);
+        grow(
+            &mut self.router,
+            &self.drawing,
+            self.footprints,
+            laying,
+            request,
+        );
+    }
+
+    /// Route connection `i` round what's on the working board, and put it
+    /// there if it's found.
+    fn route(&mut self, i: usize) -> Result<Laying, Why> {
+        let result = self.with_pours(|run, pours| run.plan(i, pours));
         if let Ok(laying) = &result {
-            self.pours.put(&mut self.drawing, laying);
-            grow(
-                &mut self.router,
-                &self.drawing,
-                self.footprints,
-                laying,
-                request,
-            );
+            self.put(i, laying);
         }
         result
+    }
+
+    /// Connection `i` tried on the working board, and nothing laid; with
+    /// `ask`, whether it's joined already asked first.
+    fn tried(&mut self, i: usize, ask: bool) -> Tried {
+        self.with_pours(|run, pours| run.tried_with(i, ask, pours))
+    }
+
+    /// [`Run::tried`], going by the pours as they're known: for more than
+    /// one at a time.
+    fn tried_apart(&self, i: usize, ask: bool) -> Tried {
+        self.tried_with(i, ask, &mut self.pours.share())
+    }
+
+    fn tried_with(&self, i: usize, ask: bool, pours: &mut Pours) -> Tried {
+        let (from, to) = &self.wanted[i];
+        if ask && joined(&self.drawing, self.footprints, pours, from.at, to.at) {
+            return Tried::Joined;
+        }
+        match self.plan(i, pours) {
+            Ok(laying) => Tried::Way(Box::new(laying)),
+            Err(why) => Tried::NoWay(why),
+        }
+    }
+
+    fn with_pours<R>(&mut self, with: impl FnOnce(&Self, &mut Pours) -> R) -> R {
+        let mut pours = std::mem::take(&mut self.pours);
+        let out = with(self, &mut pours);
+        self.pours = pours;
+        out
     }
 }
 
@@ -553,5 +851,96 @@ fn take_away(drawing: &mut Drawing, laying: &Laying) {
         board.tracks.retain(|t| !tracks.contains(&t.id));
         board.vias.retain(|v| !vias.contains(&v.id));
         board.routes.retain(|r| !routes.contains(&r.id));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::run_ahead::HELPERS;
+    use super::*;
+    use crate::board_copper::BoardCopper;
+    use crate::connections::Connections;
+    use crate::engine::MAZE;
+    use crate::footprints::for_board;
+    use crate::trim::clear_tracks_and_vias;
+
+    /// A sample board with no tracks and one layer of copper, too few for
+    /// all its connections.
+    fn too_full() -> (Drawing, HashMap<String, Footprint>) {
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let path = format!("{root}/Samples/macro-pad/macro-pad.ecad");
+        let mut drawing = crate::document::load_drawing(path).expect("the sample");
+        clear_tracks_and_vias(&mut drawing);
+        let page = drawing.board_page_index().unwrap();
+        let board = drawing.pages[page].board.as_mut().unwrap();
+        board.layer_count = 1;
+        board.zones.clear();
+        let library = format!("{root}/Library");
+        let footprints = for_board(&drawing, Some(library.as_ref()));
+        (drawing, footprints)
+    }
+
+    /// Each connection's copper, or why it has none.
+    fn told(found: &[Suggestion]) -> Vec<Result<Vec<Vec<Pt>>, String>> {
+        let copper = |laying: &Laying| {
+            let tracks = laying.tracks.iter().map(|t| t.points.clone());
+            tracks.collect()
+        };
+        let told = |s: &Suggestion| match &s.result {
+            Ok(laying) => Ok(copper(laying)),
+            Err(why) => Err(why.reason.clone()),
+        };
+        found.iter().map(told).collect()
+    }
+
+    /// Run ahead or not, stopped anywhere, the same is laid and the same
+    /// steps are counted.
+    #[test]
+    fn running_ahead_changes_nothing() {
+        let (drawing, footprints) = too_full();
+        let netlist = Netlist::new(&drawing);
+        let copper = BoardCopper::new(&drawing, &footprints);
+        let wanted = Connections::pairs(&Connections::new(&copper).list);
+        let steer = Steer::default().with_engine(Some(&MAZE));
+        let run = |helpers: usize, most: usize| {
+            HELPERS.set(Some(helpers));
+            let mut steps = 0;
+            let found = suggest_rip_up(&drawing, &footprints, &wanted, steer, &mut || {
+                steps += 1;
+                steps < most
+            });
+            let ways = found.as_deref().unwrap_or_default().iter();
+            let ways: Vec<Suggestion> = ways.filter(|s| s.result.is_ok()).cloned().collect();
+            let failed = found.iter().flatten().filter(|s| s.result.is_err());
+            let open: Vec<(End, End)> = failed.map(|s| (s.from.clone(), s.to.clone())).collect();
+            let mut more = 0;
+            let (again, ended) = take_up(
+                &drawing,
+                &footprints,
+                &netlist,
+                &ways,
+                &open,
+                steer,
+                &mut || {
+                    more += 1;
+                    more < most
+                },
+            );
+            HELPERS.set(None);
+            (found.as_deref().map(told), steps, told(&again), ended, more)
+        };
+        let alone = run(0, usize::MAX);
+        let ways = alone.0.as_ref().expect("not stopped");
+        let laid = ways.iter().filter(|w| w.is_ok()).count();
+        assert!(
+            laid > 3 && ways.len() - laid > 3,
+            "{laid} of {}",
+            ways.len()
+        );
+        assert!(alone.1 > wanted.len(), "it made room for none");
+        assert_eq!(run(3, usize::MAX), alone);
+        for most in [2, wanted.len() + 1, alone.1 - 1] {
+            assert_eq!(run(3, most), run(0, most), "stopped after {most}");
+        }
     }
 }

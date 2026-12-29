@@ -21,6 +21,7 @@ mod push;
 mod rematch;
 mod reroute;
 mod rip_up;
+mod run_ahead;
 mod shared_pour;
 mod sketch;
 #[cfg(test)]

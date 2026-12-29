@@ -13,7 +13,7 @@
 pub mod pool;
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
@@ -70,6 +70,32 @@ pub fn available() -> usize {
     return pool::helpers() + 1;
     #[cfg(not(target_family = "wasm"))]
     std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// How many threads are at work on something of their own ([`AtWork`]).
+static AT_WORK: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts this thread as at work until it's dropped: a crew's or a helper's,
+/// not the one that waits for them.
+pub(crate) struct AtWork(());
+
+impl AtWork {
+    pub fn start() -> Self {
+        AT_WORK.fetch_add(1, Ordering::Relaxed);
+        Self(())
+    }
+}
+
+impl Drop for AtWork {
+    fn drop(&mut self) {
+        AT_WORK.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// How many of `of` threads have nothing to do, the one that leads a run
+/// counted as busy. A guess: it may change at once.
+pub(crate) fn spare(of: usize) -> usize {
+    of.saturating_sub(AT_WORK.load(Ordering::Relaxed) + 1)
 }
 
 /// Helpers to run something at the same time as the caller.

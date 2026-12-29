@@ -1506,3 +1506,11 @@ Entries up to 2026-12-19 are in
 - `quick`, 400 steps at 1 thread, before and after: Route and Improve lay the same copper in all 54 lines. Of 14 boards bred, 5 had a short before and none has now, with as many open. The breeding plan's own numbers (G1 to G4) were taken with shorts passed over, so they may flatter it.
 - Still passed over: a track's corner on a stitching via no pad reaches, as the pads' net wins over a via's own.
 - No saved field. Tests: `kicad_board.rs` (`a_corner_on_another_nets_copper_is_a_short_not_a_join`), and the ones there were in `settle.rs` and the server's `editing.rs`.
+
+### 2026-12-29 — A quicker memory allocator
+
+- The app, the server and the eval ask `mimalloc` for memory, not macOS (`ALLOCATOR` in each `main.rs`). 7 to 10% of routing's time was asking for memory and giving it back, more with many threads at it. The web has its own already (`allocator.rs`).
+- The same copper on every board tried. At 1 thread, Route takes 3 to 5% less CPU on six boards. At 12 threads, before → after: Improve on `BLDCM-Power` 7.2 → 5.5 s, Route on it 4.0 → 3.5 s; `anotter-sensor-hub`, Improve, 2.8 → 2.7 s; `Cyclometer_v1`, Route, 4.6 → 4.5 s.
+- It holds more memory: at the most 366 → 685 MB on `Cyclometer_v1`, 191 → 352 MB for Improve on `BLDCM-Power`.
+- Tried and left out: `lto = "fat"` in place of `"thin"`, no faster.
+- No saved field. No test: it changes no answer.

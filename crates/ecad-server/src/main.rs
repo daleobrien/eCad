@@ -16,6 +16,10 @@ use std::process::ExitCode;
 
 use anyhow::{bail, Result};
 
+/// The app's: quicker than the system's at what routing asks of it.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> Result<ExitCode> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {

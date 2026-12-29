@@ -39,6 +39,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "sync"] }
 # Process CPU time (`getrusage`), for the routing eval.
 libc = "0.2"
+# The memory allocator of the app, the server and the eval: routing asks for
+# many small blocks, often on every core, and macOS's own is slower at it.
+mimalloc = { version = "0.1", default-features = false }
 # Polygon boolean operations, for copper pours.
 i_overlay = "9"
 # Constrained Delaunay triangulation of the board's free space, for the

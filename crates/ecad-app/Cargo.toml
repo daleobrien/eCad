@@ -19,6 +19,9 @@ gpui_platform.workspace = true
 uuid.workspace = true
 web-time.workspace = true
 
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+mimalloc.workspace = true
+
 [target.'cfg(target_family = "wasm")'.dependencies]
 # Web workers that share the page's memory (`workers`).
 wasm_thread.workspace = true

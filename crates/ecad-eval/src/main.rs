@@ -90,6 +90,10 @@ use anyhow::{bail, Result};
 
 use flags::{Flags, USAGE};
 
+/// The app's, so that what's measured is what it does.
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(command) = args.first() else {

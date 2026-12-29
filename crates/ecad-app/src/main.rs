@@ -117,6 +117,11 @@ pub(crate) struct OpenRecentFile {
 #[global_allocator]
 static ALLOCATOR: allocator::Stocked = allocator::Stocked;
 
+/// Quicker than the system's at what routing asks of it.
+#[cfg(not(target_family = "wasm"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     #[cfg(target_family = "wasm")]
     {

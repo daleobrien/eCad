@@ -23,7 +23,8 @@ each other. See [N3](#n3-groups), [N4](#n4-neatness-between-whole-boards) and [N
 **N5 is open (2026-12-29).** Laying finished routes again beside their neighbours
 reads 10% neater than N2, or 20% with more bends, and picked blind Dale chose it 8
 times of 10 and never the other. Made faster, the version with more bends meets its marks
-on `core`; the one without just misses. `held-out` is still to come. See
+on `core` and passed its one look at `held-out`; it's still to be brought to `main`. The one without
+just missed and is left out. See
 [N5](#n5-routes-laid-again-in-bundles).
 
 It's built to be stopped early: N1 changes no copper, and says whether neatness
@@ -464,11 +465,11 @@ To do:
 
 - [x] Quick enough: with more bends, yes, for some of the gain. Without, not quite.
 - [x] No track ends up tighter, as N2 has it.
-- [ ] Brought up to today's `main` and timed against its Improve.
-- [ ] `held-out`, once, logged in `tuning.md`.
-- [ ] Brought to `main` with tests. In the app, without more bends as part of the
-  last pass if that passes; with them, a **Neater** choice by the Route button, off to
-  begin with.
+- [x] Brought up to today's `main` and timed against its Improve.
+- [x] `held-out`, once, logged in `tuning.md`.
+- [ ] Brought to `main` with tests; in the app, a **Neater** choice by the Route button, off to
+  begin with. The version without more bends is left out.
+- [ ] N2's own pass checked for the fault below: some of its moves put on without the others.
 
 **Gate**, on `core`, 1% longer at most, no track tighter; set before the speed work:
 
@@ -509,6 +510,33 @@ To do:
 - **The percentages are of an older Improve.** `n2b-after`'s times are from before Improve's
   tries ran at once and before free space and pours were kept, and this was timed on a busy
   machine. Both sides will change on today's `main`, so the CPU marks need checking there.
+
+**On today's `main`, 2026-12-29**, more bends only (`frozen.patch`, on `a5e17db`). Improve
+takes under half the CPU it did (1,504 s on `core`, one thread), so as it was the pass came to
+24.7%, 136% on the worst board, and one track was tighter. Then, with that put right:
+
+| 1% longer at most | Mark | `core`, 52 | `held-out`, 58 |
+|---|---|---|---|
+| Neatness ratio | 0.85 | 0.848 | 0.837 |
+| CPU, all boards | 25% | 14.0% (211 s) | 21.0% (582 s) |
+| CPU, worst board | 100% | 93% | 99% |
+| Neater / less neat | none less | 52 / 0 | 56 / 0 |
+| Boards worse in any other way | 0 | 0 | 0 |
+| Tracks tighter | 0 | 0 | 0 |
+| Bends | | 15% more | 17% more |
+
+- **It passes.** `held-out`'s test was written down first: neater, nothing else worse, no track
+  tighter. The CPU marks were for `core`; it's inside them there too, the worst only just.
+- `core` was used to choose the settings, and its ratio only just meets the mark. `held-out` wasn't.
+- The 93% is a board of 0.02 s; the worst of a second or more is `zx-multisound`, 79%. It's
+  another version of that board that's worst on `held-out`.
+- One `held-out` board, `video`, has no tracks after Improve's 1,000 steps, so nothing to lay again.
+- **The tighter track:** a track moved into room another had left, then the other's move was
+  refused, as the whole was tried by halves. Moves put on in part are now checked for room.
+- What made it faster: half of a refused set known to fail isn't tried; the last lane pass
+  and N2's moves are judged as one; one round of tries, not two; only what's near a changed
+  piece of track is gone over, not its whole box.
+- Dale's blind picks were of the first trial's boards, not of these.
 
 ## Left out
 

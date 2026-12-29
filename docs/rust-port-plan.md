@@ -1449,3 +1449,10 @@ Entries up to 2026-12-19 are in
 - `core`, 1% longer at most, against N2: with more bends a neatness ratio of 0.837, every mark met; without, 0.931 for 10.4% more CPU, just missing both of those marks and the worst board's. No board is less neat, or has more open, broken, vias or sharp bends, and no track is tighter.
 - Not done: `held-out`, and timing it against today's Improve, which is faster than the one these shares are of.
 - No saved field. No code changed on `main`.
+
+### 2026-12-29 — Bundled routes pass on held-out (N5)
+
+- The version with more bends, moved onto today's `main`, whose Improve takes under half the CPU: at first 24.7% on top of it, 136% on the worst board and one track tighter. Made faster and that put right: `core` 0.848 neatness ratio against N2, 14.0% CPU, 93% at worst; every mark met.
+- `held-out`, once (`crates/ecad-eval/tuning.md`, look 6): 0.837, 56 of 58 boards neater and none less, nothing else worse, no track tighter, 21.0% CPU.
+- The version without more bends is left out. Still to do: bring the patch to `main` with tests, as a choice, and check N2's pass for tracks left tighter when only some of its moves are put on.
+- No saved field. No code changed on `main`.

@@ -38,3 +38,10 @@ Every run on E3b's held-out split, in order (`docs/evals.md`, E3c). After ten, a
 - Held-out test: **passes with every seed** (G4's limits: open ratio at most 0.95, quality ratio at most 1, no more failed or breaking rules, no fewer clean).
 - Train (`g4-sample`, 30 boards drawn at random, seed 1, 27 finished): clean 13 → 15, open ratio 0.891, quality ratio 0.988. Core, three seeds: open ratio 0.892, 0.867, 0.882.
 - Kept: yes, on to G5. The nine boards left out are ones Improve takes over 25 minutes on, so it isn't shown for those. Runs: `g4-held`, `g4-held-more`, `g4-held-s1` to `-s3`.
+
+## 6. Routes laid again in bundles (N5) against `improve`, 2026-12-29
+
+- At `a5e17db` with `evals/bundle-pairs/frozen.patch`, on held-out's 59 boards; the neat plan's N5, not a knob. Improve at 1,000 steps finished all 59; `KiCad__kicad-source-mirror__video` had no tracks laid, which leaves 58. Improve → the same boards laid again: neatness ratio 0.837, 56 neater and none less neat; open, breaking rules, vias, sharp bends and pads sharing a way up on none; 1.00% longer at most; 17% more bends; CPU 21.0% on top of Improve's, 99% on the worst board.
+- Held-out test: **passes** (set beforehand: ratio under 1, nothing else worse on any board, at most 1% longer, no track tighter).
+- Core (52 boards), where the settings were chosen: ratio 0.848, none less neat or worse otherwise, CPU 14.0%, 93% on the worst board. Train wasn't run.
+- Kept: yes, to be brought to `main` as a choice. Runs: `n5-core`, `n5-held`, `n5-bundled`.

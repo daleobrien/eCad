@@ -208,8 +208,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   step has a gate and stops the work if it fails. (N1, the measure, is done, its
   gate only just passed; N2, bends slid and flipped, is done; N3, groups, and
   N4's tie-break missed their gates and are left out; N5, routes laid again in
-  bundles, was chosen blind 8 times of 10; with more bends it meets its marks on
-  `core`, with `held-out` to come.) The plan is
+  bundles, was chosen blind 8 times of 10; with more bends it passes on `core`
+  and `held-out`, and is still to be brought to `main`.) The plan is
   [`neat_plan.md`](neat_plan.md).
 
 ## Later

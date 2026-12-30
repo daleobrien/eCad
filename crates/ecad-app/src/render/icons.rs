@@ -107,6 +107,10 @@ pub enum Icon {
     AsRouted,
     /// Three tracks that turn together: laid neater.
     Neater,
+    /// One big via: all the usual size.
+    UsualVias,
+    /// A big via and a small one: smaller where it must be.
+    SmallerVias,
     /// An arrow down onto a track: lay it when done.
     LayDown,
     /// Three lines joined into one and parted again: bundled connections.
@@ -249,6 +253,8 @@ impl Icon {
             Icon::LaidRoutes => "Laid routes",
             Icon::AsRouted => "As routed",
             Icon::Neater => "Neater",
+            Icon::UsualVias => "Usual vias",
+            Icon::SmallerVias => "Smaller vias",
             Icon::LayDown => "Lay when done",
             Icon::ShowBundle => "Bundle connections",
             Icon::ShowCongestion => "Show congestion",
@@ -632,6 +638,8 @@ pub fn paint_icon(
         | Icon::LaidRoutes
         | Icon::AsRouted
         | Icon::Neater
+        | Icon::UsualVias
+        | Icon::SmallerVias
         | Icon::LayDown
         | Icon::ShowBundle
         | Icon::ShowCongestion

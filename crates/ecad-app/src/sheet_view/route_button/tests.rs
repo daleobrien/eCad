@@ -114,6 +114,40 @@ fn stopping_after_route_lists_the_ways_unless_routes_are_taken_up(cx: &mut TestA
 }
 
 #[gpui::test]
+fn smaller_vias_are_for_the_run_and_never_the_drawing(cx: &mut TestAppContext) {
+    let view = view(cx);
+    let allowed = |drawing: &Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.as_ref().unwrap().small_vias
+    };
+    view.update(cx, |view, cx| {
+        assert!(
+            Arc::ptr_eq(&view.drawing_to_route(), &view.drawing),
+            "off to begin with"
+        );
+        view.toggle_route_small_vias(cx);
+        assert!(allowed(&view.drawing_to_route()) && !allowed(&view.drawing));
+        // The ways are for the drawing here, though they're worked out on a copy.
+        view.start_route(cx);
+        assert!(view.candidates_listed());
+        view.dismiss_candidates();
+        view.routing.choice.until = Until::Improve;
+        view.start_route(cx);
+        let job = &view.routing.improving.as_ref().unwrap().job;
+        assert!(allowed(&job.asked().drawing));
+    });
+    settle(cx);
+    view.update(cx, |view, cx| {
+        view.keep_improved(cx);
+        assert!(view.derived().connections.list.is_empty());
+        assert!(!allowed(&view.drawing));
+        view.start_shorten(cx);
+        let job = &view.routing.improving.as_ref().unwrap().job;
+        assert!(!allowed(&job.asked().drawing));
+    });
+}
+
+#[gpui::test]
 fn a_selected_track_is_laid_again_and_the_others_left(cx: &mut TestAppContext) {
     let view = view(cx);
     view.update(cx, |view, cx| {

@@ -132,8 +132,10 @@ fn unrouted(c: &Candidate) -> usize {
 
 /// The candidates worked out, and what from.
 pub(crate) struct Candidates {
-    /// Finds them; it holds the drawing they were worked out on.
+    /// Finds them.
     job: Job,
+    /// The drawing they were worked out for.
+    fits: Arc<Drawing>,
     /// Whether more are still being worked out, as the card shows it: this
     /// and `complete` change on the window's tick, with the best shown.
     running: bool,
@@ -210,7 +212,7 @@ impl SheetView {
         // As the first save would, which would drop the run.
         self.keep_footprints();
         let job = Job::new(Asked {
-            drawing: self.drawing.clone(),
+            drawing: self.drawing_to_route(),
             footprints: self.derived().footprints.clone(),
             wanted,
             engines: engine_order(self.route_engine()),
@@ -218,6 +220,7 @@ impl SheetView {
         });
         self.routing.candidates = Some(Candidates {
             job,
+            fits: self.drawing.clone(),
             running: false,
             complete: false,
             shown: None,
@@ -365,7 +368,7 @@ impl SheetView {
         self.routing
             .candidates
             .as_ref()
-            .is_some_and(|c| Arc::ptr_eq(&c.job.asked().drawing, &self.drawing))
+            .is_some_and(|c| Arc::ptr_eq(&c.fits, &self.drawing))
     }
 
     /// Put Route's candidates away, with their ghosts.

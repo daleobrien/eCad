@@ -54,7 +54,7 @@ const COLUMN: f32 = 62.0;
 
 /// A board being improved, or improved and not yet kept.
 pub(crate) struct Improving {
-    job: ImproveJob,
+    pub(super) job: ImproveJob,
     /// The drawing as last seen to be the one it's for (see
     /// [`SheetView::check_improving`]).
     fits: Arc<Drawing>,
@@ -227,9 +227,14 @@ impl SheetView {
         }
         self.dismiss_candidates();
         self.routing.lay_note = None;
+        // Shorten is asked for less track, not to finish connections.
+        let drawing = match shorten {
+            None => self.drawing_to_route(),
+            Some(_) => self.drawing.clone(),
+        };
         self.routing.improving = Some(Improving {
             job: ImproveJob::new(Asked {
-                drawing: self.drawing.clone(),
+                drawing,
                 footprints,
                 engines,
                 effort,

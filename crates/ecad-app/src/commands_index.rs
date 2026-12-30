@@ -273,6 +273,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         None,
         Board,
     ),
+    cmd(
+        "toggle-route-small-vias",
+        "Route May Use Smaller Vias On or Off",
+        "Route",
+        None,
+        Board,
+    ),
     cmd("swap-all", "Swap all pins that help", "Route", None, Board),
     cmd("suggest", "Suggest routes", "Route", None, Board),
     cmd("fix-faulty", "Fix faulty routes", "Route", None, Board),

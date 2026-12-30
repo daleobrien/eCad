@@ -90,7 +90,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 ## Names that don't say where they live
 
 - Routing: `topo/` (the new router's map), `engine/` (engines: Topological,
-  Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`; `neck.rs` narrow ends at tight pads, `small_via.rs` the board's smallest via where nothing else gets through (off: `tuning.small_via.on`), `memory.rs` searches that found no way, remembered so they aren't made again, `overlap.rs` a via in pads overlapping on opposite faces, `share.rs` a route ended at its net's via to save one,
+  Maze, PathFinder in `negotiate.rs`, Best of all in `best.rs`; `neck.rs` narrow ends at tight pads, `small_via.rs` the board's smallest via where nothing else gets through (when the Route card's Vias says so: `Board::small_vias`, never saved), `memory.rs` searches that found no way, remembered so they aren't made again, `overlap.rs` a via in pads overlapping on opposite faces, `share.rs` a route ended at its net's via to save one,
   `cost.rs` what a routing costs, `along.rs` a route by a given way),
   `request/` (one connection asked for, and `why.rs`, why it can't be routed), `suggest/`
   (Suggest, Compare's `candidates`, whose ways run at once in `crew.rs`, hard connections tried ahead on idle threads in `run_ahead.rs`, Sketch, Paint, rip-up, bus, tree search,

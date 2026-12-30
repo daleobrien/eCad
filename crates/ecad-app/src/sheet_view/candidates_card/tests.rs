@@ -194,6 +194,7 @@ fn stopped_partway_the_ways_found_stay_and_resume_finds_the_rest(cx: &mut TestAp
         *STOP_PAST.lock().unwrap() = Some((first, job.clone()));
         view.routing.candidates = Some(Candidates {
             job: job.clone(),
+            fits: view.drawing.clone(),
             running: false,
             complete: false,
             shown: None,

@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use self::tidier::{with_tidier, Give};
 use super::{Job, Run, Work};
+use crate::board::set_small_vias;
 use crate::engine::RouteEngine;
 use crate::footprint::Footprint;
 use crate::model::Drawing;
@@ -53,16 +54,20 @@ pub type ImproveJob = Job<Asked>;
 impl Asked {
     /// Whether what's found still fits `now`: the drawing given, but for
     /// what saving it changes (where it's looked at, and the footprints
-    /// kept in it).
+    /// kept in it) and what the run was allowed.
     pub fn still(&self, now: &Drawing) -> bool {
         let same = |(name, footprint)| {
             let used = self.footprints.get(name);
             used.is_none_or(|used| used == footprint)
         };
-        let plain = |drawing: &Drawing| Drawing {
-            view: None,
-            footprints: BTreeMap::new(),
-            ..drawing.clone()
+        let plain = |drawing: &Drawing| {
+            let mut plain = Drawing {
+                view: None,
+                footprints: BTreeMap::new(),
+                ..drawing.clone()
+            };
+            set_small_vias(&mut plain, false);
+            plain
         };
         now.footprints.iter().all(same) && plain(now) == plain(&self.drawing)
     }
@@ -70,13 +75,16 @@ impl Asked {
 
 impl Improved {
     /// The better board as a change to `now` (see [`Asked::still`]), which
-    /// keeps its own view and footprints.
+    /// keeps its own view and footprints. Whether the run could use smaller
+    /// vias isn't the drawing's to keep.
     pub fn onto(&self, now: &Drawing) -> Drawing {
-        Drawing {
+        let mut onto = Drawing {
             view: now.view.clone(),
             footprints: now.footprints.clone(),
             ..self.drawing.clone()
-        }
+        };
+        set_small_vias(&mut onto, false);
+        onto
     }
 }
 

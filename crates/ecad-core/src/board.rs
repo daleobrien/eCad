@@ -6,6 +6,7 @@
 //! files still open.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -394,6 +395,28 @@ impl BoardPlacement {
     }
 }
 
+/// `drawing` for a run to route, with vias smaller than usual where nothing
+/// else makes a connection, or never (`on`). The same one if that's how it is.
+pub fn allowing_small_vias(drawing: &Arc<Drawing>, on: bool) -> Arc<Drawing> {
+    let differs = |d: &Drawing| {
+        let boards = d.pages.iter().filter_map(|p| p.board.as_ref());
+        boards.into_iter().any(|b| b.small_vias != on)
+    };
+    if !differs(drawing) {
+        return drawing.clone();
+    }
+    let mut out = Drawing::clone(drawing);
+    set_small_vias(&mut out, on);
+    Arc::new(out)
+}
+
+/// Let routing use smaller vias on `drawing`'s boards, or not.
+pub(crate) fn set_small_vias(drawing: &mut Drawing, on: bool) {
+    for board in drawing.pages.iter_mut().filter_map(|p| p.board.as_mut()) {
+        board.small_vias = on;
+    }
+}
+
 /// The PCB, placed on a schematic sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -449,6 +472,11 @@ pub struct Board {
     /// down its hole unless the fab fills it. Saved only when off.
     #[serde(skip_serializing_if = "is_true")]
     pub vias_in_pads: bool,
+    /// Whether routing may use vias smaller than usual where nothing else
+    /// makes a connection ([`Board::smaller_via`]). Never saved: it's put on
+    /// the copy a run routes ([`allowing_small_vias`]), not on the user's.
+    #[serde(skip)]
+    pub small_vias: bool,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -489,6 +517,7 @@ impl Default for Board {
             teardrops: false,
             round_corners: false,
             vias_in_pads: true,
+            small_vias: false,
             extra: Default::default(),
         }
     }

@@ -1621,3 +1621,10 @@ Entries up to 2026-12-19 are in
 - `baseline.json` written again. Improve on `sizif128` and `ghoul` isn't in it: they ran out of time in the last one too.
 - Found, not fixed: the two rules in `docs/evals.md`, Left for later; `suggest-topo` breaks a spacing rule on `PowerRiser_v2.2`, before this as well.
 - No saved field. Tests: `engine/memory.rs`, `suggest/rip_up.rs`, `tests/small_vias.rs`.
+
+### 2026-12-30 — Smaller vias, a choice beside the Route button
+
+- Options has a row **Vias**: the usual size, or the board's smallest where nothing else makes a connection. Off to begin with, as small holes can cost more; the tooltip gives the size on this board (`Board::smaller_via`), and it's dimmed where the rules allow none smaller. Kept with the other choices (`RouteChoice::small_vias`), and in ⌘K.
+- A run routes a copy of the drawing that says it may (`Board::small_vias`, `board::allowing_small_vias`), so every stage and thread goes by it with nothing passed along. It's never saved, and a board kept doesn't have it (`Improved::onto`). `tuning.small_via.on` still turns it on for the eval.
+- Not for Shorten, which finishes no connections, or the server, which has no argument for it yet.
+- No saved field. Tests: `tests/small_vias.rs`, `route_button/tests.rs`, `route_choice.rs`.

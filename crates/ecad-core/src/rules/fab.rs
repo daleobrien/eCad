@@ -176,6 +176,15 @@ impl Board {
             .unwrap_or(self.fab_limits)
     }
 
+    /// The smallest via the router may use where the usual one has no room
+    /// (diameter and drill), for a net with the board's own clearance;
+    /// `None` when the rules leave none smaller than usual.
+    pub fn smaller_via(&self) -> Option<(f64, f64)> {
+        let fab = self.limits();
+        let usual = (NEW_VIA.0.max(fab.via_diameter), NEW_VIA.1.max(fab.drill));
+        smallest_via(&fab, self.clearance.max(fab.gap), usual)
+    }
+
     /// The copper weight in ounces, from "1 oz", "2oz"… (1 if unreadable).
     pub fn copper_ounces(&self) -> f64 {
         let digits: String = self

@@ -26,7 +26,7 @@ pub(crate) const SEGMENT_PAD: f32 = 10.0;
 pub(crate) struct Choice<T> {
     content: AnyElement,
     value: T,
-    tip: Option<&'static str>,
+    tip: Option<SharedString>,
 }
 
 impl<T> Choice<T> {
@@ -45,8 +45,8 @@ impl<T> Choice<T> {
     }
 
     /// Name the choice in a tooltip.
-    pub(crate) fn tip(mut self, tip: &'static str) -> Self {
-        self.tip = Some(tip);
+    pub(crate) fn tip(mut self, tip: impl Into<SharedString>) -> Self {
+        self.tip = Some(tip.into());
         self
     }
 }
@@ -181,7 +181,10 @@ fn choice_segment<T: Copy + 'static>(
         part.hover(|style| style.bg(rgb(HOVER_BG)))
     };
     if let Some(tip) = choice.tip {
-        part = part.tooltip(move |_window, cx| cx.new(|_cx| IconTooltip { text: tip }).into());
+        part = part.tooltip(move |_window, cx| {
+            let text = tip.clone();
+            cx.new(|_cx| TextTooltip { text }).into()
+        });
     }
     part
 }

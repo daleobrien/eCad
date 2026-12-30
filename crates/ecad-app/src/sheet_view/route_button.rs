@@ -10,6 +10,8 @@
 //!   what's chosen is dimmed.
 //! - **Looks**: as routed, or neater, routes laid again in bundles at the end
 //!   ([`ecad_core::suggest::job::improve::Asked::neater`]).
+//! - **Vias**: the usual size, or the board's smallest where nothing else
+//!   makes a connection ([`ecad_core::board::allowing_small_vias`]).
 //! - **When done**, lay the best or show it first
 //!   ([`super::candidates_card`]'s `lay_when_done_row`).
 //!
@@ -23,10 +25,12 @@ mod tests;
 
 use super::cards::option_row;
 use super::connections_panel::picked;
+use super::net_edit::number;
 use super::route_actions::{action_icon, Look};
 use super::segmented::{choice_icon, chooser, toggles, Choice, SEGMENT_PAD};
 use super::*;
 use crate::route_choice::{RouteChoice, Until, What};
+use ecad_core::board::{allowing_small_vias, Board};
 use ecad_core::connections::{Connections, End};
 use ecad_core::suggest::{Effort, Scope};
 
@@ -271,6 +275,37 @@ impl SheetView {
         self.choose_route(choice, cx);
     }
 
+    /// Let vias be smaller where nothing else fits, or never (⌘K).
+    pub(crate) fn toggle_route_small_vias(&mut self, cx: &mut Context<Self>) {
+        let mut choice = self.routing.choice;
+        choice.small_vias = !choice.small_vias;
+        self.choose_route(choice, cx);
+    }
+
+    /// The drawing for a run to route: this one, its vias as small as
+    /// chosen.
+    pub(super) fn drawing_to_route(&self) -> Arc<Drawing> {
+        allowing_small_vias(&self.drawing, self.routing.choice.small_vias)
+    }
+
+    /// What smaller vias would be on this board, and whether there are any.
+    fn small_vias_tip(&self) -> (String, bool) {
+        match self.board_ref().and_then(Board::smaller_via) {
+            Some((across, hole)) => (
+                format!(
+                    "Smaller vias where nothing else fits: {} mm, {} mm hole. Can cost more to make",
+                    number(across),
+                    number(hole)
+                ),
+                true,
+            ),
+            None => (
+                "Smaller vias: this board's rules allow none smaller than usual".into(),
+                false,
+            ),
+        }
+    }
+
     /// Stop after the next stage, round to the first (⌘K).
     pub(crate) fn step_route_until(&mut self, cx: &mut Context<Self>) {
         let until = match self.routing.choice.until {
@@ -373,6 +408,25 @@ impl SheetView {
                 }
             },
         );
+        let (tip, any) = self.small_vias_tip();
+        let smaller = div()
+            .when(!any, |d| d.opacity(DIMMED))
+            .child(choice_icon(Icon::SmallerVias));
+        let vias = chooser(
+            cx,
+            "route-vias",
+            vec![
+                Choice::shown(choice_icon(Icon::UsualVias), false)
+                    .tip("Usual vias: every via the usual size"),
+                Choice::shown(smaller, true).tip(tip),
+            ],
+            self.routing.choice.small_vias,
+            |this, small, cx| {
+                if small != this.routing.choice.small_vias {
+                    this.toggle_route_small_vias(cx);
+                }
+            },
+        );
         div()
             .flex()
             .flex_col()
@@ -381,6 +435,7 @@ impl SheetView {
             .child(option_row("Stop after", until))
             .child(option_row("May change", may))
             .child(option_row("Looks", looks))
+            .child(option_row("Vias", vias))
             .child(self.lay_when_done_row(cx))
     }
 

@@ -6,6 +6,7 @@ use super::{class_narrow_ends, guessed_base, net_rules, FabLimits, NarrowEnds};
 use crate::board::Board;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
+use crate::tuning;
 
 /// Each net's track width and clearance, by net index (as in
 /// [`Netlist::nets`]), for checking the board's copper.
@@ -19,6 +20,9 @@ pub struct NetLimits {
     /// keep their full width at tight pads, those with a current set, and
     /// differential pairs'.
     full_vias: FastSet<usize>,
+    /// Whether vias may be smaller than usual at all
+    /// ([`Board::small_vias`], or `tuning.small_via.on`).
+    small_vias: bool,
     /// Differential pairs' own gaps, by their nets, lower first.
     pair_gap: FastMap<(usize, usize), f64>,
     /// For copper on no net.
@@ -32,6 +36,7 @@ impl NetLimits {
         let fab = board.limits();
         let mut limits = NetLimits {
             fallback_gap: board.clearance.max(fab.gap),
+            small_vias: board.small_vias || tuning::current().small_via.on,
             fab,
             ..NetLimits::default()
         };
@@ -138,7 +143,7 @@ impl NetLimits {
     /// Whether net `net`'s vias may be smaller than usual where nothing else
     /// makes a connection.
     pub(crate) fn small_vias(&self, net: usize) -> bool {
-        !self.full_vias.contains(&net)
+        self.small_vias && !self.full_vias.contains(&net)
     }
 
     /// The least gap round copper on net `net`.

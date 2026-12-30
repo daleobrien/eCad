@@ -508,6 +508,17 @@ pub(crate) fn action_shape(
                 icon_poly(stroke, sp, &way, false);
             }
         }
+        Icon::UsualVias => {
+            // One via: a ring round its hole.
+            icon_arc(stroke, sp, 12.0, 12.0, 7.5, 0.0, pi * 2.0);
+            icon_arc(stroke, sp, 12.0, 12.0, 3.0, 0.0, pi * 2.0);
+        }
+        Icon::SmallerVias => {
+            // The same, and a small one below it to the right.
+            icon_arc(stroke, sp, 8.5, 14.5, 6.0, 0.0, pi * 2.0);
+            icon_arc(stroke, sp, 8.5, 14.5, 2.2, 0.0, pi * 2.0);
+            icon_arc(stroke, sp, 18.5, 6.0, 3.0, 0.0, pi * 2.0);
+        }
         Icon::LayDown => {
             // An arrow down onto a level track between two dots.
             icon_line(stroke, sp, (12.0, 21.0), (12.0, 9.5));

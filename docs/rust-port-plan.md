@@ -1590,3 +1590,13 @@ Entries up to 2026-12-19 are in
 - Tried and left out: ending after 200 or 100 children in a row that help nothing, not 400. It saves 2% and 8% of CPU, as the steps mostly run out first.
 - Not run: `held-out`, and a new `baseline.json` (none of its routers combine).
 - No saved field. Tests: `improve/tests.rs`.
+
+### 2026-12-30 — A pair's partner kept beside it, and copper drawn in KiCad footprints
+
+- A sketched pair's second track could wander 11 mm off by vias. The map's search took the middle of each side it crossed as the place it went through, and beside a track that side can reach to the board's edge, so the way next to the guide looked far from it. Beside a guide it's now the point nearest the guide (`Guide::nearest_on`). At pads 1.0 to 2.0 mm apart the pair keeps together.
+- Tried and left out: the same for a way found on Maze's grid (`Guide::exact`). `core` gained 4 connections of 6,887, no more than chance, and a rip-up test failed.
+- Copper a KiCad footprint only draws (a logo, an antenna) comes in as pads on no net (`kicad/artwork.rs`), so tracks, pours and Design Check keep off it. It's left out within 0.5 mm of the footprint's own pads, so those can be routed and net ties are as before. A logo with no pads is now a part.
+- `core`, Route, against the commit before: 49 boards of 52 the same; `laptop__keyboard` 20 → 22 open, `ghoul` 1 → 3, `fanpico` 5.7 → 22.8 s, as it has two big logos to go round. KiCad finds no short with a footprint's drawn copper, by Route or by Thorough on the boards with any.
+- Tried and left out: passing over an outline's far sides when measuring to it. The same copper, and no faster: the time is in the search.
+- Found, not fixed: `flypie__Ace-2019__acez180` fails `every_corpus_board_imports_and_its_routing_joins_up` (2 unrouted) since `052014d`.
+- No saved field. Tests: `tests/sketch_pair.rs`, `suggest/tests.rs`, `topo/guide.rs`, `tests/kicad_board.rs`.

@@ -51,6 +51,10 @@ in the app. No saved field was added.
   Custom pads keep their own outline (`Pad::polygon`, `kicad/custom_pad.rs`),
   centred on KiCad's anchor; one in pieces is a pad per piece. Other shapes
   eCad lacks (trapezoid, chamfered) come in as their (round) rectangle.
+- **Copper drawn in a footprint** (`fp_line`, `fp_poly`…, `kicad/artwork.rs`) is
+  a pad of number 0 on no net for each piece, left out within 0.5 mm of the
+  footprint's own pads: net ties and bridged jumpers are all within it. A
+  logo with no pads is a part of its own.
 - **Pad numbers:** kept when all are whole numbers ≥ 1; otherwise
   numbered in natural order with the KiCad name as the pin name.
 - **Nets** keep KiCad's names. A pad's net is read directly in KiCad 10
@@ -254,13 +258,15 @@ scripts/kicad_judge.py judge --out <dir> [--joined]
 | Freerouting | 13 | 4 | 742 | 9 | 4,620 | 59 s | 289 min |
 | Designer | 50 | 28 | 1 | 5 | 8,851 | | |
 
+- **The table is from before copper drawn in footprints came in** (the same day), which
+  changes three boards: Route then leaves 410 open and tracks no longer cross it.
 - **Before eCad knew both hole rules and closed its hair-thin gaps** (the same day):
   Route 15 with nothing open, 5 clean, 381 open; Thorough 17, 5 and 359. Without
   `--joined`, then: nothing open on 11, 11 and 13 (Freerouting); open 594, 576 and 746 of 7,143.
 - **eCad's judge is still kinder than KiCad's:** Route has 39 of the 52 boards clean by
   it. What it misses: pads and pieces of a pour KiCad has cut off; thermal spokes
-  missing (24 boards; Freerouting 25); a pad's or footprint's own clearance; copper drawn
-  in a footprint (a logo, an antenna), which the import leaves out, so tracks cross it.
+  missing (24 boards; Freerouting 25); a pad's or footprint's own clearance; a
+  copper polygon drawn on the board, which eCad takes as a pour (`minuet`).
 - **Not told to either:** a board's custom rules. KiCad's export may leave
   others out for Freerouting (track widths, the board's edge), so some of its faults are the export's.
 - KiCad's DRC can count a few faults differently from one run to the next.

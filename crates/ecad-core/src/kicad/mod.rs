@@ -4,6 +4,7 @@
 //! footprint converter (KiCad is y-down millimetres; eCad is y-up). The symbol
 //! library, schematic and board (`board/`) importers build on the same parser.
 
+mod artwork;
 mod board;
 mod custom_pad;
 mod footprint;

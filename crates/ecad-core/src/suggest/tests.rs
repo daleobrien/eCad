@@ -462,8 +462,9 @@ fn a_pair_routed_as_one_passes_an_obstacle_on_the_same_side() {
     let below = |l: &Laying| swing(l).1 < -2.0;
     let above = |l: &Laying| swing(l).0 > 3.0;
 
-    // Routed one after the other, the wall splits them: the first hugs it
-    // below, leaving its partner no room there.
+    // Routed one after the other, the first hugs the wall below, leaving no
+    // room between: its partner has to go round the first's pad to keep
+    // beside it.
     let first = route_with(
         &pair_router(Vec::new()),
         &board,
@@ -481,9 +482,11 @@ fn a_pair_routed_as_one_passes_an_obstacle_on_the_same_side() {
         Steer::guided(&guide),
     )
     .unwrap();
-    assert!(below(&first) && above(&second));
+    assert!(below(&first) && below(&second) && second.vias.is_empty());
+    assert!(swing(&second).1 < swing(&first).1);
 
-    // The first laid leaving room for its partner, they keep together.
+    // The first laid leaving room for its partner, they keep together
+    // without.
     let a = pair::lead(
         &pair_router(Vec::new()),
         &board,

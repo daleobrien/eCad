@@ -866,3 +866,52 @@ fn copper_laid_since_goes_back_in_the_kicad_board() {
         assert!(with_copper(&text, &routed.drawing, &routed.footprints, &[]).is_err());
     }
 }
+
+#[test]
+fn copper_drawn_in_a_footprint_is_copper_on_no_net_clear_of_its_pads() {
+    let smd = |number: u32, x: f64, net: &str| {
+        format!(
+            "(pad \"{number}\" smd rect (at {x} 0) (size 0.5 0.5) (layers \"F.Cu\") (net \"{net}\"))"
+        )
+    };
+    let placed = |reference: &str, layer: &str, at: (f64, f64), body: &str| {
+        format!(
+            "(footprint \"Test:{reference}\" (layer \"{layer}\") (at {} {}) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.SilkS\")) {body})",
+            at.0, at.1
+        )
+    };
+    let line = |from: f64, to: f64, layer: &str| {
+        format!("(fp_line (start {from} 0) (end {to} 0) (stroke (width 0.2) (type solid)) (layer \"{layer}\"))")
+    };
+    let import = board_with(&format!(
+        "{}{}{}{}",
+        one_pad("R1", (3.0, 3.0), "ANT"),
+        // An antenna: a line away from its pad.
+        placed("AE1", "F.Cu", (10.0, 10.0), &(smd(1, 0.0, "ANT") + &line(0.0, 5.0, "F.Cu"))),
+        // A net tie: all of its drawing is by its pads.
+        placed("NT1", "F.Cu", (10.0, 5.0), &(smd(1, 0.0, "A") + &smd(2, 1.0, "B") + &line(0.0, 1.0, "F.Cu"))),
+        // A logo with no pads, on the bottom.
+        placed("G1", "B.Cu", (5.0, 15.0), "(fp_poly (pts (xy 0 0) (xy 2 0) (xy 2 1) (xy 0 1)) (stroke (width 0) (type solid)) (fill solid) (layer \"B.Cu\"))"),
+    ));
+    let copper = BoardCopper::new(&import.drawing, &import.footprints);
+    let of = |reference: &str| {
+        let own = copper.pads.iter().filter(|p| p.reference == reference);
+        own.cloned().collect::<Vec<_>>()
+    };
+    let antenna = of("AE1");
+    assert_eq!(antenna.len(), 2);
+    let (pad, drawn) = (&antenna[0], &antenna[1]);
+    assert!(pad.net.is_some() && drawn.net.is_none() && drawn.number == 0);
+    // Its line starts 0.5 mm from the pad's edge and goes on to its end.
+    let along = |x: f64| {
+        let p = Pt::new(pad.center.x + x, pad.center.y);
+        drawn.distance_to_segment(p, p)
+    };
+    assert!((along(0.25) - 0.5).abs() < 5e-3, "{}", along(0.25));
+    assert!(along(1.0) < 1e-9 && along(4.9) < 1e-9 && along(5.2) > 0.05);
+    assert_eq!(of("NT1").len(), 2);
+    let logo = of("G1");
+    assert_eq!(logo.len(), 1);
+    assert!(logo[0].bottom && logo[0].net.is_none());
+    has_note(&import, "copper drawn in them");
+}

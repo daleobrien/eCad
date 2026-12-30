@@ -59,7 +59,7 @@ pub(crate) fn shaped(mut anchor: Pad, item: &SExpr) -> Vec<Pad> {
 
 /// `anchor` with `outline` (from its centre, along its own axes) as its
 /// copper. The centre stays where it is when that's on the copper.
-fn with_outline(anchor: &Pad, outline: &[Pt]) -> Pad {
+pub(super) fn with_outline(anchor: &Pad, outline: &[Pt]) -> Pad {
     let area = pad_polygon::bounds(outline);
     let plain = anchor.drill.is_none() && is_box(outline, area);
     let middle = if plain {
@@ -93,7 +93,7 @@ fn is_box(outline: &[Pt], area: Rect) -> bool {
         })
 }
 
-fn rectangle(r: Rect) -> Vec<Pt> {
+pub(super) fn rectangle(r: Rect) -> Vec<Pt> {
     vec![
         Pt::new(r.x, r.y),
         Pt::new(r.x + r.w, r.y),
@@ -104,7 +104,7 @@ fn rectangle(r: Rect) -> Vec<Pt> {
 
 /// The outlines of the copper one of a pad's shapes draws: its line as wide
 /// as it says, and its inside when it's filled.
-fn primitive(shape: &SExpr) -> Vec<Vec<Pt>> {
+pub(super) fn primitive(shape: &SExpr) -> Vec<Vec<Pt>> {
     let width = shape
         .child("width")
         .or_else(|| shape.child("stroke").and_then(|s| s.child("width")))
@@ -136,10 +136,14 @@ fn primitive(shape: &SExpr) -> Vec<Vec<Pt>> {
         }
         out
     };
-    let made = match shape.head() {
-        Some("gr_line") => start.zip(end).map(|(a, b)| open(vec![a, b])),
-        Some("gr_arc") => arc_points(shape).map(|arc| open(arc_line(arc, WITHIN))),
-        Some("gr_curve") => shape.child("pts").map(|p| pts_of(p, WITHIN)).and_then(|p| {
+    // A footprint's own drawing has the same shapes under other names.
+    let kind = shape
+        .head()
+        .and_then(|h| h.strip_prefix("gr_").or(h.strip_prefix("fp_")));
+    let made = match kind {
+        Some("line") => start.zip(end).map(|(a, b)| open(vec![a, b])),
+        Some("arc") => arc_points(shape).map(|arc| open(arc_line(arc, WITHIN))),
+        Some("curve") => shape.child("pts").map(|p| pts_of(p, WITHIN)).and_then(|p| {
             let [a, b, c, d] = p[..] else { return None };
             let at = |i: usize| {
                 let t = i as f64 / CURVE_PIECES as f64;
@@ -148,13 +152,13 @@ fn primitive(shape: &SExpr) -> Vec<Vec<Pt>> {
             };
             Some(open((0..=CURVE_PIECES).map(at).collect()))
         }),
-        Some("gr_circle") => xy(shape.child("center"))
+        Some("circle") => xy(shape.child("center"))
             .zip(end)
             .map(|(c, e)| closed(circle_line(c, c.distance(e), WITHIN), width == 0.0)),
-        Some("gr_rect") => start
+        Some("rect") => start
             .zip(end)
             .map(|(a, b)| closed(rectangle(Rect::from_corners(a, b)), width == 0.0)),
-        Some("gr_poly") => shape
+        Some("poly") => shape
             .child("pts")
             .map(|pts| closed(open_polygon(pts_of(pts, WITHIN)), true)),
         // `gr_bbox` and the like say where the pad's number goes.

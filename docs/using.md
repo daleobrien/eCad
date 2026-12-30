@@ -2004,7 +2004,9 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
   name beside it brings in the board's rules (a KiCad 5 board has its own in
   the file), and a `.kicad_dru` is noted and skipped. The board's footprints are saved in `Library/Footprints/Imported`, in a folder for the board, named
   after the board (`<board> R_0603`), so they never overwrite your own. A gap
-  of up to 0.1 mm in the board's edge is closed. What
+  of up to 0.1 mm in the board's edge is closed. Copper a footprint only draws, a logo or
+  an antenna, comes in as bare copper on no net that tracks and pours keep clear of, but for
+  what's within 0.5 mm of the footprint's own pads: draw an antenna's join to its pad yourself. What
   didn't come in exactly is reported. It
   replaces the current window's drawing, unsaved until you Save As.
 

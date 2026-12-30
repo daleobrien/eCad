@@ -1,5 +1,5 @@
 //! Polygons for pads' copper: shapes added up into plain outlines (a hole
-//! cut open to the outside, so one closed line says it all), an outline
+//! cut open to the outside, so one closed line says it all) or taken away, an outline
 //! grown or shrunk (kept, for [`room_round`]), and a good middle for one.
 
 use std::collections::HashMap;
@@ -27,6 +27,15 @@ pub(crate) fn union(outlines: &[Vec<Pt>]) -> Vec<Vec<Pt>> {
     let subject: Vec<Contour> = outlines.iter().map(|o| polygon(o)).collect();
     let none: Vec<Contour> = Vec::new();
     let shapes: Shapes = subject.overlay(&none, OverlayRule::Union, FillRule::NonZero);
+    shapes.into_iter().filter_map(cut_open).collect()
+}
+
+/// What's left of `outlines` (added up) with `cuts` taken out, a closed
+/// line for each piece (see [`cut_open`]).
+pub(crate) fn less(outlines: &[Vec<Pt>], cuts: &[Vec<Pt>]) -> Vec<Vec<Pt>> {
+    let contours = |of: &[Vec<Pt>]| of.iter().map(|o| polygon(o)).collect::<Vec<Contour>>();
+    let shapes: Shapes =
+        contours(outlines).overlay(&contours(cuts), OverlayRule::Difference, FillRule::NonZero);
     shapes.into_iter().filter_map(cut_open).collect()
 }
 

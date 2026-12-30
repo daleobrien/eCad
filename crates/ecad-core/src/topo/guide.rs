@@ -21,16 +21,68 @@ pub struct Guide {
     pub stroke: Vec<Pt>,
     /// How far from the stroke costs nothing more.
     pub slack: f64,
+    /// Whether it's the very way to take, found already on another
+    /// engine's grid, not a stroke to keep near.
+    pub exact: bool,
 }
 
 impl Guide {
     pub fn new(stroke: Vec<Pt>, slack: f64) -> Self {
-        Self { stroke, slack }
+        Self {
+            stroke,
+            slack,
+            exact: false,
+        }
+    }
+
+    /// The way `line`, found already, to turn into a corridor.
+    pub fn exact(line: Vec<Pt>, slack: f64) -> Self {
+        Self {
+            exact: true,
+            ..Self::new(line, slack)
+        }
     }
 
     /// How far `p` is from the stroke.
     pub fn distance(&self, p: Pt) -> f64 {
         distance_to_line(&self.stroke, p)
+    }
+
+    /// The point of the segment `a`–`b` nearest the stroke: where they
+    /// cross, if they do. `a`–`b`'s middle for no stroke.
+    pub fn nearest_on(&self, a: Pt, b: Pt) -> Pt {
+        let on = |p: Pt, (a, b): (Pt, Pt)| {
+            let along = b - a;
+            let length = along.dot(along);
+            let t = if length > 1e-24 {
+                ((p - a).dot(along) / length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            a + along * t
+        };
+        let mut best = (f64::INFINITY, (a + b) * 0.5);
+        for w in self.stroke.windows(2) {
+            let (c, d) = (w[0], w[1]);
+            // Two segments that don't cross are nearest at an end of one.
+            let (side, line) = (b - a, d - c);
+            let cross = side.x * line.y - side.y * line.x;
+            if cross.abs() > 1e-12 {
+                let to = c - a;
+                let t = (to.x * line.y - to.y * line.x) / cross;
+                let u = (to.x * side.y - to.y * side.x) / cross;
+                if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                    return a + side * t;
+                }
+            }
+            for p in [a, b, on(c, (a, b)), on(d, (a, b))] {
+                let far = p.distance(on(p, (c, d)));
+                if far < best.0 {
+                    best = (far, p);
+                }
+            }
+        }
+        best.1
     }
 
     /// What a millimetre of track at `p` costs: 1 near the stroke, more
@@ -210,4 +262,28 @@ fn segments_cross(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
     let (d1, d2) = (turn(c, d, a), turn(c, d, b));
     let (d3, d4) = (turn(a, b, c), turn(a, b, d));
     d1 * d2 <= 0.0 && d3 * d4 <= 0.0 && !(d1 == 0.0 && d2 == 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_segments_nearest_point_to_the_stroke_is_where_they_cross_or_come_closest() {
+        let stroke = vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0), Pt::new(10.0, 10.0)];
+        let guide = Guide::new(stroke, 0.5);
+        let near = |a: (f64, f64), b: (f64, f64), want: (f64, f64)| {
+            let p = guide.nearest_on(Pt::new(a.0, a.1), Pt::new(b.0, b.1));
+            assert!(p.distance(Pt::new(want.0, want.1)) < 1e-9, "{p:?}");
+        };
+        near((4.0, -3.0), (4.0, 30.0), (4.0, 0.0));
+        // Its end, on open board; and beside a corner of the stroke.
+        near((4.0, 2.0), (4.0, 30.0), (4.0, 2.0));
+        near((12.0, 0.0), (10.0, -2.0), (11.0, -1.0));
+        let none = Guide::new(Vec::new(), 0.5);
+        assert_eq!(
+            none.nearest_on(Pt::new(0.0, 0.0), Pt::new(2.0, 0.0)),
+            Pt::new(1.0, 0.0)
+        );
+    }
 }

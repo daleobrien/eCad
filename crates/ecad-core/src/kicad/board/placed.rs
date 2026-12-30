@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use super::{turn, Frame, Nets, Notes};
 use crate::board::{BoardPlacement, CopperLayer, Footprint, Pad};
+use crate::kicad::artwork::drawn_copper;
 use crate::kicad::footprint::{attributes, has_copper, placed_pads};
 use crate::kicad::footprint_graphics::{graphic, layer_of, text};
 use crate::kicad::symbol::pin_type;
@@ -184,6 +185,21 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
             None => {}
         }
     }
+    let own: Vec<Pad> = pads.iter().map(|p| p.pad.clone()).collect();
+    let artwork = drawn_copper(item, &own);
+    if !artwork.is_empty() {
+        notes.count(
+            "footprints with copper drawn in them (a logo, an antenna): it came in as pads on \
+             no net, but for what's within 0.5 mm of the footprint's own pads",
+        );
+    }
+    pads.extend(artwork.into_iter().map(|pad| FilePad {
+        name: String::new(),
+        net: None,
+        function: String::new(),
+        kind: String::new(),
+        pad,
+    }));
     if pads.is_empty() {
         notes.count("footprints with no pads (logos and the like) left out");
         return None;

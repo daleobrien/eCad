@@ -56,7 +56,8 @@ fn named_wire(name: &str, a: Pt, b: Pt) -> Vec<Part> {
     vec![Part::new(vec![wire], None), Part::new(vec![label], None)]
 }
 
-fn board() -> (Drawing, HashMap<String, Footprint>) {
+/// The board, its pairs' pads `pitch` apart.
+fn board(pitch: f64) -> (Drawing, HashMap<String, Footprint>) {
     let u1 = part(
         "U",
         vec![pin(1, Pt::new(0.0, 0.0)), pin(2, Pt::new(0.0, -20.0))],
@@ -100,7 +101,7 @@ fn board() -> (Drawing, HashMap<String, Footprint>) {
     };
     let two = Footprint {
         name: "TWO".into(),
-        pads: vec![pad(1, 0.0), pad(2, 1.2)],
+        pads: vec![pad(1, 0.0), pad(2, pitch)],
         ..Footprint::default()
     };
     let hole = Footprint {
@@ -131,7 +132,13 @@ fn wanted(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Vec<(En
 
 #[test]
 fn a_sketched_pair_is_routed_side_by_side_at_its_gap() {
-    let (drawing, footprints) = board();
+    for pitch in [1.0, 1.2, 1.21, 1.3, 1.5, 2.0] {
+        side_by_side(pitch);
+    }
+}
+
+fn side_by_side(pitch: f64) {
+    let (drawing, footprints) = board(pitch);
     let wanted = wanted(&drawing, &footprints);
     assert_eq!(wanted.len(), 2);
     // A stroke over the hole.
@@ -173,17 +180,18 @@ fn a_sketched_pair_is_routed_side_by_side_at_its_gap() {
     let width = first[0].width;
     for p in second.iter().flat_map(|t| t.points.iter()) {
         let d = nearest(*p);
-        // Its ends are the pads, a pad pitch off, and leaving one at 45°
-        // would pass the first's pad 0.7 µm too near: it goes level past it,
-        // 3.12 mm off by where it bends.
-        assert!(d < 3.2, "{p:?} is {d} from the first");
+        // Its ends are the pads, a pad pitch off. With them 1.2 mm apart or
+        // nearer it can't leave one at 45° clear of the first's pad, and
+        // goes level past that, 3.12 mm off by where it bends.
+        let most = if pitch > 1.2 { pitch + 1e-6 } else { 3.2 };
+        assert!(d < most, "{p:?} is {d} from the first, pads {pitch} apart");
         assert!(d >= width + GAP - 1e-4, "{p:?} is {d} from the first");
     }
 }
 
 #[test]
 fn sketching_a_pair_stops_when_told() {
-    let (drawing, footprints) = board();
+    let (drawing, footprints) = board(1.2);
     let wanted = wanted(&drawing, &footprints);
     let stroke = [Pt::new(10.0, 25.6), Pt::new(70.0, 25.6)];
     let mut seen = 0;

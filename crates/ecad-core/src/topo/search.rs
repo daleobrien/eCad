@@ -300,9 +300,15 @@ impl Map {
                 .crossings(face)
                 .into_iter()
                 .map(|c| {
-                    let middle = (c.left + c.right) * 0.5;
-                    let cost = here.cost + step(here.at, middle, space.layer);
-                    ((layer, c.next), cost, middle, Link::Side(c.left, c.right))
+                    // Beside a guide, where the side is nearest it: a side
+                    // can reach far over open board, and its middle would
+                    // make the way beside the guide look a long way off it.
+                    let through = match steer.guide.filter(|g| !g.exact) {
+                        Some(guide) => guide.nearest_on(c.left, c.right),
+                        None => (c.left + c.right) * 0.5,
+                    };
+                    let cost = here.cost + step(here.at, through, space.layer);
+                    ((layer, c.next), cost, through, Link::Side(c.left, c.right))
                 })
                 .collect();
             if !std::mem::replace(&mut filed[layer], true) {

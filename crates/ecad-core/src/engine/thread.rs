@@ -25,7 +25,7 @@ pub fn thread(
     to: (Pt, u32),
     slack: f64,
 ) -> Result<Plan, NoWay> {
-    let guide = Guide::new(line.to_vec(), slack);
+    let guide = Guide::exact(line.to_vec(), slack);
     map.search_along(job.router, from, to, Steer::guided(&guide))
 }
 
@@ -61,7 +61,7 @@ pub fn thread_layers(job: &Job, map: &Map, runs: &[Run], slack: f64) -> Result<P
         if run.line.len() < 2 {
             return Err(nothing());
         }
-        let guide = Guide::new(run.line.clone(), slack);
+        let guide = Guide::exact(run.line.clone(), slack);
         legs.push(map.search_on_along(
             job.router,
             first,

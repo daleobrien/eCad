@@ -1816,3 +1816,10 @@ Entries up to 2026-12-19 are in
 - Pins are matched by name, then by number where there are no names to go by. Wires follow their pin (`Follow::move_each`), or net labels join them where there's no room. The nets are compared before and after, and the change is refused, leaving the drawing as it was, if any would be joined or cut.
 - `sheet_view/part_picker.rs` chooses the part in the Library activity, as footprints are chosen, and says first which wired or swapping pins the new part lacks. What the two choosers share about the sidebar is in `library_state.rs` (`SidebarWas`).
 - No saved field. Tests: `part_change/tests.rs`, `part_picker/tests.rs`.
+
+### 2026-12-31 — Straight text, or curved, from the Aa button
+
+- Holding the Aa button, or right-clicking it, opens a menu: Straight or Curved (`sheet_view/text_menu.rs`). A click places the kind picked last (`TextShape`, kept in `text-shape.txt`). It was always curved before.
+- A lone text's details have Shape, to change one already placed: `Primitive::set_straight_text` keeps the middle of the words where it was.
+- Straight text has one handle, so dragging it can't bend it, and PDF and SVG exports turn it by its angle, as the sheet does.
+- No saved field: a straight text's `radius` is 0, as it always could be. Tests: `primitive/edit.rs`, `text_menu.rs`, `text_shape.rs`.

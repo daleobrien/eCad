@@ -192,6 +192,12 @@ the library, until you click to drop it just where it is shown (snapped to
 the grid). **Esc** (or clicking the button again) cancels. New items
 use the current width, line style and colour.
 
+**Hold down the Aa button**, or right-click it, to choose the kind of text it
+places: **Straight**, or **Curved** round a circle. A plain click places the
+kind chosen last. To change text already on the sheet, select it and use
+**Shape** in its details; its words stay where they are. Text placed this way
+is part of the sheet, even over the board: it isn't printed on the board.
+
 The **line style** control (beside the width) sets lines and shapes solid,
 **dashed**, **dotted** or **dash-dot**, for new items and the selection. The
 dashes scale with the line width. Wires, pins and text are always solid. SVG

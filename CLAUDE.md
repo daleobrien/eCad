@@ -128,6 +128,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - App: the Route activity's buttons are in `sheet_view/route_actions.rs` (the Actions card); the Route button and its choices are `sheet_view/route_button.rs`
   (kept by `route_choice.rs`); its runs are `candidates_card.rs` and `improve_card.rs`.
 - App: which pins can swap is chosen in the Pins card (`sheet_view/pins.rs`), in the column `sheet_view/swap_column.rs` draws; the swaps found are `swap_card.rs`.
+- App: the kind of text the Aa button places is `text_shape.rs`, picked in its menu, `sheet_view/text_menu.rs`.
 - App: the menus are `menus.rs`, and `sheet_view/menu_button.rs` where there's no menu
   bar; text a browser sends is `sheet_view/text_input.rs`.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs` (`overlay.rs` is what it shares with the examples);

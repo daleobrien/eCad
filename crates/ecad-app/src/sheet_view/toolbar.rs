@@ -18,12 +18,17 @@ const ACTIVE_BG: u32 = palette::ACTIVE_BG;
 const HOVER_BG: u32 = palette::HOVER_BG;
 const EDGE: u32 = palette::BORDER_TOOLBAR;
 
+/// The Aa button, which has a menu.
+const TEXT: ToolbarItem = ToolbarItem::Place(PrimitiveKind::Text);
+
 /// Which toolbar pop-up is open.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ToolbarPopup {
     LineWidth,
     LineStyle,
     Colour,
+    /// The kinds of text the Aa button places (`text_menu.rs`).
+    TextShape,
 }
 
 /// The colours offered by the colour well.
@@ -158,6 +163,7 @@ impl SheetView {
             (true, true) => ACTIVE,
             (true, false) => INK,
         };
+        let menu_open = item == TEXT && self.toolbar_popup == Some(ToolbarPopup::TextShape);
         let mut button = div()
             .id(item.id())
             .w(px(TOOLBAR_BUTTON_W))
@@ -166,7 +172,8 @@ impl SheetView {
             .flex()
             .items_center()
             .justify_center()
-            .tooltip(help_tip(label, help))
+            // Its tooltip would cover its open menu.
+            .when(!menu_open, |button| button.tooltip(help_tip(label, help)))
             // Only an icon shows; say what it is to VoiceOver and the like.
             .role(gpui::Role::Button)
             .aria_label(label)
@@ -175,6 +182,9 @@ impl SheetView {
             .child(icon_canvas(icon, color));
         if state.active {
             button = button.bg(rgb(ACTIVE_BG));
+        }
+        if item == TEXT {
+            return self.text_button(button, cx);
         }
         if state.enabled {
             let view = cx.entity().downgrade();
@@ -191,6 +201,39 @@ impl SheetView {
                 });
         }
         button.into_any_element()
+    }
+
+    /// The Aa button: a click places text, and holding it down or
+    /// right-clicking opens its menu, which the mark in its corner stands for.
+    fn text_button(&self, button: Stateful<Div>, cx: &mut Context<Self>) -> AnyElement {
+        let view = cx.entity().downgrade();
+        let button = button
+            .hover(|style| style.bg(rgb(HOVER_BG)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| this.press_text_button(cx)),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.release_text_button()),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.release_text_button()),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| this.open_text_menu(cx)),
+            )
+            .on_a11y_action(gpui::AccessibleAction::Click, move |_, _window, cx| {
+                let _ = view.update(cx, |this, cx| this.perform(TEXT, cx));
+            });
+        div()
+            .relative()
+            .child(button)
+            .child(menu_mark())
+            .children(self.text_menu(cx))
+            .into_any_element()
     }
 
     fn toolbar_control(&self, item: ToolbarItem, cx: &mut Context<Self>) -> AnyElement {
@@ -417,8 +460,31 @@ pub(crate) fn style_sample(style: LineStyle, width: f32) -> impl IntoElement {
     .h(px(12.0))
 }
 
+/// A small triangle in a button's bottom right corner: it has a menu.
+fn menu_mark() -> impl IntoElement {
+    let color: Rgba = rgb(INK);
+    canvas(
+        move |_bounds, _window, _cx| (),
+        move |bounds, _state, window, _cx| {
+            let mut path = PathBuilder::fill();
+            path.move_to(bounds.bottom_right());
+            path.line_to(bounds.top_right());
+            path.line_to(bounds.bottom_left());
+            path.close();
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
+    .absolute()
+    .right(px(3.0))
+    .bottom(px(3.0))
+    .w(px(4.0))
+    .h(px(4.0))
+}
+
 /// The floating panel a pop-up's contents sit in, just below its button.
-fn popup_panel() -> Div {
+pub(crate) fn popup_panel() -> Div {
     div()
         .absolute()
         .top(px(TOOLBAR_BUTTON_H + 8.0))

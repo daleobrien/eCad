@@ -3,12 +3,40 @@
 
 use super::*;
 
+/// A text whose arc is smaller than this is straight.
+const STRAIGHT_BELOW: f64 = 0.5;
+
+/// The radius of a new text's arc.
+pub(super) const TEXT_ARC_RADIUS: f64 = 2.0 * GRID_PITCH;
+
 impl Primitive {
     pub fn control_points(&self) -> Vec<Pt> {
         match self.kind {
+            PrimitiveKind::Text if self.is_straight_text() => vec![self.points[0]],
             PrimitiveKind::Text => vec![self.points[0], self.text_anchor()],
             PrimitiveKind::Pin => vec![self.points[0], self.pin_end()],
             _ => self.points.clone(),
+        }
+    }
+
+    /// Whether this is text in a straight line, not along an arc.
+    pub fn is_straight_text(&self) -> bool {
+        self.kind == PrimitiveKind::Text && self.radius < STRAIGHT_BELOW
+    }
+
+    /// Lay a text out in a straight line, or along an arc. The middle of
+    /// the words stays where it is, facing the same way.
+    pub fn set_straight_text(&mut self, straight: bool) {
+        if self.kind != PrimitiveKind::Text || self.is_straight_text() == straight {
+            return;
+        }
+        if straight {
+            self.points[0] = self.text_anchor();
+            self.radius = 0.0;
+        } else {
+            let middle = self.points[0];
+            self.radius = TEXT_ARC_RADIUS;
+            self.points[0] = middle - (self.text_anchor() - middle);
         }
     }
 
@@ -118,6 +146,24 @@ impl Primitive {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_straightened_stays_put_and_curves_back() {
+        for angle in [0.0, 0.7, 3.0] {
+            let mut text = Primitive::template(PrimitiveKind::Text);
+            text.angle = angle;
+            let (origin, middle) = (text.points[0], text.text_anchor());
+            text.set_straight_text(true);
+            assert!(text.is_straight_text());
+            assert!(text.points[0].distance(middle) < 1e-9);
+            // One handle, so a drag can't bend it.
+            assert_eq!(text.control_points().len(), 1);
+            text.set_straight_text(false);
+            assert!(!text.is_straight_text());
+            assert!(text.points[0].distance(origin) < 1e-9);
+            assert_eq!(text.control_points().len(), 2);
+        }
+    }
 
     #[test]
     fn simplify_drops_collinear_corners() {

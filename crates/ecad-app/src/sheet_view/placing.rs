@@ -78,6 +78,9 @@ impl SheetView {
     /// A new `kind` in the current ink, centred on `at`.
     fn new_item(&self, kind: PrimitiveKind, at: Pt) -> Primitive {
         let mut item = Primitive::template(kind);
+        if kind == PrimitiveKind::Text && self.text_shape.is_straight() {
+            item.radius = 0.0;
+        }
         item.color = self.ink_color;
         item.line_width = self.ink_width;
         if item.can_style() {

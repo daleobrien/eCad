@@ -42,6 +42,7 @@ mod settings;
 mod sheet_theme;
 mod sheet_view;
 mod text_edit;
+mod text_shape;
 mod toolbar;
 #[cfg(target_family = "wasm")]
 mod web_page;

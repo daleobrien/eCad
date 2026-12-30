@@ -99,6 +99,11 @@ impl SheetView {
             ),
             pcb_toolbar: crate::toolbar::Layout::load(crate::toolbar::ToolbarContext::Pcb),
             toolbar_popup: None,
+            text_shape: match cfg!(test) {
+                true => Default::default(),
+                false => crate::text_shape::TextShape::chosen(),
+            },
+            text_hold: None,
             pin_menu: None,
             swap_menu: None,
             swap_from: None,

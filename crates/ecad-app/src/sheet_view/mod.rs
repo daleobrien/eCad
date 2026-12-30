@@ -113,6 +113,7 @@ mod scroll_box;
 mod tab_stops;
 #[cfg(any(target_family = "wasm", test))]
 mod text_input;
+mod text_menu;
 pub(crate) use job_notice::on_job_notice_clicked;
 pub(crate) use leaving::quit;
 mod rules_classes;
@@ -347,6 +348,10 @@ pub struct SheetView {
     pcb_toolbar: crate::toolbar::Layout,
     /// The toolbar pop-up that is open (line width or colour), if any.
     toolbar_popup: Option<ToolbarPopup>,
+    /// The kind of text the Aa button places.
+    text_shape: crate::text_shape::TextShape,
+    /// Opens the Aa button's menu if it's held; dropped when it's let go.
+    text_hold: Option<Task<()>>,
     /// The pin whose type drop-down is open: its part and item.
     pin_menu: Option<(Uuid, usize)>,
     /// The pin whose swap set drop-down is open: its part and item.

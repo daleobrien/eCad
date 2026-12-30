@@ -266,7 +266,16 @@ fn primitive(plotter: &mut dyn Plotter, p: &Primitive) {
                 p.text_anchor()
             };
             let (font, c) = label_look(p.field, c);
-            plotter.text(&centred(center, font, &p.text, c));
+            // Straight text turns with its angle, as on screen.
+            let rotation = if p.is_straight_text() {
+                crate::geometry::Geometry::readable(-p.angle)
+            } else {
+                0.0
+            };
+            plotter.text(&Text {
+                rotation,
+                ..centred(center, font, &p.text, c)
+            });
         }
         PrimitiveKind::NetLabel => net_label(plotter, p, c, w),
         PrimitiveKind::Bus => {

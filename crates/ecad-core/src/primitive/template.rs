@@ -11,7 +11,7 @@ impl Primitive {
             PrimitiveKind::Text => {
                 let mut p = Primitive::new(PrimitiveKind::Text, vec![Pt::ORIGIN]);
                 p.text = "BC108.3".to_string();
-                p.radius = 2.0 * m;
+                p.radius = super::edit::TEXT_ARC_RADIUS;
                 p
             }
             PrimitiveKind::Line => Primitive::new(PrimitiveKind::Line, vec![p(-m, 0.0), p(m, 0.0)]),

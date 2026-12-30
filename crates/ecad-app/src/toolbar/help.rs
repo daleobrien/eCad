@@ -95,7 +95,9 @@ impl ToolbarItem {
 /// What placing a `kind` of item does.
 fn place_help(kind: PrimitiveKind) -> &'static str {
     match kind {
-        PrimitiveKind::Text => "Click to place a line of text.",
+        PrimitiveKind::Text => {
+            "Click to place text. Hold the button, or right-click it, to choose straight or curved."
+        }
         PrimitiveKind::Line => "Draw a straight line.",
         PrimitiveKind::Rectangle => "Click two opposite corners to draw a rectangle.",
         PrimitiveKind::Circle2pt => "Click the centre, then a point on the circle.",

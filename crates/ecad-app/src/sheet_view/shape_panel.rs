@@ -1,11 +1,13 @@
 //! The details panel for a lone drawn item (a line, shape, curve, text, pin,
 //! net label or wire): its numbers and words, each editable in place, and
-//! its line style, colour and fill, and for a net label its symbol.
+//! its line style, colour and fill, for a net label its symbol, and for a
+//! text whether it's straight or curved.
 
 use super::panels::field_label;
 use super::segmented::{chooser, Choice};
 use super::toolbar::{palette, style_sample, to_rgba};
 use super::*;
+use crate::text_shape::TextShape;
 
 impl SheetView {
     /// The rows for the part `id`, which is the single drawn item `item`.
@@ -87,6 +89,24 @@ impl SheetView {
                 .child(self.pin_type_menu(id, 0, item, true, cx))
                 .child(section("Connection"))
                 .child(self.no_connect_chooser(id, 0, item, cx));
+        }
+
+        if item.kind == PrimitiveKind::Text {
+            let shapes = TextShape::ALL
+                .into_iter()
+                .map(|shape| Choice::text(shape.title(), shape))
+                .collect();
+            let current = match item.is_straight_text() {
+                true => TextShape::Straight,
+                false => TextShape::Curved,
+            };
+            content = content.child(section("Shape")).child(chooser(
+                cx,
+                "text-shape",
+                shapes,
+                current,
+                move |this, shape, cx| this.set_text_shape(id, shape, cx),
+            ));
         }
 
         if item.kind == PrimitiveKind::NetLabel {

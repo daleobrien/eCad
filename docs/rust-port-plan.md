@@ -1676,3 +1676,11 @@ Entries up to 2026-12-19 are in
 - The board view paints every part's silkscreen under all the bare pads (`draw_silk`, `draw_pads` in `render/board.rs`). Text, and a later part's outline, used to go over them. It stops at the pad's edge, not the opening's, 0.05 mm out.
 - Design Check's Silkscreen on pads still warns, as part of the drawing goes missing, but not for pads the mask covers.
 - No saved field. Tests: `gerber/mod.rs`, `tests/dfm.rs`.
+
+### 2026-12-30 — Default references clear of the pads
+
+- A footprint that places no reference had it in its middle, where bare pads now cut it: a pin header's or an 0805's was mostly gone. `reference_spot.rs` keeps it there only if it's clear of every solder-mask opening and bare hole, at its usual size or the least, 0.8 mm.
+- Otherwise it goes beside the part, above, below, right or left, clear of other parts on that face, text, other references and the board's edge; with no such place, over the part between its pads; then beside it over something else's drawing; and with nowhere at all, in the middle as before.
+- Worked out for the whole board at once, so that references keep off each other. The board view, the Gerbers and the examples' pictures all use it, in place of a copy of the sum each. The view works it out as it paints: 2.3 ms for the macro pad's 26 parts in a debug build.
+- `Samples/` has its four pictures built again; the examples repo's own need `ecad-examples build`.
+- No saved field. Tests: `reference_spot.rs`.

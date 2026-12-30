@@ -1,4 +1,5 @@
 use super::*;
+use ecad_core::reference_spot::{reference_spots, ReferenceSpot};
 
 /// Board millimetres <-> sheet millimetres (a uniform scale about `origin`),
 /// mirrored first when the board is seen from below.
@@ -455,12 +456,17 @@ pub fn paint_board(
         BoardLayer::Copper(layer) => Some(layer),
         _ => None,
     };
+    let spots = reference_spots(board, footprints, |placement| {
+        let (reference, value) = labels.get(&placement.part)?;
+        Some((reference.as_str(), value.as_str()))
+    });
+    let names = (labels, &spots);
     for coat in coats(board.layers(), overlay.from_below, active) {
         match coat {
             Coat::Pours(layer) => draw_layer_pours(view, layer, bs, overlay, window),
             Coat::Tracks(layer) => draw_board_tracks(view, board, layer, bs, overlay, window),
             Coat::Parts { near } => {
-                draw_parts(view, footprints, labels, (bs, near), overlay, window, cx);
+                draw_parts(view, footprints, names, (bs, near), overlay, window, cx);
             }
         }
     }
@@ -562,7 +568,7 @@ pub fn paint_board(
 fn draw_parts(
     view: &View,
     footprints: &HashMap<String, Footprint>,
-    labels: &PartLabels,
+    (labels, spots): (&PartLabels, &HashMap<Uuid, ReferenceSpot>),
     (bs, near_face): (BoardToSheet<'_>, bool),
     overlay: &BoardOverlay,
     window: &mut Window,
@@ -617,7 +623,7 @@ fn draw_parts(
             .filter_map(|p| Some((p, footprints.get(&p.footprint)?)))
     };
     for (placement, footprint) in placed() {
-        let label = labels.get(&placement.part);
+        let label = (labels.get(&placement.part), spots.get(&placement.id));
         let face = (bs, near_face);
         draw_silk(view, footprint, placement, label, face, overlay, window);
     }
@@ -654,13 +660,13 @@ fn draw_parts(
 }
 
 /// A part's silkscreen on one face: its footprint's drawing (left out of a
-/// part not fitted) and text, and its reference in the middle if the
-/// footprint places none.
+/// part not fitted) and text, and its reference at `spot` if the footprint
+/// places none.
 fn draw_silk(
     view: &View,
     footprint: &Footprint,
     placement: &BoardPlacement,
-    label: Option<&(String, String)>,
+    (label, spot): (Option<&(String, String)>, Option<&ReferenceSpot>),
     (bs, near_face): (BoardToSheet<'_>, bool),
     overlay: &BoardOverlay,
     window: &mut Window,
@@ -669,23 +675,22 @@ fn draw_silk(
     if !overlay.unfitted.contains(&placement.id) {
         draw_footprint_graphics(footprint, placement, bs, shown, view, window);
     }
-    let named = draw_footprint_texts(footprint, placement, label, bs, shown, view, window);
+    draw_footprint_texts(footprint, placement, label, bs, shown, view, window);
     let near = placement.is_bottom() == bs.seen_from_below();
     let silk = BoardLayer::of_drawing(FootprintLayer::Silk, placement.is_bottom());
-    let (Some((reference, _)), Some(alpha)) = (
-        label.filter(|_| !named && near == near_face),
+    let (Some((reference, _)), Some(spot), Some(alpha)) = (
+        label.filter(|_| near == near_face),
+        spot,
         overlay.shown.alpha(silk),
     ) else {
         return;
     };
-    let world = footprint.placed_bounds(placement);
-    let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
     let ink = faded(
         bs.layer_drawing(FootprintLayer::Silk, near, overlay.shown),
         alpha,
     );
-    let face = (size_mm, placement.is_bottom());
-    draw_board_text(reference, world.center(), face, ink, bs, view, window);
+    let face = (spot.size, placement.is_bottom());
+    draw_board_text(reference, spot.at, face, ink, bs, view, window);
 }
 
 /// A part's pads on one face, with their holes: those the solder mask

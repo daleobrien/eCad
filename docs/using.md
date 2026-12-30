@@ -1070,8 +1070,10 @@ the same control: a grey strip with the chosen option raised in white.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
   face you're looking at, fainter on the far one. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The
-  reference sits where the footprint puts it (in the middle if it doesn't
-  say). Text on the bottom face reads backwards from above, as it's made,
+  reference sits where the footprint puts it. If it doesn't say, it's in the
+  middle, or beside the part where a bare pad or a hole would cut it: above,
+  below, right or left, wherever is clear of other parts, their text and the
+  board's edge. It's printed in the same place. Text on the bottom face reads backwards from above, as it's made,
   and the right way round when you look from below. Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
   layers) are off until you show them in the Layers card (below).
 - **Layers** is an activity (its **La** button in the activity bar); the **Layers**

@@ -106,6 +106,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.
 - Copper's room cut out of a layer's free space or a pour, keeping what a route didn't change: `pour/cutout.rs`.
+- Where a reference goes when its footprint places none: `reference_spot.rs`, for the board view, the Gerbers and the examples' pictures.
 - How neat tracks look: `neat.rs` (N1), its weights in `tuning.rs`; `suggest/improve/play.rs` is what could move for nothing.
 - LCSC numbers in the BOM: `gerber/lcsc.rs`, its dated table `gerber/lcsc.txt`.
 - Library search: `part_search.rs` (what a part is found by, and plain passives offered with the value typed), shown by `sheet_view/library_search.rs`.

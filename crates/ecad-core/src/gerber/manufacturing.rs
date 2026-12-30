@@ -1,4 +1,5 @@
 use super::*;
+use crate::reference_spot::{drawing_spots, silk_pen};
 
 pub struct Output {
     pub files: Vec<(String, String)>,
@@ -156,7 +157,8 @@ pub fn manufacturing(
     }
     // The footprints' silk text, as the board view draws it: at its place
     // and size, on the face it lands on (mirrored there on the bottom).
-    // A footprint that places no reference gets one in its middle.
+    // A footprint that places no reference gets one clear of the pads.
+    let spots = drawing_spots(drawing, board, footprints);
     for placement in &board.placements {
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
@@ -167,7 +169,7 @@ pub fn manufacturing(
         let labels = info.map(|info| (info.reference(), info.value.clone()));
         let labels = labels.as_ref().map(|l| (l.0.as_str(), l.1.as_str()));
         let mut silk = |words: &str, size: f64, at: Pt, bottom: bool| {
-            let width = (size * 0.14).max(0.1);
+            let width = silk_pen(size);
             for run in silk_strokes(words, size, at, bottom) {
                 if bottom {
                     bottom_silk.stroke(&run, width);
@@ -176,7 +178,6 @@ pub fn manufacturing(
                 }
             }
         };
-        let mut reference_placed = false;
         for text in &footprint.texts {
             if text.layer != FootprintLayer::Silk || text.hidden {
                 continue;
@@ -184,15 +185,12 @@ pub fn manufacturing(
             let Some(words) = text.shown(labels) else {
                 continue;
             };
-            reference_placed |= labels.is_some_and(|l| l.0 == words);
             let bottom = placement.is_bottom() != text.back;
             any_bottom_silk |= bottom;
             silk(&words, text.size, placement.world(text.at), bottom);
         }
-        if let Some((reference, _)) = labels.filter(|_| !reference_placed) {
-            let b = footprint.placed_bounds(placement);
-            let size = (b.w.min(b.h) * 0.45).clamp(0.8, 1.5);
-            silk(reference, size, b.center(), placement.is_bottom());
+        if let (Some((reference, _)), Some(spot)) = (labels, spots.get(&placement.id)) {
+            silk(reference, spot.size, spot.at, placement.is_bottom());
         }
     }
     // None of it on bare copper: the mask's openings are cleared from it.

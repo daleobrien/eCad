@@ -12,6 +12,7 @@ use ecad_core::footprint::FootprintLayer;
 use ecad_core::geometry::Pt;
 use ecad_core::gerber::styled_polylines;
 use ecad_core::model::Drawing;
+use ecad_core::reference_spot::drawing_spots;
 use ecad_core::{BoardCopper, CopperLayer};
 
 /// How wide the picture says it is: twice what the app shows it at, for
@@ -79,6 +80,7 @@ pub fn draw(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Resul
         circle(&mut svg, via.at, via.drill / 2.0, BOTTOM);
     }
 
+    let spots = drawing_spots(drawing, board, footprints);
     for placed in board.placements.iter().filter(|p| !p.is_bottom()) {
         let Some(footprint) = footprints.get(&placed.footprint) else {
             continue;
@@ -99,7 +101,6 @@ pub fn draw(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Resul
                 line(&mut svg, &path(&run.flat()), SILK, size * 0.15);
             }
         };
-        let mut named = false;
         for text in &footprint.texts {
             if text.hidden || text.back || text.layer != FootprintLayer::Silk {
                 continue;
@@ -107,14 +108,11 @@ pub fn draw(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Resul
             let Some(words) = text.shown(Some((&reference, &value))) else {
                 continue;
             };
-            named |= words == reference;
             write(&words, text.size, placed.world(text.at));
         }
-        // One that places no reference gets it in its middle, as it's made.
-        if !named {
-            let b = footprint.placed_bounds(placed);
-            let size = (b.w.min(b.h) * 0.45).clamp(0.8, 1.5);
-            write(&reference, size, b.center());
+        // One that places no reference gets it clear of the pads, as it's made.
+        if let Some(spot) = spots.get(&placed.id) {
+            write(&reference, spot.size, spot.at);
         }
     }
 

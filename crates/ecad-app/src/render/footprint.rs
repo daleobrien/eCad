@@ -55,9 +55,7 @@ pub(crate) fn draw_footprint_graphics(
 }
 
 /// Draw `footprint`'s text on one face, as [`draw_footprint_graphics`] does
-/// its drawing, with the part's reference and value. Returns whether the
-/// reference is on the silkscreen of either face; if not, the caller puts
-/// it in the middle.
+/// its drawing, with the part's reference and value.
 pub(crate) fn draw_footprint_texts(
     footprint: &Footprint,
     placement: &BoardPlacement,
@@ -66,8 +64,7 @@ pub(crate) fn draw_footprint_texts(
     (shown, near_face, silk): (&LayerView, bool, bool),
     view: &View,
     window: &mut Window,
-) -> bool {
-    let mut reference_drawn = false;
+) {
     for text in &footprint.texts {
         let landed = landing_layer(placement, text.layer, text.back);
         let Some(alpha) = shown.alpha(landed).filter(|_| !text.hidden) else {
@@ -76,9 +73,6 @@ pub(crate) fn draw_footprint_texts(
         let Some(words) = shown_text(text, labels) else {
             continue;
         };
-        if text.layer == FootprintLayer::Silk && labels.is_some_and(|l| l.0 == words) {
-            reference_drawn = true;
-        }
         let near = on_near_face(placement, text.back, bs.seen_from_below());
         if near != near_face || (text.layer == FootprintLayer::Silk) != silk {
             continue;
@@ -94,7 +88,6 @@ pub(crate) fn draw_footprint_texts(
             window,
         );
     }
-    reference_drawn
 }
 
 /// A placement whose footprint isn't in the library: an amber box with its

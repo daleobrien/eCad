@@ -59,7 +59,11 @@ pub(super) fn fill_zone(
     for (p, pad) in copper.pads.iter().enumerate() {
         if pad.unplated {
             if let Some(drill) = pad.drill {
-                others.push(circle_cut(pad.hole, drill / 2.0 + gap_to(None)));
+                let grow = drill / 2.0 + gap_to(None).max(limits.fab.bare_hole.unwrap_or(0.0));
+                others.push(match pad.slot {
+                    Some((a, b)) => capsule_cut(a, b, grow),
+                    None => circle_cut(pad.hole, grow),
+                });
             }
             continue;
         }

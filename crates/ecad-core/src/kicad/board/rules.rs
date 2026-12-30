@@ -120,6 +120,9 @@ fn fab_limits(rules: &Value) -> (FabLimits, Vec<&'static str>) {
         pad_gap: gap,
         via_gap: gap,
         hole_track: gap,
+        // KiCad's is for every hole; a plated one's ring and gap mostly
+        // cover it.
+        bare_hole: rules.get("min_hole_clearance").and_then(mm),
         edge: get(&["min_copper_edge_clearance"], 0.0),
     };
     (limits, missing)
@@ -466,6 +469,7 @@ mod tests {
             "min_clearance": 0.127,
             "min_track_width": 0.19999999999999998,
             "min_via_annulus": 0.05,
+            "min_hole_clearance": 0.25,
         });
         let (limits, missing) = fab_limits(&rules);
         assert_eq!((limits.gap, limits.track, limits.ring), (0.127, 0.2, 0.05));
@@ -474,6 +478,7 @@ mod tests {
             (0.127, 0.127, 0.127)
         );
         assert_eq!((limits.drill, limits.via_diameter), (0.3, 0.5));
+        assert_eq!(limits.bare_hole, Some(0.25));
         assert!(missing.contains(&"min_through_hole_diameter"));
         assert!(!missing.contains(&"min_via_annular_width"));
     }

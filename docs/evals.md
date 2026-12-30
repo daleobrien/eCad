@@ -249,16 +249,18 @@ scripts/kicad_judge.py judge --out <dir> [--joined]
 
 | | Nothing open | Clean | Open of 6,871 | Boards with a short or spacing fault | Vias | Median time | In all |
 |---|---|---|---|---|---|---|---|
-| Route | 15 | 5 | 381 | 9 | 5,429 | 5 s | 12 min |
-| Thorough | 17 | 5 | 359 | 16 | 4,768 | 44 s | 72 min |
+| Route | 17 | 9 | 406 | 9 | 5,281 | 4 s | 12 min |
+| Thorough | 20 | 9 | 366 | 17 | 4,739 | 40 s | 68 min |
 | Freerouting | 13 | 4 | 742 | 9 | 4,620 | 59 s | 289 min |
 | Designer | 50 | 28 | 1 | 5 | 8,851 | | |
 
-- Without `--joined`: nothing open on 11, 11 and 13; open 594, 576 and 746 of 7,143.
-- **eCad's judge is kinder than KiCad's:** Route has 40 of these 52 boards clean by
-  it. What it misses: pads and pieces of a pour KiCad has cut off; copper
-  too near an unplated hole (23 boards by Route); holes too close on one net (8);
-  gaps up to 5 µm short (15); thermal spokes missing (24). Freerouting has the last too (25).
+- **Before eCad knew both hole rules and closed its hair-thin gaps** (the same day):
+  Route 15 with nothing open, 5 clean, 381 open; Thorough 17, 5 and 359. Without
+  `--joined`, then: nothing open on 11, 11 and 13 (Freerouting); open 594, 576 and 746 of 7,143.
+- **eCad's judge is still kinder than KiCad's:** Route has 39 of the 52 boards clean by
+  it. What it misses: pads and pieces of a pour KiCad has cut off; thermal spokes
+  missing (24 boards; Freerouting 25); a pad's or footprint's own clearance; copper drawn
+  in a footprint (a logo, an antenna), which the import leaves out, so tracks cross it.
 - **Not told to either:** a board's custom rules. KiCad's export may leave
   others out for Freerouting (track widths, the board's edge), so some of its faults are the export's.
 - KiCad's DRC can count a few faults differently from one run to the next.

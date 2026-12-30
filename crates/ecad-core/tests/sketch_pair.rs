@@ -173,9 +173,11 @@ fn a_sketched_pair_is_routed_side_by_side_at_its_gap() {
     let width = first[0].width;
     for p in second.iter().flat_map(|t| t.points.iter()) {
         let d = nearest(*p);
-        // Its ends are the pads, a pad pitch off.
-        assert!(d < 2.0, "{p:?} is {d} from the first");
-        assert!(d >= width + GAP - 1e-3, "{p:?} is {d} from the first");
+        // Its ends are the pads, a pad pitch off, and leaving one at 45°
+        // would pass the first's pad 0.7 µm too near: it goes level past it,
+        // 3.12 mm off by where it bends.
+        assert!(d < 3.2, "{p:?} is {d} from the first");
+        assert!(d >= width + GAP - 1e-4, "{p:?} is {d} from the first");
     }
 }
 

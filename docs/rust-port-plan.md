@@ -1559,6 +1559,18 @@ Entries up to 2026-12-19 are in
 - `core`, 51 boards: Route leaves 381 open and Freerouting 742, nothing open on 15 and 13, clean 5 and 4, in 12 minutes and 289. eCad's own judge has 40 of 52 clean: it misses copper near unplated holes, holes close on one net, gaps a hair short and pieces of pour cut off.
 - No saved field. Tests: `tests/kicad_board.rs` (copper put back comes in again where it was; a part moved since is refused).
 
+### 2026-12-30 — Copper kept off unplated holes, vias off pads' holes, and no gap a hair short
+
+- `FabLimits::bare_hole` is the least gap from an unplated hole to any copper, `hole_track` where it isn't given, so JLCPCB, PCBWay and older custom boards are as they were. A KiCad board brings its own (`min_hole_clearance`). Routing, pours and Design Check keep it, and a Custom fab's card has it. A pour goes round a slot, not a circle at its middle.
+- A new via's hole keeps the fab's `hole_gap` from every pad's round hole, its own net's too (`Router::pad_hole`), and Design Check says where one doesn't. A slot is milled, so doesn't count.
+- `CopperIndex::clash` let a track be 1 µm too near, and routes hugging copper used it all; it's 0.1 µm now (`SLACK`). KiCad sees half a micron.
+- `core`, Route, 1,000 steps, judged by KiCad (`docs/evals.md`): boards with copper too near a hole 23 → 6, holes too close 8 → 2, a hair short 15 → 2. What's left is custom rules and pads' own clearances, but for a via by an odd one-layer pad. Clean 5 → 9; open 381 → 406.
+- Thorough: 22 → 7, 9 → 2 and 7 → 1 boards; clean 5 → 9, open 359 → 366, CPU 4,152 → 3,895 s. KiCad has shorts on more of its boards, all with copper drawn in a footprint, which the import leaves out, or drawn on the board.
+- By eCad's judge 40 → 39 clean, open 178 → 195 of 6,887, CPU 744 → 810 s (part of it other work on the machine). The hole rules cost it, not the tighter gap: with the old slack six of the worse boards leave as many open or more.
+- `tests/sketch_pair.rs` had passed by that micron: its inner track left its pad 0.7 µm too near its partner's. Left as found: with the pads 1.21 to 1.5 mm apart, the partner wanders 11 mm off, before this as well.
+- Two tests in `ecad-api` shared a folder, and one could take it from under the other.
+- Drawing version 3, revision 7. Tests: `route/tests.rs`, `copper_index/tests.rs`, `tests/format.rs`, `kicad/board/rules.rs`.
+
 ### 2026-12-30 — Boards found are tidied while the search goes on
 
 - Each new best board of Improve, Combine and Route on a copy was tidied to show it (spare copper, turns, neat tracks) on the thread that leads the search, which stood still: 30 s of 53 on `BLDCM-Power`, and 37% of Improve on `tGB-prog`. Most were beaten before anyone could look.

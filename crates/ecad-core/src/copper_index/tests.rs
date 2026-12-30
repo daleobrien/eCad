@@ -228,3 +228,80 @@ fn a_small_index_finds_what_a_filed_one_does_and_only_what_is_near() {
         }
     }
 }
+
+#[test]
+fn copper_a_hair_too_near_is_a_clash() {
+    let c = copper(vec![pad("R1", 0.0, 1.0, 1)], Vec::new(), Vec::new());
+    let index = CopperIndex::new(&c, 0.3);
+    // 0.4 mm from the pad's edge: half a micron short is too near, as
+    // KiCad has it, but not what working it out rounds away.
+    let piece = (Pt::new(-5.0, 0.0), Pt::new(5.0, 0.0), 0.1);
+    let clash = |needs: f64| index.clash(CopperLayer::Top, piece, |_| true, |_| needs);
+    assert!(clash(0.4005).is_some());
+    assert!(clash(0.40001).is_none());
+}
+
+#[test]
+fn spacing_flags_a_via_drilled_too_near_a_pads_hole_on_its_own_net() {
+    let found = |x: f64, slot: Option<(Pt, Pt)>| {
+        let mut drilled = pad("J1", 0.0, 0.0, 0);
+        drilled.drill = Some(0.8);
+        drilled.slot = slot;
+        let via = Via {
+            id: Uuid::new_v4(),
+            at: Pt::new(x, 0.0),
+            diameter: 0.6,
+            drill: 0.3,
+            span: None,
+            net: None,
+        };
+        let mut c = copper(vec![drilled], Vec::new(), vec![via]);
+        c.group[1] = c.group[0];
+        let fab = FabLimits {
+            hole_gap: 0.5,
+            ..FabLimits::default()
+        };
+        too_close(&c, &NetLimits::uniform(0.2, fab))
+    };
+    // The holes' edges are 0.55 mm less than their middles apart.
+    let near = found(1.0, None);
+    assert_eq!(near.len(), 1);
+    assert!(
+        near[0].message.contains("a via's hole"),
+        "{}",
+        near[0].message
+    );
+    assert!(found(1.06, None).is_empty());
+    // A slot is milled.
+    assert!(found(1.0, Some((Pt::new(0.0, -0.2), Pt::new(0.0, 0.2)))).is_empty());
+}
+
+#[test]
+fn spacing_keeps_copper_off_a_bare_hole_by_its_own_limit() {
+    let found = |bare_hole: Option<f64>, track_at: f64, via_at: f64| {
+        let via = Via {
+            id: Uuid::new_v4(),
+            at: Pt::new(0.0, via_at),
+            diameter: 0.6,
+            drill: 0.3,
+            span: None,
+            net: None,
+        };
+        let c = copper(
+            vec![hole("H1", 0.0, 0.0, 2.0)],
+            vec![(track(&[(-5.0, track_at), (5.0, track_at)]), None)],
+            vec![via],
+        );
+        let fab = FabLimits {
+            hole_gap: 0.1,
+            hole_track: 0.1,
+            bare_hole,
+            ..FabLimits::default()
+        };
+        too_close(&c, &NetLimits::uniform(0.1, fab)).len()
+    };
+    // The track is 0.2 mm from the hole, the via 0.2 mm.
+    assert_eq!(found(None, 1.3, -1.5), 0);
+    assert_eq!(found(Some(0.25), 1.3, -1.5), 2);
+    assert_eq!(found(Some(0.25), 1.36, -1.56), 0);
+}

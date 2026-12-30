@@ -26,6 +26,11 @@ const CELL: f64 = 2.5;
 /// Up to how many pieces of copper aren't filed by [`CopperIndex::small`].
 const FEW: usize = 200;
 
+/// How much nearer than it may be copper can come out and still count as
+/// clear, millimetres: what working it out rounds away. KiCad's DRC sees
+/// half a micron.
+pub(crate) const SLACK: f64 = 1e-4;
+
 /// The board's copper, filed by where it is.
 #[derive(Clone, Debug, Default)]
 pub struct CopperIndex {
@@ -173,7 +178,7 @@ impl CopperIndex {
                 let shape = &self.shapes[s];
                 let has = (shape.distance_to_segment(a, b) - half).max(0.0);
                 let needs = needs(shape);
-                (has < needs - 0.001).then_some(Clash {
+                (has < needs - SLACK).then_some(Clash {
                     shape: s,
                     has,
                     needs,

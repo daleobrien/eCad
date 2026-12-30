@@ -12,7 +12,7 @@ use crate::rules::NetLimits;
 
 /// Every pair of copper too close, as problems.
 pub(crate) fn too_close(copper: &BoardCopper, limits: &NetLimits) -> Vec<Problem> {
-    let index = CopperIndex::new(copper, limits.widest_gap());
+    let index = CopperIndex::new(copper, limits.widest_gap().max(limits.fab.hole_gap));
     let mut found = Vec::new();
     for shape in &index.shapes {
         match shape.item {
@@ -64,8 +64,10 @@ fn piece_too_close(
             Item::Pad(p) => {
                 let pad = &copper.pads[p];
                 let gap = pad.exact_distance_to_segment(a, b) - track.width / 2.0;
-                // A plated hole's pad wants more room than the net's gap.
-                let hole = if pad.drill.is_some() {
+                // A hole wants more room than the net's gap.
+                let hole = if pad.unplated {
+                    limits.fab.to_bare_hole()
+                } else if pad.drill.is_some() {
                     limits.fab.hole_track
                 } else {
                     0.0
@@ -136,7 +138,8 @@ fn piece_too_close(
     }
 }
 
-/// Via `a` against the later vias near it, of any net: any two want the
+/// Via `a` against pads' holes near it (see [`pad_hole_too_close`]) and
+/// the later vias, of any net: any two want the
 /// fab's hole gap between their holes (closer, the drill wanders into the
 /// other hole), as KiCad's hole-to-hole rule; of different nets, their
 /// copper wants the larger of the fab's via gap and the nets' gap too.
@@ -152,6 +155,9 @@ fn via_too_close(
     let va = &copper.vias[a];
     for near in index.near(va.layers(), shape.bounds) {
         let other = &index.shapes[near];
+        if let Item::Pad(p) = other.item {
+            found.extend(pad_hole_too_close(copper, limits, a, p));
+        }
         let Item::Via(b) = other.item else {
             continue;
         };
@@ -195,6 +201,47 @@ fn via_too_close(
             });
         }
     }
+}
+
+/// Via `v` too near the hole of pad `p`, of any net: their holes want the
+/// fab's hole gap between them (a slot is milled, not drilled, so doesn't
+/// count), and the via's copper the gap an unplated hole needs.
+fn pad_hole_too_close(
+    copper: &BoardCopper,
+    limits: &NetLimits,
+    v: usize,
+    p: usize,
+) -> Option<Problem> {
+    let (via, pad) = (&copper.vias[v], &copper.pads[p]);
+    let drill = pad.drill?;
+    let (a, b) = pad.slot.unwrap_or((pad.hole, pad.hole));
+    let apart = Geometry::distance_to_segment(via.at, a, b) - drill / 2.0;
+    let (ring, hole) = (apart - via.diameter / 2.0, apart - via.drill / 2.0);
+    let (gap, needs, what) = if pad.unplated && ring < limits.fab.to_bare_hole() - 0.001 {
+        (ring, limits.fab.to_bare_hole(), "a via")
+    } else if pad.slot.is_none() && hole < limits.fab.hole_gap - 0.001 {
+        (hole, limits.fab.hole_gap, "a via's hole")
+    } else {
+        return None;
+    };
+    let other = if pad.unplated {
+        pad_name(copper, p)
+    } else {
+        format!("the hole of {}", pad_name(copper, p))
+    };
+    Some(Problem {
+        tracks: Vec::new(),
+        error: true,
+        message: format!(
+            "Too close: {what} and {other} are {} mm apart ({} mm needed)",
+            mm(gap.max(0.0)),
+            mm(needs),
+        ),
+        at: via.at,
+        rule: Rule::TooClose,
+        fix: None,
+        key: Rule::TooClose.key(format!("{}:{}.{}", via.id, pad.placement, pad.number)),
+    })
 }
 
 /// Pad `a` against the later pads of other footprints near it.

@@ -1,5 +1,5 @@
-//! A population of whole routed boards, bettered by breeding (G2 and G3 of
-//! `docs/breeding_plan.md`). It starts from Route's ways, or any boards made
+//! A population of whole routed boards, bettered by breeding (G2 and G3 in
+//! `docs/roadmap.md`). It starts from Route's ways, or any boards made
 //! from the one drawing. Each child is
 //! either two boards crossed ([`breed::crossed`]: a net one has open and the
 //! other joins, or one they lay differently) or one board changed (one of

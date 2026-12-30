@@ -48,7 +48,7 @@
 //!   family; `--list` only names them.
 //!
 //! - `ecad-eval neat <run> [--slide <n>]` measures the boards a run kept
-//!   (`run --keep`) for neatness again (`docs/neat_plan.md`), or writes them
+//!   (`run --keep`) for neatness again (`docs/evals.md`), or writes them
 //!   as run `<n>` with their free pieces slid at random.
 //! - `ecad-eval kicad <run> --out <dir>` writes the boards a run kept as
 //!   KiCad boards, for KiCad's DRC to judge (`scripts/kicad_judge.py`).

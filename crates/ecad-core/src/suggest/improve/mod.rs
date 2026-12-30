@@ -117,7 +117,7 @@ pub struct Improve<'a> {
     /// is routed. `finish` isn't looked at.
     pub shorten: Option<&'a Shorten>,
     /// Whether to also try taking up the routes round a connection that's
-    /// open (G2 of `docs/breeding_plan.md`; only the eval does).
+    /// open (G2 in `docs/roadmap.md`; only the eval does).
     pub clear: bool,
     /// What it may do; `None` for the whole board. With `shorten`, whose
     /// `only` says it, it isn't looked at.

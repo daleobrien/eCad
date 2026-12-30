@@ -1,5 +1,5 @@
-//! The demand maps Maze is given by the `maze-…` routers (D1 of
-//! `docs/demand_map_plan.md`), to see what one is worth before any model is
+//! The demand maps Maze is given by the `maze-…` routers (D1 in
+//! `docs/roadmap.md`), to see what one is worth before any model is
 //! trained. **Perfect** ones are drawn from copper that's already a good
 //! answer: a corpus board's designer's, or on a board made in code
 //! PathFinder's or Route's. **Hand-made** ones spread each connection's

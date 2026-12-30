@@ -1,5 +1,5 @@
 //! `neat`: the boards a run kept (`run --keep`) measured for neatness again
-//! (N1 of `docs/neat_plan.md`), so a changed measure is tried in seconds,
+//! (N1 in `docs/roadmap.md`), so a changed measure is tried in seconds,
 //! with nothing routed. With `--slide <n>`, they're written as a run of their
 //! own first, each with its free pieces slid at random: the same boards but
 //! for their looks. With `--neaten <n>`, they're laid more neatly instead (N2),

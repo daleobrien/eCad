@@ -1,5 +1,5 @@
-//! Neater ways for a board's routes that cost nothing ([`neatened`], N2 of
-//! `docs/neat_plan.md`): a piece slid along between two that run the same
+//! Neater ways for a board's routes that cost nothing ([`neatened`],
+//! N2 in `docs/roadmap.md`): a piece slid along between two that run the same
 //! way, or a bend turned the other way round. The last thing done to what a
 //! run hands over, after its spare copper and needless turns are gone.
 //!

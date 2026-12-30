@@ -1,4 +1,4 @@
-//! Breeding boards (G1 of `docs/breeding_plan.md`): crossing two whole
+//! Breeding boards (G1 in `docs/roadmap.md`): crossing two whole
 //! routed boards. A child keeps board A's copper but for a few nets, which
 //! it takes from board B; where the two clash A's routes go, and what's
 //! open then is routed again. Set against it, **clearing**: the same nets

@@ -1,8 +1,8 @@
 //! The free play in routes ([`free_play`]): how many have a piece that could
 //! lie elsewhere, or a bend that could go the other way round, for the same
 //! length and bends and clear of other copper. A board's score can't tell
-//! such ways apart, which is what lets tracks be made neater for nothing
-//! (`docs/neat_plan.md`). [`slid_at_random`] uses it all by chance: a board as
+//! such ways apart, which is what lets tracks be made neater for nothing.
+//! [`slid_at_random`] uses it all by chance: a board as
 //! good but for its looks, to try a measure of neatness on.
 //!
 //! Only routes a move may take up count ([`super::whole::loose`]), and those

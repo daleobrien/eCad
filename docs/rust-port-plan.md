@@ -1763,3 +1763,10 @@ Entries up to 2026-12-19 are in
 - `scripts/linux_package.py` is now `ecad-package linux` (`crates/ecad-package/`, with the `tar` crate), which `make linux` runs; CI lints and tests it. New tools here are written in Rust.
 - Its archive unpacks to the same files, with the same modes, as the Python one's.
 - No saved field. Tests: `linux.rs`.
+
+### 2026-12-31 — The neat tracks, breeding and demand map plans retired
+
+- Deleted `docs/neat_plan.md` (N1, N2 and N5 done, N3 and N4's tie-break left out); it's in git history before this commit.
+- Deleted `docs/breeding_plan.md` (G1 to G5 done but for a new baseline) and `docs/demand_map_plan.md` (stopped at D1, whose gate failed) too.
+- What they left for later is in the roadmap's Later list, and the docs and comments that pointed to them are updated.
+- No saved field.

@@ -1,4 +1,4 @@
-//! Where copper will be wanted (D1 of `docs/demand_map_plan.md`): a map of
+//! Where copper will be wanted (D1 in `docs/roadmap.md`): a map of
 //! the whole board, a value from 0 to 1 per layer and cell, that makes Maze
 //! pay more to cross what later connections need. It only prices the grid
 //! search ([`Toll`]); whether copper fits is still the exact geometry's to

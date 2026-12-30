@@ -1,5 +1,5 @@
 //! Finished routes laid again to run in bundles that turn together
-//! ([`bundled`], N5 of `docs/neat_plan.md`): the Route button's **Neater**,
+//! ([`bundled`], N5 in `docs/roadmap.md`): the Route button's **Neater**,
 //! done to the board a run hands over, after the rest of [`super`]. It spends
 //! a little length and a few bends on looks, so it's done only when asked for.
 //!

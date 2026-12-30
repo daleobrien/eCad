@@ -82,8 +82,8 @@ pub struct ResultLine {
     /// lie differently on two of them (`breed`, G3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variety: Option<f64>,
-    /// How neat its tracks are, and what free play its routes have (N1 of
-    /// `docs/neat_plan.md`); `None` with no copper, or from before there was
+    /// How neat its tracks are, and what free play its routes have (N1 in
+    /// `docs/roadmap.md`); `None` with no copper, or from before there was
     /// a measure.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub neat: Option<Neat>,

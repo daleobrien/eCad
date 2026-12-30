@@ -39,10 +39,10 @@ pub enum Router {
     /// (see [`route_steps`]).
     Improve,
     /// [`Router::SuggestMaze`] given a map of where copper will be wanted
-    /// (D1 of `docs/demand_map_plan.md`). Not in [`ALL`]: run by name.
+    /// (D1 in `docs/roadmap.md`). Not in [`ALL`]: run by name.
     MazeMap(Source, Whose),
     /// Route, then its ways crossed in pairs and the same nets cleared
-    /// (G1 of `docs/breeding_plan.md`): what's laid is Route's; the trials
+    /// (G1 in `docs/roadmap.md`): what's laid is Route's; the trials
     /// are in [`Routed::crossing`]. Not in [`ALL`]: run by name.
     CrossTrials,
     /// Route, then Improve from its best way with [`MORE`] times the steps
@@ -56,7 +56,7 @@ pub enum Router {
     /// The app's Route button, stopping after Combine (G5): Route, then
     /// Improve, then breeding. Its budget is five times `improve`'s.
     Thorough,
-    /// The board as its designer routed it (N1 of `docs/neat_plan.md`): what
+    /// The board as its designer routed it (N1 in `docs/roadmap.md`): what
     /// neatness is set beside. Run by name.
     Designed,
 }

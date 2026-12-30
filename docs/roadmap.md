@@ -5,10 +5,9 @@ engines and algorithms (R), the window (U), the KiCad import and routing
 evals (K, E), the part store (L), the server (A), the demand map (D),
 breeding boards (G), the web (W), the starter library (M), neat
 tracks (N) and choosing tries (T).
-Stages 1 to 13 are done and their plans deleted (they are in git history, up
-to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
-and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open. The
-plan for choosing tries (T, left out) is deleted too, and what's left over is
+Stages 1 to 13 are done and their plans deleted (they are in git history, as
+are those since: D, G, M, N and T); only [`web_plan.md`](web_plan.md) is open.
+What's left over is
 under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
@@ -170,20 +169,20 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 14: a learned demand map (an experiment)
 
-- [ ] **D1–D5:** a very small model that predicts where copper will be
+- [x] **D1–D5:** a very small model that predicts where copper will be
   wanted, so Maze leaves room for the nets to come. Each step has a gate
   and stops the work if it fails; D1 needs no model. (Stopped at D1: even
-  a perfect map doesn't help Maze enough.) The plan is
-  [`demand_map_plan.md`](demand_map_plan.md).
+  a perfect map doesn't help Maze enough, as the way found is pulled tight back
+  into the room it left.) The plan is deleted; the numbers are in the progress log.
 
 ## Stage 15: breeding boards (an experiment)
 
-- [ ] **G1–G5:** a genetic algorithm over whole routed boards: nets taken
+- [x] **G1–G5:** a genetic algorithm over whole routed boards: nets taken
   from one of Route's ways into another, and the routers mend the rest.
   Each step has a gate and stops the work if it fails; G1 only asks whether
   boards can be crossed. (G1 to G3 are done: given twice Improve's CPU,
-  crossing leaves fewer open than the same search without it. G4, the verdict, passed on `core`, a sample of `train` and `held-out`, at three times Improve's CPU. G5 put it in the app, now the Route button's Combine; a new baseline is left.) The plan is
-  [`breeding_plan.md`](breeding_plan.md).
+  crossing leaves fewer open than the same search without it. G4, the verdict, passed on `core`, a sample of `train` and `held-out`, at three times Improve's CPU. G5 put it in the app, now the Route button's Combine; a new baseline is left, under Later.) The plan is deleted; the numbers are in
+  the progress log.
 
 ## Stage 16: eCad on the web
 
@@ -210,8 +209,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   step has a gate and stops the work if it fails. (N1, the measure, is done, its
   gate only just passed; N2, bends slid and flipped, is done; N3, groups, and
   N4's tie-break missed their gates and are left out; N5, routes laid again in
-  bundles, is a choice, off to begin with.) The plan is
-  [`neat_plan.md`](neat_plan.md).
+  bundles, is a choice, off to begin with.) Done 2026-12-29 and its plan
+  deleted; the numbers are in the progress log.
 
 ## Stage 19: choosing tries (an experiment)
 
@@ -264,6 +263,14 @@ Left over from the finished plans, each to be planned when wanted:
   the title bar on GNOME with Wayland, scaling, file dialogs, graphics drivers,
   ⌘ and ⌥ in hints), and for ARM; Finder previews (Quick Look and
   thumbnails); PNG export.
+- **Neat tracks:** an allowance, a little quality given up for the neater of two
+  whole boards (N4's other half; each must be neatened before it's judged, and
+  it may choose only what's handed over); a Neaten action on tracks drawn by
+  hand; better exits from pads; symmetry, and copying one part's routes to its
+  twin; prices in the engines' searches for running beside a neighbour.
+- **Breeding boards:** a new baseline (G5; see Left for later in
+  [`evals.md`](evals.md)); Route first against Improve first on bigger boards,
+  and stopping after Improve, neither of which was measured.
 - **Routing evals:** see Left for later in [`evals.md`](evals.md).
 
 ## Keeping this page current

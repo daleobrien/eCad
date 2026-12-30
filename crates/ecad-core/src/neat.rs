@@ -2,7 +2,7 @@
 //! together, their corners line up, the gaps between them are even, tracks run
 //! side by side and not on top of one on another layer, and none jogs or leaves
 //! a pad awkwardly for no reason. Lower is neater, like
-//! every other score here. What it's for is in `docs/neat_plan.md`.
+//! every other score here.
 //!
 //! It reads any copper, whoever laid it. Pieces of track that meet end to end
 //! are joined first, since KiCad keeps each apart, and an arc brought in as

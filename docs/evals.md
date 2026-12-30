@@ -112,11 +112,11 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
   (`suggest::improve`: pins swapped and routes laid again, kept when the
   whole board scores better). A new engine or way is a new line there.
 - **Maze with a demand map:** `maze-perfect` and `maze-hand`, each also
-  `-others` and `-left` (`maps.rs`, D1 of
-  [`demand_map_plan.md`](demand_map_plan.md)), run only when named.
-- **`designed`** (N1 of [`neat_plan.md`](neat_plan.md)), run only when named:
+  `-others` and `-left` (`maps.rs`, D1),
+  run only when named.
+- **`designed`** (N1), run only when named:
   the board as its designer routed it, to set neatness beside.
-- **From [`breeding_plan.md`](breeding_plan.md)**, run only when named:
+- **From breeding boards** (G1–G5), run only when named:
   `improve-more` (Route, then Improve from its best way with four times the
   steps), `clear` (the same, also clearing room for what's open), `breed`
   (Route, then a population of its ways crossed and changed), `breed-none`
@@ -185,7 +185,7 @@ score: a time ratio over 1.25 is called out whatever else changed.
 as `shared`. Quality doesn't count them, so a run with fewer can read a little
 longer. `{"cost":{"shared_pour":0}}` in `--settings` routes without the charge.
 
-**Neatness** (`ecad_core::neat`, N1 of [`neat_plan.md`](neat_plan.md)) is on
+**Neatness** (`ecad_core::neat`, N1) is on
 each line, with the free play its routes have, and `compare` gives its ratio
 over boards with nothing open in either. Lower is neater. It isn't part of
 better or worse. `run --keep` also writes each routed board to `boards/`; then

@@ -56,7 +56,7 @@ impl Effort {
     }
 
     /// The parts of its steps: about one for Route, one for Improve and,
-    /// when thorough, three for breeding, as the breeding plan's G4 judged:
+    /// when thorough, three for breeding, as G4 judged:
     /// four with no Improve.
     fn parts(self) -> usize {
         match self {

@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out; N5 (bundles) done, as Looks: neater.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/web_plan.md` (W), W1 to W5 done.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -41,7 +41,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   boards with known answers (`src/cases/`, E4; drawn in `cases/*.txt`,
   failures known in `cases/known.txt`), no corpus needed; `maps.rs` makes
   the demand maps the `maze-…` routers give Maze (D1); `designed` lays the designer's own copper, `neat` measures a run's kept boards again (N1), and `kicad` writes them as KiCad boards, for `scripts/kicad_judge.py` to judge beside Freerouting's; `cross-trials`,
-  `improve-more`, `clear`, `breed`, `breed-none` and `thorough` are the breeding plan's (G1, G2, G5).
+  `improve-more`, `clear`, `breed`, `breed-none` and `thorough` are from breeding boards (G1, G2, G5).
 - `crates/ecad-library/` — makes most of `Library/` from `lists/`: chips and headers from
   `parts.txt` and `packages.txt`, boards and modules from `boards.txt` and `board_packages.txt`, everything else
   (sockets, parts on legs, sensors) from `everyday.txt` and `everyday_packages.txt`: after changing a list,

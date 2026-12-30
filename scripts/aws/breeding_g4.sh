@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# breeding_g4.sh — G4 of docs/breeding_plan.md, run ON THE BOX by
+# breeding_g4.sh — G4 in docs/roadmap.md, run ON THE BOX by
 # `eval_ec2.sh --script` (from ~/ecad, NAME set): `improve` first, for the
 # CPU each board's others are stopped at, then `improve-more` and `breed`
 # with three seeds, all four at once so each is under the same load.

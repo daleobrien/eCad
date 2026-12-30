@@ -40,8 +40,10 @@ pub(crate) struct RouteChoice {
     /// Whether routes are laid again in bundles at the end.
     pub neater: bool,
     /// Whether vias may be smaller than usual where nothing else makes a
-    /// connection.
+    /// connection, on boards not made at JLCPCB: they can cost more.
     pub small_vias: bool,
+    /// The same on JLCPCB's, where they cost no more.
+    pub jlcpcb_small_vias: bool,
 }
 
 impl Default for RouteChoice {
@@ -53,6 +55,7 @@ impl Default for RouteChoice {
             pins: false,
             neater: false,
             small_vias: false,
+            jlcpcb_small_vias: true,
         }
     }
 }
@@ -98,7 +101,12 @@ impl RouteChoice {
         } else {
             "usual-vias"
         };
-        format!("{what} {until} {laid} {pins} {neater} {vias}\n")
+        let jlcpcb = if self.jlcpcb_small_vias {
+            "jlcpcb-small-vias"
+        } else {
+            "jlcpcb-usual-vias"
+        };
+        format!("{what} {until} {laid} {pins} {neater} {vias} {jlcpcb}\n")
     }
 
     /// What `text`'s first line says; a word missing or not known leaves
@@ -122,6 +130,8 @@ impl RouteChoice {
                 "not-neater" => out.neater = false,
                 "small-vias" => out.small_vias = true,
                 "usual-vias" => out.small_vias = false,
+                "jlcpcb-small-vias" => out.jlcpcb_small_vias = true,
+                "jlcpcb-usual-vias" => out.jlcpcb_small_vias = false,
                 _ => {}
             }
         }
@@ -147,6 +157,7 @@ mod tests {
                         pins,
                         neater,
                         small_vias,
+                        jlcpcb_small_vias: !small_vias,
                     };
                     assert_eq!(RouteChoice::read(&choice.text()), choice);
                 }
@@ -163,5 +174,8 @@ mod tests {
         // A line from before there were Neater and smaller vias.
         let before = RouteChoice::read("board improve laid pins");
         assert!(before.what == What::Board && !before.neater && !before.small_vias);
+        // And one from before JLCPCB's boards had a choice of their own.
+        let before = RouteChoice::read("open route laid not-pins not-neater usual-vias");
+        assert!(before.jlcpcb_small_vias && !before.small_vias);
     }
 }

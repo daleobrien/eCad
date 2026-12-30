@@ -1739,17 +1739,18 @@ the same control: a grey strip with the chosen option raised in white.
     time, or a little over half on a crowded board. The Improve
     button does it too, but Route alone on open connections doesn't. In ⌘K it's
     **Route Neater On or Off**.
-  - <a id="smaller-vias"></a>**Vias**: the **usual** size (to begin with), 0.6 mm
-    with a 0.3 mm hole unless the board's rules ask for more, or **smaller**
-    where nothing else makes a connection. Those are the smallest the board's
-    own rules allow; hover it for the size. At JLCPCB they're 0.5 mm on two
-    layers and 0.45 mm on more, with the usual 0.3 mm hole, as a smaller hole
-    costs more there; with copper over 1 oz there are none. On other boards the
-    hole may be smaller, which can cost more: the tooltip says so. Every other via stays the usual size, as do those of
-    nets said to stay at **full width**, with a **Current**, or in a
-    differential pair. It's dimmed where the rules allow none smaller. Route,
-    Improve and Combine all go by it; Suggest, Sketch and routing by hand
-    don't. In ⌘K it's **Route May Use Smaller Vias On or Off**.
+  - <a id="smaller-vias"></a>**Vias**: all the **usual** size, 0.6 mm with a
+    0.3 mm hole unless the board's rules ask for more, or **smaller** where
+    nothing else makes a connection. Smaller is on to begin with for boards
+    made at JLCPCB, and off for all others; the two are chosen apart. At JLCPCB
+    a smaller via is 0.5 mm on two layers and 0.45 mm on more, with the usual
+    0.3 mm hole, so it costs no more. Elsewhere it's the smallest the board's
+    own rules allow, and its hole may be smaller, which can cost more: hover it
+    for the size, and whether it can. It's dimmed where there are none, as at
+    JLCPCB with copper over 1 oz. Nets said to stay at **full width**, with a
+    **Current**, or in a differential pair keep the usual size. Route, Improve
+    and Combine all go by it; Suggest, Sketch and routing by hand don't. In ⌘K
+    it's **Route May Use Smaller Vias On or Off**.
 
   The number on the button is how many connections it will route. Hover it
   for what it will do: **Route 21**, **Route again** (a selected route),

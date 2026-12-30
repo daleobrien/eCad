@@ -1660,3 +1660,11 @@ Entries up to 2026-12-19 are in
 - Found, not fixed: a bare hole whose KiCad pad is wider than its hole (`docs/evals.md`, Left for later).
 - Not written again: `baseline.json`.
 - Drawing version 3, revision 9; footprint revision 3. Tests: `copper_index/tests.rs`, `route/tests.rs`, `pour/tests.rs`, `rules/limits.rs`, `tests/kicad_board.rs`, `tests/polygon_pads.rs`, `tests/format.rs`.
+
+### 2026-12-30 — Smaller vias on to begin with at JLCPCB
+
+- **Vias** in Route's Options begins at smaller for boards made at JLCPCB, whose smaller via has the usual hole and costs no more, and at usual for PCBWay's and Custom. The two are kept apart (`RouteChoice::jlcpcb_small_vias`, `small_vias`), so turning it on or off for one leaves the other alone.
+- A choice saved before this counts for the other boards; JLCPCB's begin on.
+- Where the rules allow none smaller it shows as usual, and clicking it changes nothing.
+- The eval and the server are as before: off unless asked for.
+- No saved field. Tests: `route_choice.rs`, `route_button/tests.rs`.

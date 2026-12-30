@@ -11,7 +11,8 @@
 //! - **Looks**: as routed, or neater, routes laid again in bundles at the end
 //!   ([`ecad_core::suggest::job::improve::Asked::neater`]).
 //! - **Vias**: the usual size, or the board's smallest where nothing else
-//!   makes a connection ([`ecad_core::board::allowing_small_vias`]).
+//!   makes a connection ([`ecad_core::board::allowing_small_vias`]). Smaller
+//!   to begin with on JLCPCB's boards, and chosen apart from others'.
 //! - **When done**, lay the best or show it first
 //!   ([`super::candidates_card`]'s `lay_when_done_row`).
 //!
@@ -32,6 +33,7 @@ use super::*;
 use crate::route_choice::{RouteChoice, Until, What};
 use ecad_core::board::{allowing_small_vias, Board};
 use ecad_core::connections::{Connections, End};
+use ecad_core::rules::Fab;
 use ecad_core::suggest::{Effort, Scope};
 
 /// What May change's toggles switch.
@@ -275,17 +277,37 @@ impl SheetView {
         self.choose_route(choice, cx);
     }
 
-    /// Let vias be smaller where nothing else fits, or never (⌘K).
+    /// Let vias be smaller where nothing else fits, or never (⌘K): on boards
+    /// made where this one is, JLCPCB or elsewhere. Nothing to choose where
+    /// its rules allow none.
     pub(crate) fn toggle_route_small_vias(&mut self, cx: &mut Context<Self>) {
+        let Some(board) = self.board_ref().filter(|b| b.smaller_via().is_some()) else {
+            return;
+        };
         let mut choice = self.routing.choice;
-        choice.small_vias = !choice.small_vias;
+        let on = match board.fab {
+            Fab::Jlcpcb => &mut choice.jlcpcb_small_vias,
+            Fab::Pcbway | Fab::Custom => &mut choice.small_vias,
+        };
+        *on = !*on;
         self.choose_route(choice, cx);
+    }
+
+    /// Whether a run may use smaller vias on this board.
+    fn small_vias_on(&self) -> bool {
+        let choice = self.routing.choice;
+        self.board_ref()
+            .filter(|board| board.smaller_via().is_some())
+            .is_some_and(|board| match board.fab {
+                Fab::Jlcpcb => choice.jlcpcb_small_vias,
+                Fab::Pcbway | Fab::Custom => choice.small_vias,
+            })
     }
 
     /// The drawing for a run to route: this one, its vias as small as
     /// chosen.
     pub(super) fn drawing_to_route(&self) -> Arc<Drawing> {
-        allowing_small_vias(&self.drawing, self.routing.choice.small_vias)
+        allowing_small_vias(&self.drawing, self.small_vias_on())
     }
 
     /// What smaller vias would be on this board, and whether there are any.
@@ -427,9 +449,9 @@ impl SheetView {
                     .tip("Usual vias: every via the usual size"),
                 Choice::shown(smaller, true).tip(tip),
             ],
-            self.routing.choice.small_vias,
+            self.small_vias_on(),
             |this, small, cx| {
-                if small != this.routing.choice.small_vias {
+                if small != this.small_vias_on() {
                     this.toggle_route_small_vias(cx);
                 }
             },

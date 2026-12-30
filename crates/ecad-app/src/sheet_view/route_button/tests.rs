@@ -9,6 +9,7 @@ use std::time::Duration;
 use gpui::{Entity, TestAppContext};
 
 use super::*;
+use ecad_core::rules::FabLimits;
 
 /// Two parts, two connections that cross; the usual choices.
 fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
@@ -113,6 +114,48 @@ fn stopping_after_route_lists_the_ways_unless_routes_are_taken_up(cx: &mut TestA
     });
 }
 
+/// The view's board made at `fab`, in `copper`.
+fn made_at(view: &mut SheetView, fab: Fab, copper: &str) {
+    let drawing = Arc::make_mut(&mut view.drawing);
+    let page = drawing.board_page_index().unwrap();
+    let board = drawing.pages[page].board.as_mut().unwrap();
+    board.fab = fab;
+    board.fab_limits = FabLimits {
+        via_diameter: 0.4,
+        drill: 0.2,
+        ring: 0.1,
+        ..FabLimits::default()
+    };
+    board.copper_weight = copper.into();
+}
+
+#[gpui::test]
+fn smaller_vias_begin_on_at_jlcpcb_only_and_are_chosen_apart(cx: &mut TestAppContext) {
+    let view = view(cx);
+    view.update(cx, |view, cx| {
+        let on = |view: &mut SheetView| {
+            [Fab::Jlcpcb, Fab::Pcbway, Fab::Custom].map(|fab| {
+                made_at(view, fab, "1 oz");
+                view.small_vias_on()
+            })
+        };
+        assert_eq!(on(view), [true, false, false]);
+        // Now on a Custom board.
+        view.toggle_route_small_vias(cx);
+        assert_eq!(on(view), [true, true, true]);
+        made_at(view, Fab::Jlcpcb, "1 oz");
+        view.toggle_route_small_vias(cx);
+        assert_eq!(on(view), [false, true, true]);
+        made_at(view, Fab::Jlcpcb, "1 oz");
+        view.toggle_route_small_vias(cx);
+        // Thick copper has none, so there's nothing to choose.
+        made_at(view, Fab::Jlcpcb, "2 oz");
+        assert!(!view.small_vias_on());
+        view.toggle_route_small_vias(cx);
+        assert_eq!(on(view), [true, true, true]);
+    });
+}
+
 #[gpui::test]
 fn smaller_vias_are_for_the_run_and_never_the_drawing(cx: &mut TestAppContext) {
     let view = view(cx);
@@ -121,6 +164,7 @@ fn smaller_vias_are_for_the_run_and_never_the_drawing(cx: &mut TestAppContext) {
         drawing.pages[page].board.as_ref().unwrap().small_vias
     };
     view.update(cx, |view, cx| {
+        made_at(view, Fab::Custom, "1 oz");
         assert!(
             Arc::ptr_eq(&view.drawing_to_route(), &view.drawing),
             "off to begin with"

@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out; N5 (bundles) done, as Looks: neater; `docs/try_ranking_plan.md` (T), not started.
+- Follow the stage order in `docs/roadmap.md`. Open: `docs/demand_map_plan.md` (D), stopped at D1; `docs/breeding_plan.md` (G), done but for a new baseline (G5); `docs/web_plan.md` (W), W1 to W5 done; `docs/neat_plan.md` (N), N1 and N2 done; N3 and N4's tie-break tried and left out; N5 (bundles) done, as Looks: neater.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -79,8 +79,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well.
 - `tools/fontobene_to_rust.py` — makes the silkscreen's stroke font, `ecad-core/src/gerber/glyphs.rs`,
   from NewStroke, fitting arcs to it (`fit_arcs.py`); `gerber/font.rs` lays text out.
-- `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`);
-  `record_routing.mjs` films the web version in a hidden Chrome, needing no permissions.
+- `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`).
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `Library/` — parts (`.ecadpart`), footprints in folders in `Library/Footprints`, found by name alone (`footprints.rs`), so no two share one; what isn't ours is in

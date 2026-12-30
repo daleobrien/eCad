@@ -1706,6 +1706,24 @@ Entries up to 2026-12-19 are in
 
 - `make record-routing` films the app on a copy of 36Keys: the whole sheet, a zoom into the board, Delete All Tracks and Vias, then Route (`scripts/record_routing.swift`). It works the real mouse and keys, so the app it's run from needs Screen Recording and Accessibility, and it stops if another app comes to the front.
 - eCad runs with a home folder of its own there, so the user's settings and recent files aren't touched. Routing is over when nothing new has been drawn for 4 s.
-- `scripts/record_routing.mjs` films the web version in a Chrome with no window, needing no permissions. The same run took about 28% longer there (20.8 s to 16.2 s, on a busy Mac).
-- Found and not fixed: in a browser, a press on the question's buttons (`prompt.rs`) reaches the board under it too, and can pick up a part. Linux draws the same question. The web script works round it.
-- No saved field. No tests: both scripts are run by hand.
+- It films the app, not the web version: the same run took about 28% longer in Chrome (20.8 s to 16.2 s, on a busy Mac).
+- Found and not fixed: in a browser, a press on the question's buttons (`prompt.rs`) reaches the board under it too, and can pick up a part. Linux draws the same question.
+- No saved field. No tests: the script is run by hand.
+
+### 2026-12-30 — Choosing what Combine tries next: tried and left out (T1–T5)
+
+- **T1, would choosing better help? Yes.** Of 12 children drawn each time, always taking the cheapest one worth keeping gives as good a board as today's in 0.13 of breeding's CPU by the median (45 of 48 `train` boards bettered; at most 0.75 on 42). 16 of its 96 runs were cut short when spot took the box back, and are read as far as they go.
+- **T2, a rule:** a child of the best board first, then the kind of change that has most often paid. On T1's logs it takes 0.24 to 0.26 of today's CPU for each new best board. "Kept", which the plan counted, is the wrong measure: a child is kept for bettering the board most like it, which may be a poor one.
+- **T3, a random forest:** trained on the example boards, it saves 81 or 82% of the CPU per new best board against the rule's 76%, not the 10 points more it needed. By the gate as first written, on children kept, it passed (60% against 24%), but that forest finds fewer new bests than today's choice. The measure was changed after seeing T2's numbers and early ones for the forest.
+- **T4, the rule in real runs:** `quick`, three seeds: as good a board in 0.83, 0.99 and 1.40 of the CPU by the median, never on 6, 7 and 11 of 24. Two seeds of three are under 1, as the gate asks, one of them barely. The same copper on 1, 3 and 12 threads on six boards. Not checked: `--repeat 2`, stopping and carrying on, and what choosing itself costs.
+- **T5, stopped early:** 38 of 71 boards on each seed (`core`, and the `train` boards Route leaves open, but for 18 that Route alone takes over 200 s on). No seed passes either way so far, and no more boards fail or break rules:
+
+| Seed | Open, at 0.8 of the CPU (≤ 1) | Quality, at 0.8 (≤ 1) | Open, at the same CPU (≤ 0.95) | CPU to as good a board |
+|---|---|---|---|---|
+| 1 | 0.962 | 1.006 | 0.962 | 0.86 |
+| 2 | 1.015 | 1.009 | 1.014 | 1.06 |
+| 3 | 1.031 | 1.003 | 1.012 | 1.10 |
+
+- It isn't a full verdict: the 33 boards not run could move the averages. The worse boards' pictures weren't looked at, and `held-out` wasn't.
+- Why a gain on single choices goes away in whole runs wasn't measured. A likely reason is that always working from the best board uses up its easy gains; T2's logs only ever show one step.
+- Nothing changed in the app or the eval. The rule, the log of every child drawn and the scripts are on the branch `try-ranking`; the logging is 760 lines, too much to keep for this. Results: `evals/tries-t1`, `evals/tries-ours`, `evals/choose*`.

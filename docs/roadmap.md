@@ -7,8 +7,9 @@ breeding boards (G), the web (W), the starter library (M), neat
 tracks (N) and choosing tries (T).
 Stages 1 to 13 are done and their plans deleted (they are in git history, up
 to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
-and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open, as is
-[`try_ranking_plan.md`](try_ranking_plan.md) (not started), and what's left over is under [Later](#later). What each step
+and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open. The
+plan for choosing tries (T, left out) is deleted too, and what's left over is
+under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
 other, so this order followed the dependencies and reached a usable board

@@ -149,7 +149,7 @@ impl Placed {
 
     fn at(mut self, x: f64, y: f64) -> Self {
         for p in self.items.iter_mut().flat_map(|item| &mut item.points) {
-            *p = *p + Pt::new(x, y);
+            *p += Pt::new(x, y);
         }
         self
     }

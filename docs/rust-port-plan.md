@@ -1640,3 +1640,11 @@ Entries up to 2026-12-19 are in
 - Outside `core`, Route: no `annular_width` left on `RKD` (174 before), `Bad_Thing` (39) or `sizif128_0b0235` (199). `RKD` has 155 of 156 → 153 routed, for bigger vias in the same room. `RKD_943d37` wasn't seen: it took 1,004 s before, and was stopped at 1,500 s with other work on the machine.
 - Not written again: `baseline.json`.
 - Drawing version 3, revision 8. Tests: `rules/fab.rs`, `copper_index/tests.rs`, `route/tests.rs`, `engine/tests.rs`, `pour/tests.rs`, `board_copper.rs`, `kicad/board/rules.rs`, `tests/small_vias.rs`, `tests/format.rs`.
+
+### 2026-12-30 — Smaller vias at JLCPCB keep the usual hole
+
+- The smaller via was sized by JLCPCB's ring for a part's plated hole, which made it 0.51 mm with a 0.15 mm hole (0.45 mm on four layers). Its capabilities page says a via needs only 0.1 mm more than its hole (0.15 mm preferred), and that a 0.15 mm hole costs more at any size.
+- Now it's 0.5 mm on two layers and 0.45 mm on more, with the usual 0.3 mm hole (`Fab::small_via`, read by `NetLimits::smallest_via`). None with copper over 1 oz, as before.
+- PCBWay and Custom go by their ring as they did. The tooltip says it can cost more only where the hole is smaller than usual.
+- The eval doesn't show it: its boards all have their own minimums.
+- No saved field. Tests: `rules/fab.rs`, `tests/small_vias.rs`.

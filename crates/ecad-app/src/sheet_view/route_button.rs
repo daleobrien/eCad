@@ -290,12 +290,19 @@ impl SheetView {
 
     /// What smaller vias would be on this board, and whether there are any.
     fn small_vias_tip(&self) -> (String, bool) {
-        match self.board_ref().and_then(Board::smaller_via) {
+        let board = self.board_ref();
+        let usual = board.map_or(0.0, |board| board.new_via().1);
+        match board.and_then(Board::smaller_via) {
             Some((across, hole)) => (
                 format!(
-                    "Smaller vias where nothing else fits: {} mm, {} mm hole. Can cost more to make",
+                    "Smaller vias where nothing else fits: {} mm, {} mm hole{}",
                     number(across),
-                    number(hole)
+                    number(hole),
+                    if hole < usual - 1e-6 {
+                        ". Can cost more to make"
+                    } else {
+                        ""
+                    }
                 ),
                 true,
             ),

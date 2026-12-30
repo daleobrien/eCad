@@ -1741,9 +1741,10 @@ the same control: a grey strip with the chosen option raised in white.
   - <a id="smaller-vias"></a>**Vias**: the **usual** size (to begin with), 0.6 mm
     with a 0.3 mm hole unless the board's rules ask for more, or **smaller**
     where nothing else makes a connection. Those are the smallest the board's
-    own rules allow; hover it for the size. On JLCPCB's two-layer rules that's
-    0.51 mm with a 0.15 mm hole. Small holes can cost more to make, so check
-    with your fab first. Every other via stays the usual size, as do those of
+    own rules allow; hover it for the size. At JLCPCB they're 0.5 mm on two
+    layers and 0.45 mm on more, with the usual 0.3 mm hole, as a smaller hole
+    costs more there; with copper over 1 oz there are none. On other boards the
+    hole may be smaller, which can cost more: the tooltip says so. Every other via stays the usual size, as do those of
     nets said to stay at **full width**, with a **Current**, or in a
     differential pair. It's dimmed where the rules allow none smaller. Route,
     Improve and Combine all go by it; Suggest, Sketch and routing by hand

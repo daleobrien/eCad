@@ -52,6 +52,19 @@ impl Fab {
             Fab::Custom => None,
         }
     }
+
+    /// The smaller via to use at this fab (diameter and drill), where it
+    /// says what a via needs apart from a part's plated hole; else it goes by
+    /// the ring ([`smallest_via`]).
+    ///
+    /// JLCPCB (its capabilities page, 30 December 2026): a via 0.1 mm wider
+    /// than its hole, 0.15 mm preferred, and a hole under 0.3 mm costs more,
+    /// at any size of via for one of 0.15 mm. So the hole stays the usual
+    /// 0.3 mm. Thick copper wants a wider ring, so it has none.
+    fn small_via(self, layers: u32, ounces: f64) -> Option<(f64, f64)> {
+        let known = self == Fab::Jlcpcb && layers > 1 && ounces <= 1.0;
+        known.then_some((if layers > 2 { 0.45 } else { 0.5 }, 0.3))
+    }
 }
 
 /// JLCPCB's rigid-board minimums.
@@ -123,7 +136,16 @@ pub(crate) fn via_drill(fab: &FabLimits) -> f64 {
 /// Other copper is `gap` from it, so where that and the least ring leave the
 /// hole nearer than the board keeps copper from holes
 /// ([`FabLimits::plated_hole`]), its ring is wider. `None` too where the board has no minimums to go by.
-pub(crate) fn smallest_via(fab: &FabLimits, gap: f64, usual: (f64, f64)) -> Option<(f64, f64)> {
+/// It's `own` where the fab has one of its own ([`Board::fab_small_via`]).
+pub(crate) fn smallest_via(
+    fab: &FabLimits,
+    own: Option<(f64, f64)>,
+    gap: f64,
+    usual: (f64, f64),
+) -> Option<(f64, f64)> {
+    if own.is_some() {
+        return own.filter(|own| own.0 < usual.0 - 1e-6);
+    }
     if fab.via_diameter <= 0.0 || fab.drill <= 0.0 {
         return None;
     }
@@ -203,7 +225,13 @@ impl Board {
     /// `None` when the rules leave none smaller than usual.
     pub fn smaller_via(&self) -> Option<(f64, f64)> {
         let fab = self.limits();
-        smallest_via(&fab, self.clearance.max(fab.gap), self.new_via())
+        let gap = self.clearance.max(fab.gap);
+        smallest_via(&fab, self.fab_small_via(), gap, self.new_via())
+    }
+
+    /// The fab's own smaller via for this board, if it says what one needs.
+    pub(crate) fn fab_small_via(&self) -> Option<(f64, f64)> {
+        self.fab.small_via(self.layer_count, self.copper_ounces())
     }
 
     /// The diameter and drill of a via eCad adds: 0.6 mm with a 0.3 mm
@@ -238,6 +266,26 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_smaller_via_at_jlcpcb_keeps_the_hole_that_costs_no_more() {
+        let mut board = Board::default();
+        assert_eq!(board.smaller_via(), Some((0.5, 0.3)));
+        board.layer_count = 4;
+        assert_eq!(board.smaller_via(), Some((0.45, 0.3)));
+        board.layer_count = 2;
+        board.copper_weight = "2 oz".into();
+        assert_eq!(board.smaller_via(), None);
+        // The board's own minimums go by its ring.
+        board.fab = Fab::Custom;
+        board.fab_limits = FabLimits {
+            via_diameter: 0.4,
+            drill: 0.2,
+            ring: 0.1,
+            ..FabLimits::default()
+        };
+        assert_eq!(board.smaller_via(), Some((0.4, 0.2)));
+    }
 
     #[test]
     fn a_new_via_has_the_boards_own_least_ring() {

@@ -139,6 +139,20 @@ fn a_smaller_via_only_where_the_usual_has_no_room_and_the_rules_allow() {
     }
 }
 
+/// JLCPCB's keeps the usual hole, so it costs no more, and Design Check is
+/// happy with it.
+#[test]
+fn at_jlcpcb_its_hole_is_the_usual_one() {
+    for (layers, height, size) in [(2, 0.95, 0.5), (4, 0.88, 0.45)] {
+        let (mut drawing, footprints) = strip(height);
+        let board = board_mut(&mut drawing);
+        (board.fab, board.layer_count) = (Fab::Jlcpcb, layers);
+        assert_eq!(vias(&drawing, &footprints), [(size, 0.3)]);
+        board_mut(&mut drawing).small_vias = false;
+        assert_eq!(routed(&found(&drawing, &footprints)), 0);
+    }
+}
+
 /// Route's ways and Improve's and Combine's boards have small vias only when
 /// the run is allowed them, and the board kept doesn't say it was.
 #[test]

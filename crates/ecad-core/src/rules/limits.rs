@@ -3,7 +3,8 @@
 use crate::fast_hash::{FastMap, FastSet};
 
 use super::{
-    class_narrow_ends, guessed_base, net_rules, new_via, via_drill, FabLimits, NarrowEnds,
+    class_narrow_ends, guessed_base, net_rules, new_via, smallest_via, via_drill, FabLimits,
+    NarrowEnds,
 };
 use crate::board::Board;
 use crate::model::Drawing;
@@ -33,6 +34,8 @@ pub struct NetLimits {
     pub fab: FabLimits,
     /// A new via's diameter and drill ([`Board::new_via`]).
     pub(crate) new_via: (f64, f64),
+    /// The fab's own smaller via, if it has one ([`Board::fab_small_via`]).
+    fab_small_via: Option<(f64, f64)>,
 }
 
 impl NetLimits {
@@ -43,6 +46,7 @@ impl NetLimits {
             small_vias: board.small_vias || tuning::current().small_via.on,
             fab,
             new_via: board.new_via(),
+            fab_small_via: board.fab_small_via(),
             ..NetLimits::default()
         };
         for (index, net) in netlist.nets.iter().enumerate() {
@@ -159,8 +163,17 @@ impl NetLimits {
 
     /// Whether net `net`'s vias may be smaller than usual where nothing else
     /// makes a connection.
-    pub(crate) fn small_vias(&self, net: usize) -> bool {
+    fn small_vias(&self, net: usize) -> bool {
         self.small_vias && !self.full_vias.contains(&net)
+    }
+
+    /// The smallest via net `net` may have (diameter and drill), if it may
+    /// have one smaller than `usual`.
+    pub(crate) fn smallest_via(&self, net: usize, usual: (f64, f64)) -> Option<(f64, f64)> {
+        let gap = self.gap(Some(net));
+        self.small_vias(net)
+            .then(|| smallest_via(&self.fab, self.fab_small_via, gap, usual))
+            .flatten()
     }
 
     /// The least gap round copper on net `net`.

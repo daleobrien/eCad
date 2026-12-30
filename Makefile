@@ -121,7 +121,7 @@ web: ## Build eCad for the browser into build/web
 		target/web/$(WASM_TARGET)/web/ecad.wasm
 	sed "s/const LENGTH = 0;/const LENGTH = $$(wc -c < $(WEB)/ecad_bg.wasm | tr -d ' ');/" web/index.html > $(WEB)/index.html
 	cp web/files.js $(WEB)/
-	python3 web/pack_library.py $(LIBRARY) $(WEB)/library.pack
+	$(RUSTUP_CARGO) run -q -p ecad-package -- library $(LIBRARY) $(WEB)/library.pack
 	@echo "Built $(WEB). Serve it (make serve-web) and open it in a browser."
 
 serve-web: web ## Build eCad for the browser and serve it at localhost:8000 (WEB_PORT=)

@@ -3,9 +3,13 @@ name = "ecad-package"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Packs a build of eCad for people to install."
+description = "Packs a build of eCad for people to install or open in a browser."
 
 [dependencies]
 anyhow.workspace = true
 flate2.workspace = true
+serde_json.workspace = true
 tar.workspace = true
+
+[dev-dependencies]
+ecad-core.workspace = true

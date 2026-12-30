@@ -114,7 +114,7 @@ matters more than having files early.
   **Open a File…** beside them; Save keeps the drawing and downloads a copy;
   exports download, the manufacturing files as a zip (`zip.rs`). The dialogs
   are the page's own, and say that clearing the site's data clears them.
-- [x] The starter library as one file (`web/pack_library.py`, 49 KB), brought
+- [x] The starter library as one file (`ecad-package library`, 49 KB), brought
   up to date by `starter_library.rs`.
 - [x] Two tabs on one drawing: a save in one shows in the other as a change
   made outside it, with the Mac's Reload and Keep Mine bar.

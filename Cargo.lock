@@ -1446,7 +1446,9 @@ name = "ecad-package"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ecad-core",
  "flate2",
+ "serde_json",
  "tar",
 ]
 

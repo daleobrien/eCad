@@ -16,8 +16,8 @@ These are Seeed Studio's, from
   `XIAO-SAMD21-SMD`, `XIAO-nRF52840-SMD` and `XIAO-nRF52840-Plus-SMD`
 - `Footprints/Boards/Seeed XIAO/XIAO-nRF54LM20A-SMD.ecadfoot`
 - `Footprints/Boards/Seeed XIAO/XIAO-nRF54l15-SMD.ecadfoot`
-- `ICs/XIAO-nRF54L15-SMD.ecadpart` (its pins)
-- `ICs/XIAO-nRF54LM20A-SMD.ecadpart`
+- `Boards/Seeed XIAO/XIAO-nRF54L15-SMD.ecadpart` (its pins)
+- `Boards/Seeed XIAO/XIAO-nRF54LM20A-SMD.ecadpart`
 
 MIT License
 

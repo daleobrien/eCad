@@ -24,17 +24,17 @@ use crate::GRID_PITCH;
 
 /// Where a pin is: its page, placed part and item there.
 #[derive(Clone, Copy)]
-struct Place {
-    page: usize,
-    at: ItemRef,
-    end: Pt,
+pub(crate) struct Place {
+    pub page: usize,
+    pub at: ItemRef,
+    pub end: Pt,
 }
 
 /// What a pin is joined to.
-struct Joined {
+pub(crate) struct Joined {
     /// The net's name, one made up for it if it had none.
-    name: String,
-    style: NetStyle,
+    pub name: String,
+    pub style: NetStyle,
 }
 
 /// The pins of physical part `group` whose nets can be traded: each drawn
@@ -103,7 +103,7 @@ pub(crate) fn trade(drawing: &mut Drawing, group: Uuid, a: i32, b: i32) -> bool 
     if na == nb {
         return false;
     }
-    let poured = pours_on_unnamed(drawing, &netlist, [pa.at, pb.at]);
+    let poured = pours_on_unnamed(drawing, &netlist, &[pa.at, pb.at]);
     let mut taken = None;
     let mut joined = |drawing: &Drawing, p: &Place, net: Option<usize>| {
         let net = &netlist.nets[net?];
@@ -190,11 +190,11 @@ pub(crate) fn trade(drawing: &mut Drawing, group: Uuid, a: i32, b: i32) -> bool 
     true
 }
 
-fn near(a: Pt, b: Pt) -> bool {
+pub(crate) fn near(a: Pt, b: Pt) -> bool {
     a.distance(b) < TOLERANCE
 }
 
-fn is_label(item: &Primitive) -> bool {
+pub(crate) fn is_label(item: &Primitive) -> bool {
     item.kind == PrimitiveKind::NetLabel && !item.points.is_empty() && !item.text.trim().is_empty()
 }
 
@@ -208,7 +208,7 @@ fn items(page: &Page) -> impl Iterator<Item = (ItemRef, &Primitive)> {
     })
 }
 
-fn item(page: &Page, r: ItemRef) -> Option<&Primitive> {
+pub(crate) fn item(page: &Page, r: ItemRef) -> Option<&Primitive> {
     let part = page.parts.iter().find(|p| p.id == r.part)?;
     part.items.get(r.item)
 }
@@ -256,7 +256,7 @@ fn free_name(drawing: &Drawing, taken: Option<&str>) -> String {
 
 /// The wires, labels and pins on `page` joined to the point `from` by what's
 /// drawn (not by names), as [`Netlist`] joins them.
-fn reach(page: &Page, from: Pt) -> Vec<ItemRef> {
+pub(crate) fn reach(page: &Page, from: Pt) -> Vec<ItemRef> {
     let all: Vec<(ItemRef, &Primitive)> = items(page)
         .filter(|(_, i)| match i.kind {
             PrimitiveKind::Wire => i.points.len() >= 2,
@@ -305,7 +305,7 @@ fn has_wire(page: &Page, at: Pt) -> bool {
 
 /// The labels that name the net of the pin at `p` for it alone: all with
 /// one name, and no other pin on the wires they're on.
-fn own_labels(page: &Page, p: &Place) -> Option<Vec<ItemRef>> {
+pub(crate) fn own_labels(page: &Page, p: &Place) -> Option<Vec<ItemRef>> {
     let mut labels = Vec::new();
     let mut name: Option<&str> = None;
     for r in reach(page, p.end) {
@@ -369,7 +369,7 @@ fn way_out(page: &Page, at: Pt) -> Pt {
 }
 
 /// Take items off the page, and the parts left with nothing.
-fn remove(page: &mut Page, going: &[ItemRef]) {
+pub(crate) fn remove(page: &mut Page, going: &[ItemRef]) {
     for part in page.parts.iter_mut() {
         if !going.iter().any(|r| r.part == part.id) {
             continue;
@@ -391,7 +391,7 @@ fn remove(page: &mut Page, going: &[ItemRef]) {
 
 /// Join the pin at `p`, joined to nothing but perhaps a wire that ends
 /// nowhere, to `net`, its label clear of `labels` still to come if it can be.
-fn join(page: &mut Page, p: &Place, net: &Joined, labels: &[Primitive]) {
+pub(crate) fn join(page: &mut Page, p: &Place, net: &Joined, labels: &[Primitive]) {
     // At the loose end of its wire, if it has one.
     let reached = reach(page, p.end);
     let wires = reached.iter().filter(|r| is_wire(page, **r));
@@ -434,15 +434,15 @@ fn join(page: &mut Page, p: &Place, net: &Joined, labels: &[Primitive]) {
 
 /// Where a wire was cut: its new end (or the pin or wire it ran to), and
 /// the way from there back to the pin it was cut from.
-struct Cut {
-    at: Pt,
-    back: Pt,
+pub(crate) struct Cut {
+    pub at: Pt,
+    pub back: Pt,
 }
 
 /// Cut the pin at `p` free of the wires on it, back as far as leaves room
 /// for a label on each side (`was` theirs, `now` the pin's), or to the first
 /// thing they join. Returns where they end now.
-fn cut_free(page: &mut Page, p: &Place, was: &Joined, now: Option<&Joined>) -> Vec<Cut> {
+pub(crate) fn cut_free(page: &mut Page, p: &Place, was: &Joined, now: Option<&Joined>) -> Vec<Cut> {
     let long = |net: &Joined| {
         let r = label_at(Pt::ORIGIN, &net.name, net.style, Pt::new(1.0, 0.0)).bounds();
         r.w
@@ -567,7 +567,7 @@ fn overlap(a: &Primitive, b: &Primitive) -> bool {
 /// Label what a pin was cut from, where it has no label with that name:
 /// back the way the wire ran, or to a side of it if that's over another
 /// label.
-fn label_cut(page: &mut Page, cut: Cut, net: &Joined) {
+pub(crate) fn label_cut(page: &mut Page, cut: Cut, net: &Joined) {
     let reached = reach(page, cut.at);
     let named = |i: &Primitive| is_label(i) && i.text.trim() == net.name;
     if reached.iter().filter_map(|r| item(page, *r)).any(named) {
@@ -587,13 +587,17 @@ fn label_cut(page: &mut Page, cut: Cut, net: &Joined) {
 /// A pour or via on a net with no name of its own, which it has by the name
 /// made up for it (N3): those are given out in order, so they change when a
 /// net gets a name or is cut in two.
-struct Poured {
+pub(crate) struct Poured {
     was: String,
     /// A pin on the net, which stays on it.
     pin: (Uuid, i32),
 }
 
-fn pours_on_unnamed(drawing: &Drawing, netlist: &Netlist, moving: [ItemRef; 2]) -> Vec<Poured> {
+pub(crate) fn pours_on_unnamed(
+    drawing: &Drawing,
+    netlist: &Netlist,
+    moving: &[ItemRef],
+) -> Vec<Poured> {
     let mut names: HashSet<&str> = HashSet::new();
     for board in drawing.pages.iter().filter_map(|p| p.board.as_ref()) {
         names.extend(board.zones.iter().map(|z| z.net.as_str()));
@@ -612,7 +616,7 @@ fn pours_on_unnamed(drawing: &Drawing, netlist: &Netlist, moving: [ItemRef; 2]) 
     .collect()
 }
 
-fn follow_names(drawing: &mut Drawing, poured: Vec<Poured>) {
+pub(crate) fn follow_names(drawing: &mut Drawing, poured: Vec<Poured>) {
     if poured.is_empty() {
         return;
     }

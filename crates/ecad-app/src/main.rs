@@ -39,6 +39,7 @@ mod render;
 mod route_choice;
 mod route_engine;
 mod settings;
+mod sheet_theme;
 mod sheet_view;
 mod text_edit;
 mod toolbar;

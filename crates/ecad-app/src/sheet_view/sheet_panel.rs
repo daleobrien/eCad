@@ -1,5 +1,5 @@
 //! The details panel when nothing is selected: the sheet itself — its page,
-//! size, how crossing wires are drawn, whether nets are coloured (by class
+//! size, its colour theme (`theme_menu`), how crossing wires are drawn, whether nets are coloured (by class
 //! or by rail, with a key), and its title block, each title field editable
 //! in place.
 
@@ -23,6 +23,7 @@ impl SheetView {
                 page_count,
                 SheetSize::name_of(self.drawing.sheet_size)
             )))
+            .child(self.sheet_theme_row(cx))
             .child(self.crossings_row(cx))
             .child(self.net_colours_row(cx))
             .children(self.net_colours_key())
@@ -187,6 +188,7 @@ impl SheetView {
                     .collect()
             }
         };
+        let colours = self.sheet_theme.colours();
         let mut key = div().flex().flex_wrap().gap(px(8.0)).text_xs();
         for (name, colour) in entries {
             key = key.child(
@@ -194,7 +196,7 @@ impl SheetView {
                     .flex()
                     .items_center()
                     .gap(px(3.0))
-                    .child(div().w(px(10.0)).h(px(3.0)).bg(colour))
+                    .child(div().w(px(10.0)).h(px(3.0)).bg(colours.readable(colour)))
                     .child(name),
             );
         }

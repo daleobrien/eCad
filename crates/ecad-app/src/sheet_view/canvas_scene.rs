@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use super::improve_card::better::Better;
 use super::*;
+use crate::sheet_theme::SheetColours;
 use ecad_core::derived::Derived;
 use ecad_core::pour::Fill;
 use ecad_core::suggest::Suggestion;
@@ -26,12 +27,14 @@ pub(super) struct CanvasScene {
     /// The variant chosen: parts it leaves off, and its values.
     unfitted: HashSet<Uuid>,
     values: HashMap<Uuid, String>,
-    swapped: HashMap<Uuid, Option<HashSet<i32>>>,
     swappable: HashMap<Uuid, HashMap<i32, usize>>,
     hops: HashMap<ItemRef, Vec<Pt>>,
     off_page: HashSet<String>,
     tints: HashMap<ItemRef, Rgba>,
     changes: crate::render::ChangeMarks,
+    /// The colour theme's, with its nets plain while they're coloured by
+    /// class or rail.
+    colours: SheetColours,
     junctions: Vec<Pt>,
     board: BoardScene,
     /// Arrange's plan, or Tidy Sheet's, as ghosts, and whether it's the
@@ -120,7 +123,6 @@ impl SheetView {
         let folded = self.folded_here();
         let unfitted = ecad_core::variants::unfitted(&drawing);
         let values = ecad_core::variants::values(&drawing);
-        let swapped = ecad_core::swaps::shown(&drawing);
         let swappable = ecad_core::swaps::swappable(&drawing, &self.twins());
         self.load_board_footprints(&drawing);
         // The netlist, copper and connections, worked out once per change.
@@ -154,7 +156,13 @@ impl SheetView {
             _ => HashMap::new(),
         };
         let netlist = &derived.netlist;
-        let mut tints = net_tint_colours(&drawing, netlist);
+        let theme = *self.sheet_theme.colours();
+        let colours = if drawing.net_colours.is_off() {
+            theme
+        } else {
+            theme.with_plain_nets()
+        };
+        let mut tints = net_tint_colours(&drawing, netlist, &colours);
         // Comparing: changed parts and nets marked.
         let (changes, changed_nets) = self.change_marks(page_index);
         tints.extend(changed_nets);
@@ -200,12 +208,12 @@ impl SheetView {
             folded,
             unfitted,
             values,
-            swapped,
             swappable,
             hops,
             off_page: drawing.off_page_nets(),
             tints,
             changes,
+            colours,
             junctions,
             board,
             ghosts,
@@ -382,7 +390,7 @@ impl SheetView {
 
 impl CanvasScene {
     pub(super) fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        window.paint_quad(fill(bounds, rgb(palette::WHITE)));
+        window.paint_quad(fill(bounds, self.colours.paper));
         let drawing = &self.drawing;
         let from_below = self.board.from_below;
         if let Some(page) = drawing.pages.get(self.page_index) {
@@ -405,9 +413,9 @@ impl CanvasScene {
                     folded: &self.folded,
                     unfitted: &self.unfitted,
                     values: &self.values,
-                    swapped: &self.swapped,
                     swappable: &self.swappable,
                     changes: &self.changes,
+                    colours: &self.colours,
                 };
                 paint_page(
                     &self.view,
@@ -434,11 +442,11 @@ impl CanvasScene {
             let bs =
                 board.map(|b| crate::render::BoardToSheet::new(b, from_below, self.board.look));
             if !on_board || bs.is_some() {
-                crate::render::paint_ghosts(ghosts, bs, &self.view, window, cx);
+                crate::render::paint_ghosts(ghosts, bs, &self.view, &self.colours, window, cx);
             }
         }
         if let Some(part) = self.picked_up.as_ref() {
-            library::paint_preview(part, 1, &self.view, window, cx);
+            library::paint_preview(part, 1, &self.view, &self.colours, window, cx);
         }
     }
 }
@@ -550,9 +558,13 @@ impl BoardScene {
 }
 
 /// The colour each wire and net label is drawn in, when the drawing colours
-/// its nets.
-fn net_tint_colours(drawing: &Drawing, netlist: &Netlist) -> HashMap<ItemRef, Rgba> {
-    use crate::settings::canvas::{INK, NET_CLOCK, NET_FAST, NET_GROUND, NET_POWER, RAILS};
+/// its nets, as the theme's paper has it.
+fn net_tint_colours(
+    drawing: &Drawing,
+    netlist: &Netlist,
+    colours: &SheetColours,
+) -> HashMap<ItemRef, Rgba> {
+    use crate::settings::canvas::{NET_CLOCK, NET_FAST, NET_GROUND, NET_POWER, RAILS};
     use ecad_core::net_props::BaseClass;
     use ecad_core::net_tints::{net_tints, NetTint};
 
@@ -564,10 +576,10 @@ fn net_tint_colours(drawing: &Drawing, netlist: &Netlist) -> HashMap<ItemRef, Rg
                 NetTint::Class(BaseClass::Ground) => NET_GROUND,
                 NetTint::Class(BaseClass::Clock) => NET_CLOCK,
                 NetTint::Class(BaseClass::HighSpeed) => NET_FAST,
-                NetTint::Class(BaseClass::Signal) => INK,
+                NetTint::Class(BaseClass::Signal) => return (item, colours.wire),
                 NetTint::Rail(n) => RAILS[n % RAILS.len()],
             };
-            (item, colour)
+            (item, colours.readable(colour))
         })
         .collect()
 }

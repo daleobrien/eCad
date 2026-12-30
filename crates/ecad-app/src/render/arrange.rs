@@ -43,12 +43,14 @@ fn shifted(view: &View, d: Pt) -> View {
 
 /// Draw `drawn` moved by `to`: a part on the sheet seen through `view`, or a
 /// footprint on the board mapped by `bs` (needed for footprints).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn paint_drawn(
     drawn: &Drawn,
     to: Pt,
     bs: Option<BoardToSheet<'_>>,
     view: &View,
     look: Look,
+    colours: &SheetColours,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -60,11 +62,7 @@ pub(crate) fn paint_drawn(
                 if look == Look::Sketch && item.kind == PrimitiveKind::Text {
                     continue;
                 }
-                let color = if look == Look::Sketch && item.color.luminance() > 0.7 {
-                    canvas::PALE_INK
-                } else {
-                    to_gpui(item.color)
-                };
+                let color = colours.of(item);
                 draw_primitive(item, faded(color, alpha), &view, window, cx);
             }
         }
@@ -125,24 +123,43 @@ pub(crate) fn paint_ghosts(
     ghosts: &[Ghost],
     bs: Option<BoardToSheet<'_>>,
     view: &View,
+    colours: &SheetColours,
     window: &mut Window,
     cx: &mut App,
 ) {
     for ghost in ghosts {
         if ghost.to.x.abs() < 1e-9 && ghost.to.y.abs() < 1e-9 {
             if ghost.in_place {
-                paint_drawn(&ghost.drawn, ghost.to, bs, view, Look::Ghost, window, cx);
+                paint_drawn(
+                    &ghost.drawn,
+                    ghost.to,
+                    bs,
+                    view,
+                    Look::Ghost,
+                    colours,
+                    window,
+                    cx,
+                );
             }
             continue;
         }
         let from = ghost.bounds.center();
         let till = Pt::new(from.x + ghost.to.x, from.y + ghost.to.y);
-        // Pale on the dark board, dark on the white sheet.
+        // Pale on the board, blue on the sheet.
         let (from, till, ink) = match (&ghost.drawn, bs) {
             (Drawn::Footprint(..), Some(bs)) => (bs.pt(from), bs.pt(till), board_colors::RATSNEST),
             _ => (from, till, canvas::GHOST_LINE),
         };
         dashed_line(from, till, ink, view, window);
-        paint_drawn(&ghost.drawn, ghost.to, bs, view, Look::Ghost, window, cx);
+        paint_drawn(
+            &ghost.drawn,
+            ghost.to,
+            bs,
+            view,
+            Look::Ghost,
+            colours,
+            window,
+            cx,
+        );
     }
 }

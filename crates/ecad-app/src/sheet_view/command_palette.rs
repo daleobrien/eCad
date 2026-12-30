@@ -70,6 +70,7 @@ fn run_for(id: &str) -> Option<Run> {
         "history" => action(Box::new(crate::ShowHistory)),
         "find" => action(Box::new(crate::Find)),
         "replace" => action(Box::new(crate::FindReplace)),
+        "change-part" => Some(Run::Method(SheetView::change_selected_part)),
         "annotate" => action(Box::new(crate::Annotate)),
         "tidy" => action(Box::new(crate::TidySheet)),
         "pin-table" => action(Box::new(crate::PartFromPinTable)),

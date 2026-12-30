@@ -116,8 +116,13 @@ impl SheetView {
             .filter(|&i| query.matches(&entries[i]))
             .collect();
         // One that has that value already is at the top, not listed twice.
+        // Changing a part, none is offered: they're where they are.
         for offer in &offers {
-            found.remove(&offer.index);
+            if self.library.part_choice.is_some() {
+                found.insert(offer.index);
+            } else {
+                found.remove(&offer.index);
+            }
         }
         Some((found, offers))
     }
@@ -163,9 +168,9 @@ impl SheetView {
         let modifiers = &ev.keystroke.modifiers;
         match key.as_str() {
             "escape" => self.library.search = None,
-            // Choosing a footprint, ↑ ↓ pick among the matches.
-            "up" if self.library.footprint_choice.is_some() => self.step_footprint_choice(-1),
-            "down" if self.library.footprint_choice.is_some() => self.step_footprint_choice(1),
+            // Choosing a footprint or part, ↑ ↓ pick among the matches.
+            "up" if self.choosing_in_library() => self.step_library_choice(-1, cx),
+            "down" if self.choosing_in_library() => self.step_library_choice(1, cx),
             "enter" | "return" => {
                 if let Some(search) = self.library.search.as_mut() {
                     search.focused = false;

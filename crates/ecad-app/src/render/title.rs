@@ -48,11 +48,12 @@ pub(crate) fn draw_title_block(
         page_index,
         page_count,
         title,
+        colours,
         ..
     } = *context;
     let block = title.cloned().unwrap_or_default();
     let o = title_origin(sheet);
-    let ink = gray(0.1);
+    let ink = colours.title;
     // 0.35 mm, as in the SVG export, but never thinner than a pixel so no
     // rule disappears when zoomed out.
     let line = view.len(0.35).max(1.0);

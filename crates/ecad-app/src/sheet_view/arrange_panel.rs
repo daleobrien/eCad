@@ -18,6 +18,7 @@ use super::segmented::{action_button, chooser, Choice};
 use super::*;
 use crate::focus::Focus;
 use crate::render::{paint_drawn, BoardToSheet, CopperLook, Drawn, Ghost, Look};
+use crate::sheet_theme::SheetTheme;
 use crate::toolbar::format_width;
 use ecad_core::arrange::{arrange, place_cmp, reference_cmp, Fill, Layout, Spacing};
 use ecad_core::follow::Follow;
@@ -496,7 +497,9 @@ impl SheetView {
                     };
                     let bs = Some(BoardToSheet::new(&unit, false, CopperLook::in_theme(theme)));
                     for (drawn, to) in &drawn {
-                        paint_drawn(drawn, *to, bs, &view, Look::Sketch, window, cx);
+                        // The panel is white, whatever the sheet is.
+                        let ink = SheetTheme::Ecad.colours();
+                        paint_drawn(drawn, *to, bs, &view, Look::Sketch, ink, window, cx);
                     }
                 },
             )

@@ -1788,3 +1788,31 @@ Entries up to 2026-12-19 are in
 - The Makefile finds cargo's folder with `sed`.
 - Python still: `scripts/kicad_judge.py`, which has KiCad's own Python (`pcbnew`) do half its work, and a few lines in `scripts/aws/breeding_g4.sh`.
 - No saved field. Tests: `library.rs`, `site.rs`, `serve.rs`, `cover.rs`, and in `ecad-font`.
+
+### 2026-12-31 — No dots on swapped pins
+
+- A pin swapped and not yet reviewed no longer has an orange dot on the sheet; Swaps to review still lists each swap. `swaps::shown` went with it.
+- The Swap column's tooltips say that auto-routing does the swapping, and where it's turned on (May change, for Improve and Combine).
+- No saved field.
+
+### 2026-12-31 — The flat nRF54 XIAOs beside the others
+
+- `XIAO-nRF54L15-SMD` and `XIAO-nRF54LM20A-SMD` are in `Library/Boards/Seeed XIAO` with the other XIAOs, not in `Library/ICs`, where they were hard to find. Their names and contents are the same.
+- A user's own library is given them in the new folder and keeps its old copies in ICs: `starter_library::update` moves footprints, not parts.
+- No saved field.
+
+### 2026-12-31 — Colour themes for the schematic
+
+- `sheet_theme.rs`: `SheetTheme` (eCad, eCad Dark, KiCad, Altium, EasyEDA, LibrePCB, Nord) and the `SheetColours` each draws in. `SheetColours::of` gives an item's colour: the theme's for its kind when it's in plain ink, else its own, lightened on dark paper until it can be read (`readable`), as rails, classes and swap sets are.
+- With net colours on, nets start in plain ink (`with_plain_nets`), or a theme's green wires would read as ground. Selected and hovered parts are lighter blues on dark paper.
+- `PageContext` carries the colours, so the whole sheet follows them, with Arrange's ghosts and parts being placed. eCad's own theme draws as before. Exports don't change.
+- Chosen from the Theme row of the sheet's details. The menu is the board's: `theme_menu.rs` now takes either kind of theme (`Theme`). Its picture is `render/sheet_sample.rs`, painted by `paint_page`.
+- The other programs' colours are close to theirs, not copied from their files, and symbols aren't filled as KiCad's and Altium's are.
+- Kept in `sheet-theme.txt`. No saved field. Tests: `sheet_theme.rs`.
+
+### 2026-12-31 — Change a part for another
+
+- **Change Part…** in a part's details, or from Cmd-K, puts another library part in its place as one undo step: `part_change::change`. Its reference, place, swap sets, not-connected marks and pairing stay; the symbol, name, footprint and datasheet are the new part's.
+- Pins are matched by name, then by number where there are no names to go by. Wires follow their pin (`Follow::move_each`), or net labels join them where there's no room. The nets are compared before and after, and the change is refused, leaving the drawing as it was, if any would be joined or cut.
+- `sheet_view/part_picker.rs` chooses the part in the Library activity, as footprints are chosen, and says first which wired or swapping pins the new part lacks. What the two choosers share about the sidebar is in `library_state.rs` (`SidebarWas`).
+- No saved field. Tests: `part_change/tests.rs`, `part_picker/tests.rs`.

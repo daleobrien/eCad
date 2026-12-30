@@ -1,14 +1,5 @@
 use super::*;
 
-pub(crate) fn gray(v: f32) -> Rgba {
-    Rgba {
-        r: v,
-        g: v,
-        b: v,
-        a: 1.0,
-    }
-}
-
 pub(crate) fn to_gpui(c: RGBA) -> Rgba {
     Rgba {
         r: c.r as f32,
@@ -18,7 +9,17 @@ pub(crate) fn to_gpui(c: RGBA) -> Rgba {
     }
 }
 
-pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, cx: &mut App) {
+pub(crate) fn draw_overlay(
+    view: &View,
+    overlay: &Overlay,
+    colours: &SheetColours,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let wire_preview = Rgba {
+        a: canvas::WIRE_PREVIEW,
+        ..colours.wire
+    };
     // Selected and hovered parts are drawn bolder and blue by `paint_page`,
     // rather than boxed. Control points of selected primitives.
     for handle in &overlay.handles {
@@ -40,10 +41,10 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
         } else {
             1.5
         };
-        stroke_track(points, width, canvas::WIRE_PREVIEW, view, window);
+        stroke_track(points, width, wire_preview, view, window);
     }
     if let Some(cursor) = overlay.wire_cursor {
-        fill_circle(view.sp(cursor), 2.0, canvas::WIRE_PREVIEW, window);
+        fill_circle(view.sp(cursor), 2.0, wire_preview, window);
     }
 
     if let Some(tip) = &overlay.bus_tip {
@@ -52,6 +53,12 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
 
     // The in-place text editor.
     if let Some(edit) = &overlay.edit {
+        // On the sheet, as the sheet is; a box like the panels', as they are.
+        let (ink, picked) = if edit.boxed || !colours.is_dark() {
+            (INK, canvas::EDIT_SELECTION)
+        } else {
+            (colours.reference, Rgba { a: 0.45, ..SELECT })
+        };
         let bounds = Bounds::new(point(px(edit.x), px(edit.y)), size(px(edit.w), px(edit.h)));
         let left = edit.text_left();
         if edit.boxed {
@@ -62,7 +69,7 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
                     .border_color(rgb(palette::BORDER_LIGHT)),
             );
         } else {
-            window.paint_quad(fill(bounds, canvas::WHITE));
+            window.paint_quad(fill(bounds, colours.paper));
             stroke_screen_rect(
                 edit.x,
                 edit.y,
@@ -75,7 +82,7 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
         }
         // The text is laid out once; the caret and selection go at the
         // letters' real positions in that layout.
-        let run = text_run(&edit.text, INK.into());
+        let run = text_run(&edit.text, ink.into());
         let line = window.text_system().shape_line(
             SharedString::from(edit.text.clone()),
             px(edit.size_px),
@@ -91,7 +98,7 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
                     point(px(from), px(edit.y + 3.0)),
                     size(px(to - from), px(edit.h - 6.0)),
                 ),
-                canvas::EDIT_SELECTION,
+                picked,
             ));
         }
         let top = edit.y + edit.h / 2.0 - edit.size_px / 2.0;
@@ -111,7 +118,7 @@ pub(crate) fn draw_overlay(view: &View, overlay: &Overlay, window: &mut Window, 
                 caret,
                 edit.y + edit.h - 3.0,
                 1.0,
-                INK,
+                ink,
                 window,
             );
         }
@@ -239,7 +246,7 @@ fn grid_dot_look(spacing: f32) -> Option<(f32, f32)> {
     Some((1.0 + 0.5 * t, 0.25 + 0.45 * t))
 }
 
-pub(crate) fn draw_grid(view: &View, sheet: Size, window: &mut Window) {
+pub(crate) fn draw_grid(view: &View, sheet: Size, colours: &SheetColours, window: &mut Window) {
     let Some((dot, alpha)) = grid_dot_look(view.len(GRID_STEP)) else {
         return;
     };
@@ -264,20 +271,20 @@ pub(crate) fn draw_grid(view: &View, sheet: Size, window: &mut Window) {
             p,
             Rgba {
                 a: alpha,
-                ..canvas::GRID_DOT
+                ..colours.dot
             },
         );
     }
 }
 
-pub(crate) fn draw_border(view: &View, sheet: Size, window: &mut Window) {
+pub(crate) fn draw_border(view: &View, sheet: Size, colours: &SheetColours, window: &mut Window) {
     let corners = [
         Pt::new(0.0, 0.0),
         Pt::new(sheet.0, 0.0),
         Pt::new(sheet.0, sheet.1),
         Pt::new(0.0, sheet.1),
     ];
-    stroke_poly(&corners, true, 1.0, canvas::SHEET_BORDER, view, window);
+    stroke_poly(&corners, true, 1.0, colours.border, view, window);
 }
 
 pub(crate) fn draw_primitive(

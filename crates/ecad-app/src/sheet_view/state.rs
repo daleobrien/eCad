@@ -86,7 +86,9 @@ impl SheetView {
             mini_toolbar_on: crate::mini_toolbar::chosen(),
             mini_click: None,
             layer_look: crate::layer_look::chosen(),
+            sheet_theme: crate::sheet_theme::chosen(),
             theme_menu: None,
+            sheet_theme_menu: None,
             pan_mode: false,
             viewport: Viewport::default(),
             last_bounds: None,
@@ -536,6 +538,7 @@ impl SheetView {
             .map(|index| state.page_view(index))
             .collect();
         self.library.footprint_choice = None;
+        self.library.part_choice = None;
         self.show_left = state.show_library;
         self.library.tab = state.library_list.into();
         self.show_right = state.show_inspector;

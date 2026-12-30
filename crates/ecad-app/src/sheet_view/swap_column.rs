@@ -52,7 +52,7 @@ impl SwapColumn {
         let Some(set) = swaps::set_of(&self.sets, pin) else {
             return (
                 "Stays put".into(),
-                "Click to choose a set. Pins in the same set can trade places on the board.".into(),
+                "Auto-routing won't swap this pin. Click to put it in a set with others that do the same job.".into(),
             );
         };
         let title = format!("Set {}", letter(set));
@@ -75,9 +75,9 @@ impl SwapColumn {
                 format!("Can't trade: {name}'s pin {n} is under it, and has no pin to trade with.")
             }
             Some((name, Some(&n), _)) => {
-                format!("Trades with the set's other pins, and {name}'s pin {n} under it goes along.")
+                format!("Auto-routing can swap it with the set's other pins, and {name}'s pin {n} under it goes along.")
             }
-            None => "Trades with the set's other pins. Shift-click another pin to add the pins up to it."
+            None => "Auto-routing can swap it with the set's other pins. Shift-click another pin to add the pins up to it."
                 .into(),
         };
         (title, more)
@@ -99,9 +99,10 @@ pub(super) fn heading() -> Stateful<Div> {
         .child("Swap")
         .tooltip(help_tip(
             "Swap",
-            "Pins with the same letter can trade places on the board. Choose a pin's set, \
-             then shift-click another pin to put the ones between in it too; \
-             power, ground and unconnected pins are passed over.",
+            "Pins with the same letter do the same job, so auto-routing can swap them to route \
+             the board better: Improve and Combine do when pins are on under May change, in \
+             Route's Options. Choose a pin's set, then shift-click another pin to put the ones \
+             between in it too; power, ground and unconnected pins are passed over.",
         ))
 }
 

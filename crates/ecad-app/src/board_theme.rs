@@ -47,7 +47,7 @@ pub(crate) struct BoardColours {
 }
 
 /// The colour written `0xrrggbb`.
-const fn hex(value: u32) -> Rgba {
+pub(crate) const fn hex(value: u32) -> Rgba {
     Rgba {
         r: ((value >> 16) & 0xff) as f32 / 255.0,
         g: ((value >> 8) & 0xff) as f32 / 255.0,
@@ -292,8 +292,8 @@ const GREYS: (f32, f32) = (130.0 / 255.0, 215.0 / 255.0);
 /// How far a grey layer is from the board's colour to its grey.
 const GREY_STRENGTH: f32 = 0.55;
 
-/// How light `color` looks, as the grey as light.
-fn lightness(color: Rgba) -> f32 {
+/// How much light `color` gives off, from black's 0 to white's 1.
+pub(crate) fn luminance(color: Rgba) -> f32 {
     let linear = |c: f32| {
         if c <= 0.04045 {
             c / 12.92
@@ -301,7 +301,12 @@ fn lightness(color: Rgba) -> f32 {
             ((c + 0.055) / 1.055).powf(2.4)
         }
     };
-    let y = 0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b);
+    0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+}
+
+/// How light `color` looks, as the grey as light.
+fn lightness(color: Rgba) -> f32 {
+    let y = luminance(color);
     if y <= 0.003_130_8 {
         y * 12.92
     } else {

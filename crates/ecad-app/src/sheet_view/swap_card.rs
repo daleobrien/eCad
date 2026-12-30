@@ -5,8 +5,8 @@
 //! pin's swap would leave on the wrong net (or deleting them and laying
 //! the routes it was checked with), or with **Swap all**, in the Actions
 //! card, made over and over, routing again what they open, while the board
-//! is better for it; and **Swaps to review** lists the swaps made, whose
-//! pins show on the sheet until they're marked reviewed. Which pins can
+//! is better for it; and **Swaps to review** lists the swaps made,
+//! until they're marked reviewed. Which pins can
 //! swap is chosen in the Pins card (`swap_column`). See [`ecad_core::swaps`].
 
 use std::rc::Rc;
@@ -284,16 +284,12 @@ impl SheetView {
         if notes.is_empty() {
             return None;
         }
-        let mut out = card()
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Swaps to review"),
-            )
-            .child(quiet(
-                "Their pins are marked on the sheet until reviewed.".into(),
-            ));
+        let mut out = card().child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child("Swaps to review"),
+        );
         let improving = self.routing.improving.is_some();
         // A linked swap's notes as one row.
         let groups = swaps::review_groups(&self.drawing);

@@ -13,7 +13,7 @@
 //! stays as it's drawn ([`crate::net_trade`]). Where the two ends look the
 //! same (a resistor's; see [`same_ends`]) and in a gate swap, the wiring
 //! stays instead: the ends trade numbers, names and types, the gates their
-//! unit numbers and their pins' numbers. Each swap leaves a note ([`Drawing::swapped`]) so the pins show until they're reviewed.
+//! unit numbers and their pins' numbers. Each swap leaves a note ([`Drawing::swapped`]) to look over until it's reviewed.
 //!
 //! A suggestion may move a pad that's routed: the tracks and vias joining
 //! it to pads that stay go with the swap ([`Suggestion::rip_tracks`],
@@ -210,7 +210,7 @@ fn plain_two_pin(prefix: &str, names: &[String]) -> bool {
 /// apart, so a swap can renumber them and leave the wiring alone: a plain
 /// two-pin part's, or those of one that shows neither pin's number nor name
 /// (a switch).
-fn same_ends(drawing: &Drawing, group: Uuid) -> bool {
+pub(crate) fn same_ends(drawing: &Drawing, group: Uuid) -> bool {
     let parts = members(drawing, group);
     let pins: Vec<_> = parts
         .iter()
@@ -706,22 +706,6 @@ pub fn review_groups(drawing: &Drawing) -> Vec<Vec<usize>> {
         match out.last_mut() {
             Some(group) if drawing.swapped[group[0]].text == note.text => group.push(i),
             _ => out.push(vec![i]),
-        }
-    }
-    out
-}
-
-/// The pins to show as swapped, by placed part: the pin numbers, or `None`
-/// for all its pins.
-pub fn shown(drawing: &Drawing) -> HashMap<Uuid, Option<HashSet<i32>>> {
-    let mut out: HashMap<Uuid, Option<HashSet<i32>>> = HashMap::new();
-    for note in &drawing.swapped {
-        for &part in &note.parts {
-            if note.pins.is_empty() {
-                out.insert(part, None);
-            } else if let Some(set) = out.entry(part).or_insert_with(|| Some(HashSet::new())) {
-                set.extend(note.pins.iter().copied());
-            }
         }
     }
     out

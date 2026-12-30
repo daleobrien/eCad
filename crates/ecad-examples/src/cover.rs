@@ -59,7 +59,7 @@ pub fn draw(library: &Path) -> Result<Vec<u8>> {
 
 fn svg(library: &Path) -> Result<String> {
     let part = |path: &str, reference: &str| Placed::new(library, path, reference);
-    let controller = part("ICs/XIAO-nRF54LM20A-SMD", "U1")?.at(-100.0, 150.0);
+    let controller = part("Boards/Seeed XIAO/XIAO-nRF54LM20A-SMD", "U1")?.at(-100.0, 150.0);
     let resistor = part("Resistors/0402/100kΩ.0402", "R1")?
         .value("330Ω")
         .at(90.0, 90.0);

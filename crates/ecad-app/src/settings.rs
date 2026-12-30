@@ -76,7 +76,8 @@ pub(crate) mod palette {
     pub(crate) const BOARD_RATSNEST_SWATCH: u32 = 0xcceaff;
 }
 
-/// Colours and drawing settings for the schematic canvas.
+/// Colours and drawing settings for the schematic canvas that are the same in
+/// every colour theme (the rest are in `sheet_theme`).
 pub(crate) mod canvas {
     use gpui::Rgba;
 
@@ -158,12 +159,8 @@ pub(crate) mod canvas {
         a: 1.0,
     };
 
-    pub(crate) const WIRE_PREVIEW: Rgba = Rgba {
-        r: 0.0,
-        g: 0.0,
-        b: 0.0,
-        a: 0.6,
-    };
+    /// How strongly the wire being drawn shows.
+    pub(crate) const WIRE_PREVIEW: f32 = 0.6;
     pub(crate) const EDIT_SELECTION: Rgba = Rgba {
         r: 0.71,
         g: 0.84,
@@ -203,34 +200,14 @@ pub(crate) mod canvas {
     pub(crate) fn swap_set(index: usize) -> Rgba {
         gpui::rgb(SWAP_SETS[index % SWAP_SETS.len()])
     }
-    /// Pins swapped (on the sheet), until reviewed.
-    pub(crate) const SWAPPED: Rgba = Rgba {
-        r: 0.95,
-        g: 0.55,
-        b: 0.10,
-        a: 0.45,
-    };
     pub(crate) const ISSUE_WARNING: Rgba = Rgba {
         r: 0.95,
         g: 0.55,
         b: 0.10,
         a: 1.0,
     };
-    pub(crate) const GRID_DOT: Rgba = Rgba {
-        r: 0.6,
-        g: 0.6,
-        b: 0.6,
-        a: 1.0,
-    };
-    pub(crate) const SHEET_BORDER: Rgba = Rgba {
-        r: 0.55,
-        g: 0.55,
-        b: 0.55,
-        a: 1.0,
-    };
 
     pub(crate) const THUMBNAIL_INK: Rgba = PALE_INK;
-    pub(crate) const PREVIEW_INK: Rgba = PALE_INK;
 
     pub(crate) const TITLE_BLOCK_W: f64 = 130.0;
     pub(crate) const TITLE_BLOCK_H: f64 = 30.0;

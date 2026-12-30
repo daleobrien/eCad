@@ -166,8 +166,7 @@ fn swapping_a_resistors_ends_uncrosses_its_connections() {
     // Noted until reviewed.
     assert_eq!(drawing.swapped.len(), 1);
     assert_eq!(drawing.swapped[0].text, "R1 1↔2");
-    let shown = swaps::shown(&drawing);
-    assert_eq!(shown[&r1].as_ref().unwrap().len(), 2);
+    assert_eq!(drawing.swapped[0].pins, [1, 2]);
     assert!(swaps::reviewed(&mut drawing, Some(0)));
     assert!(drawing.swapped.is_empty());
 }
@@ -290,7 +289,8 @@ fn gates_with_the_same_pins_trade_places() {
     assert_eq!(parts[1].unit.as_ref().unwrap().number, 1);
     assert_eq!(group_id(&parts[0]), group);
     assert_eq!(drawing.swapped[0].text, "U1A↔U1B");
-    assert!(swaps::shown(&drawing)[&a_id].is_none());
+    assert!(drawing.swapped[0].parts.contains(&a_id));
+    assert!(drawing.swapped[0].pins.is_empty());
 }
 
 #[test]
@@ -459,7 +459,8 @@ fn a_twins_pins_swap_only_with_the_pins_under_them() {
     assert_eq!(drawing.swapped.len(), 2);
     assert_eq!(drawing.swapped[0].text, "U1 1↔3 · U2 2↔4");
     assert_eq!(swaps::review_groups(&drawing), vec![vec![0, 1]]);
-    assert_eq!(swaps::shown(&drawing)[&u1].as_ref().unwrap().len(), 2);
+    assert_eq!(drawing.swapped[0].parts, [u1]);
+    assert_eq!(drawing.swapped[0].pins.len(), 2);
     let copper = BoardCopper::new(&drawing, &footprints);
     let net_of = |part: Uuid, n: i32| {
         copper

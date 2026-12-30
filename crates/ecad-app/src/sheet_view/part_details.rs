@@ -1,7 +1,7 @@
 //! One part's details in the inspector, as a stack of cards. The first has
 //! its reference and value, each in a rounded box edited in place, and the
 //! library part it's a copy of (read-only, with "2 of 5" when the drawing has
-//! several). Then its footprint, and three cards that start folded, each with
+//! several), with a button to change it for another (`part_picker.rs`). Then its footprint, and three cards that start folded, each with
 //! a summary on its heading: **Placement** (where it is, typed, which way it
 //! faces and buttons to turn or flip it), **Parameters** (manufacturer,
 //! description, datasheet, with a button to open it) and **Pins**. An eye at the right shows or hides
@@ -13,6 +13,7 @@
 use super::cards::{card, eye, fold_heading, icon_button, small_icon, summary, with_eye};
 use super::caret::{edit_text, FieldSpot, FIELD_FONT};
 use super::help::{help_tip, part_field_help};
+use super::segmented::action_button;
 use super::*;
 use crate::datasheet_link::DatasheetLink;
 use crate::toolbar::format_width;
@@ -221,11 +222,26 @@ impl SheetView {
             .tooltip(help_tip("Name", part_field_help(InspectorField::Name)))
             .child(small_icon(Icon::Sidebar, 14.0, rgb(QUIET)))
             .child(div().min_w(px(0.0)).truncate().child(info.name.clone()));
+        // Not for a library part being edited, which is on no sheet.
+        let change = self.selection.contains(&id).then(|| {
+            let button = action_button(
+                cx,
+                "change-part",
+                "Change Part…",
+                false,
+                move |this, cx| this.start_part_choice(id, cx),
+            );
+            div().flex().child(button.tooltip(help_tip(
+                "Change Part",
+                "Another library part in its place. The reference, swap sets and wires stay.",
+            )))
+        });
         let mut details = div().flex().flex_col().gap(px(8.0)).child(
             card()
                 .child(with_eye(top, label_eye(LabelField::Reference, cx)))
                 .child(with_eye(value, label_eye(LabelField::Value, cx)))
-                .child(with_eye(library, label_eye(LabelField::Name, cx))),
+                .child(with_eye(library, label_eye(LabelField::Name, cx)))
+                .children(change),
         );
 
         let footprint_eye = label_eye(LabelField::Footprint, cx);

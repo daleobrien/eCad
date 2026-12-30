@@ -440,7 +440,8 @@ Properties:
   as their text, up to the room there is, and longer text ends in … until
   you edit it. Under them is the library part it's a copy of (read-only),
   with "2 of 5" when the drawing has several copies. A multi-unit part also
-    shows its unit ("Unit B of 4"). The footprint card
+    shows its unit ("Unit B of 4"). **Change Part…** there puts another library
+  part in its place (Changing a part for another, below). The footprint card
   shows a small drawing, its name and pad count: click to choose another. An
   eye at the right of each shows or hides that label on the sheet.
   **Placement**, **Parameters** and **Pins** start folded, with a summary
@@ -460,6 +461,27 @@ Properties:
   its parts and the drawing's nets (and the board's size, layers, tracks and
   vias, if there is one), its page and size, and the title block fields,
   editable here or in place on the sheet.
+- **Changing a part for another** — **Change Part…** in a part's first card, or
+  from ⌘K with the part selected, turns the Library activity into a chooser.
+  Search or scroll, then click a part, or press **↑** or **↓**, to see its
+  symbol and what the change would do. **Change**, **Enter** or a double-click
+  makes it, as one undo step; **Cancel** or **Esc** leaves the part as it was.
+  - It keeps its reference, place and turn, its swap sets and not-connected
+    marks, and stays paired with the part on its back. A resistor, capacitor
+    or the like keeps its value too. The symbol, name, footprint and datasheet
+    come from the new part. One of another kind (a U for a J) takes the next
+    free number of that kind.
+  - Pins are matched by name, and by number where they have no names or the
+    two parts share none. Wires and swap sets go with their pin, wherever it
+    is on the new part. Where there's no room for the wires, net labels join
+    them instead.
+  - Pins the new part doesn't have are listed before you change it: those with
+    wires, which are left unconnected, and those that leave their swap sets.
+  - Tracks on the board stay where they are, so route again any that no longer
+    reach a pad.
+  - It says why when it can't: a part of several units has to be changed for
+    one with as many, and a symbol that would join or cut nets where it stands
+    is refused. Move the part to a clearer spot and try again.
 - **Several parts** — select more than one (shift- or ⌘-click, or drag a
   box) to see their details together, headed with how many and their
   references ("5 parts · R1–R5"). Each field shows the value they share, or
@@ -620,6 +642,21 @@ sheet), colour wires and net labels so power and signal read at a glance:
 nets teal (signals stay in ink); **Rail** gives each power rail a colour of
 its own. A key under the choice says which colour is which. Selected and
 highlighted nets still show their usual colours, and exports stay in ink.
+
+**Theme**, in the sheet's details too, names the schematic's colour theme.
+Click it for the others; pointing at one shows a small schematic drawn in it.
+Click one to use it. The themes are **eCad** (at first, black on white),
+**eCad Dark**, **KiCad**, **Altium**, **EasyEDA**, **LibrePCB** and **Nord**.
+
+- A theme colours each kind of thing: symbols, pins, wires, buses, net
+  labels, power symbols, references and so on. Only what's in black, the
+  usual ink, takes them. A colour you gave something stays, lightened on a
+  dark theme if it would be hard to see.
+- With **Net colours** on, nets with no colour of their own are plain ink,
+  not the theme's wire colour, so a green wire always means ground.
+- It's a setting of eCad's, kept for every drawing (`sheet-theme.txt` in the
+  state folder), and apart from the board's **Colours**. The drawing isn't
+  changed, and exports stay black on white.
 
 On the PCB, the **Check** activity's **Rules** card:
 
@@ -819,7 +856,7 @@ while its part is picked. There are four colours, used over again from the
 fifth set. Only a part's own sets are coloured (not a resistor's ends), and a
 twin's pin only when the pin under it can swap too. Point at the end of a
 coloured pin and it is lit with a bold ring, and with it the pin under it on
-its twin. A pin swapped and not yet reviewed has a filled orange dot.
+its twin.
 
 With nothing picked on the board, the Connections card lists under
 **Swaps** the swaps that would leave fewer connections crossing, or as
@@ -881,8 +918,7 @@ checked with, all as one undo, so you get the board that was found to be
 better. Swaps are listed by crossings undone first, then by
 what they delete, least first.
 
-Each swap made is marked on the sheet (an orange dot on its pins) and
-listed in **Swaps to review**, with nothing selected on the sheet or the
+Each swap made is listed in **Swaps to review**, with nothing selected on the sheet or the
 board, until you press its ✓ (Reviewed) or **All reviewed**; a twins'
 swap is one row. A part whose pins were renumbered by a swap (as every swap
 once did) keeps them so when it's redrawn from the library.

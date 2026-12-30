@@ -103,6 +103,7 @@ pub(crate) const COMMANDS: &[Command] = &[
     cmd("history", "History…", "Edit", None, Both),
     cmd("find", "Find…", "Edit", Some("⌘F"), Both),
     cmd("replace", "Find and Replace…", "Edit", Some("⇧⌘F"), Both),
+    cmd("change-part", "Change Part…", "Edit", None, Schematic),
     // View
     cmd("zoom-in", "Zoom In", "View", Some("="), Both),
     cmd("zoom-out", "Zoom Out", "View", Some("-"), Both),

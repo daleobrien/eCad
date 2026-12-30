@@ -13,8 +13,8 @@ use super::library_rows::{
 use super::library_search::matches_search;
 use super::segmented::{chooser, Choice};
 use super::*;
-use crate::render::{draw_primitive, to_gpui};
-use crate::settings::canvas;
+use crate::render::draw_primitive;
+use crate::sheet_theme::SheetColours;
 
 /// One part found in the parts library.
 #[derive(Clone)]
@@ -60,7 +60,7 @@ impl LibraryDrag {
 }
 
 /// The file name of a library part without its `.ecadpart` extension.
-fn part_name(rel: &str) -> String {
+pub(super) fn part_name(rel: &str) -> String {
     let file = rel.rsplit('/').next().unwrap_or(rel);
     file.strip_suffix(".ecadpart").unwrap_or(file).to_string()
 }
@@ -190,11 +190,21 @@ impl SheetView {
         rows.into_iter().map(|row| row.map(name)).collect()
     }
 
+    /// The rows of the Parts list, by index: `None` for a folder's.
+    pub(super) fn part_rows(&self) -> Vec<Option<usize>> {
+        let found = self.part_matches().map(|(found, _)| found);
+        let tree = self.library_tree(LibraryTab::Parts, found.as_ref());
+        let mut rows = Vec::new();
+        shown_rows(&tree, &self.folded(), &mut rows);
+        rows
+    }
+
     /// The Library activity's body: the parts and footprints, with their
     /// search box and the library's folder, filling the left panel.
     pub(crate) fn library_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.ensure_library();
         let tab = self.library.tab;
+        let choosing_part = self.library.part_choice.is_some();
         let matches = match tab {
             LibraryTab::Parts => {
                 self.read_for_search();
@@ -203,6 +213,8 @@ impl SheetView {
             LibraryTab::Footprints => None,
         };
         let (found, offers) = matches.map_or((None, Vec::new()), |(f, o)| (Some(f), o));
+        // A part keeps its value when it's changed: none is offered with one.
+        let offers = if choosing_part { Vec::new() } else { offers };
         let tree = self.library_tree(tab, found.as_ref());
         let searching = self.library_query().is_some();
         let mut shown = Vec::new();
@@ -247,9 +259,11 @@ impl SheetView {
 
         // The switch (and the search box) stay put above the rows, which
         // scroll, and the library's folder below them.
-        // While a footprint is being chosen, its strip stands in for the
-        // switch: the list stays on the footprints.
-        let banner = self.footprint_choice_banner(cx);
+        // While a footprint or part is being chosen, its strip stands in for the
+        // switch: the list stays as it is.
+        let banner = self
+            .footprint_choice_banner(cx)
+            .or_else(|| self.part_choice_banner(cx));
         let switch = banner.is_none().then_some(switch);
         let switch_row = div()
             .flex()
@@ -268,11 +282,8 @@ impl SheetView {
             .children(banner)
             .child(switch_row)
             .children(self.library_search_field(cx));
-        // Not while a footprint is being chosen: the list picks then.
-        let only_here = self
-            .library
-            .footprint_choice
-            .is_none()
+        // Not while choosing: the list picks then.
+        let only_here = (!self.choosing_in_library())
             .then(|| self.only_in_drawing_note(tab))
             .flatten();
         let rows = div()
@@ -305,6 +316,7 @@ impl SheetView {
                     .child(rows),
             )
             .children(self.footprint_choice_preview())
+            .children(self.part_choice_preview())
             .child(self.library_folder_footer(cx))
             .into_any_element()
     }
@@ -411,6 +423,10 @@ impl SheetView {
             return div().into_any_element();
         };
         let definition = self.library.thumbs.part(&entry.path);
+        // While another part is being chosen for one, rows pick instead.
+        if let Some(row) = self.part_choice_row(index, depth, cx) {
+            return row;
+        }
         let multi = definition
             .as_ref()
             .filter(|part| part.is_multi_unit())
@@ -428,6 +444,7 @@ impl SheetView {
         let about = definition.as_ref().and_then(|part| part.info.as_ref());
         let about = about.map(|info| info.description.clone());
         let sheet = self.view();
+        let colours = self.sheet_theme.colours();
         // The pencil and Update are for the library's part, as it is.
         let as_it_is = self.library_edit.is_none() && value.is_none();
         let edit = as_it_is.then(|| {
@@ -468,7 +485,7 @@ impl SheetView {
             .children(update)
             .children(edit)
             .on_drag(drag, move |drag: &LibraryDrag, _offset, _window, cx| {
-                cx.new(|_| LibraryDragPreview::new(drag, sheet))
+                cx.new(|_| LibraryDragPreview::new(drag, sheet, colours))
             })
             .into_any_element()
     }
@@ -481,24 +498,25 @@ impl SheetView {
     }
 }
 
-const PREVIEW_INK: Rgba = canvas::PREVIEW_INK;
-
 /// The part's symbol that follows the pointer while a part is dragged to the
 /// sheet, drawn at its size on the sheet, just where a drop would put it.
 pub(crate) struct LibraryDragPreview {
     symbol: Option<Part>,
     /// The unit of a multi-unit part being dragged.
     unit: usize,
-    /// The sheet's mapping to the screen when the drag began.
+    /// The sheet's mapping to the screen when the drag began, and its
+    /// colours.
     sheet: View,
+    colours: &'static SheetColours,
 }
 
 impl LibraryDragPreview {
-    fn new(drag: &LibraryDrag, sheet: View) -> Self {
+    fn new(drag: &LibraryDrag, sheet: View, colours: &'static SheetColours) -> Self {
         Self {
             symbol: drag.read().ok(),
             unit: drag.unit,
             sheet,
+            colours,
         }
     }
 }
@@ -508,12 +526,13 @@ impl Render for LibraryDragPreview {
         let symbol = self.symbol.clone();
         let unit = self.unit;
         let sheet = self.sheet;
+        let colours = self.colours;
         // The symbol is painted at the pointer, wherever this element sits.
         canvas(
             move |_bounds, _window, _cx| (),
             move |_bounds, _state, window, cx| {
                 if let Some(symbol) = symbol.as_ref() {
-                    paint_preview(symbol, unit, &sheet, window, cx);
+                    paint_preview(symbol, unit, &sheet, colours, window, cx);
                 }
             },
         )
@@ -534,6 +553,7 @@ pub(crate) fn paint_preview(
     symbol: &Part,
     unit: usize,
     sheet: &View,
+    colours: &SheetColours,
     window: &mut Window,
     cx: &mut App,
 ) {
@@ -543,11 +563,7 @@ pub(crate) fn paint_preview(
         .iter()
         .filter(|item| !item.is_hidden())
     {
-        let color = if item.color.luminance() > 0.7 {
-            PREVIEW_INK
-        } else {
-            to_gpui(item.color)
-        };
+        let color = colours.of(item);
         let mut item = item.clone();
         item.move_by(at);
         draw_primitive(&item, color, sheet, window, cx);

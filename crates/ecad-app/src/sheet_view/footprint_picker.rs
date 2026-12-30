@@ -14,6 +14,7 @@ use super::help::{help_tip, part_field_help};
 use super::library_rows::{
     footprint_card, footprint_thumb, library_row, row_name, LibraryTab, LIBRARY_ROW_H,
 };
+use super::library_state::SidebarWas;
 use super::segmented::action_button;
 use super::*;
 use crate::render::paint_icon;
@@ -41,10 +42,7 @@ pub(crate) struct FootprintChoice {
     current: Option<String>,
     picked: String,
     /// The sidebar as it was, put back afterwards.
-    was_shown: bool,
-    was_tab: LibraryTab,
-    was_activity: Activity,
-    was_collapsed: HashSet<String>,
+    pub(super) was: SidebarWas,
 }
 
 impl FootprintChoice {
@@ -228,21 +226,11 @@ impl SheetView {
         let pick_from = current.clone().unwrap_or(first);
         // Folders are folded as the library is read, so read it first.
         self.ensure_library();
-        let (was_shown, was_tab, was_activity, was_collapsed) =
-            match self.library.footprint_choice.take() {
-                Some(choice) => (
-                    choice.was_shown,
-                    choice.was_tab,
-                    choice.was_activity,
-                    choice.was_collapsed,
-                ),
-                None => (
-                    self.show_left,
-                    self.library.tab,
-                    self.activity,
-                    self.library.collapsed.clone(),
-                ),
-            };
+        self.end_part_choice();
+        let was = match self.library.footprint_choice.take() {
+            Some(choice) => choice.was,
+            None => self.sidebar_now(),
+        };
         self.open_activity(Activity::Library);
         self.library.tab = LibraryTab::Footprints;
         self.library.search = None;
@@ -259,10 +247,7 @@ impl SheetView {
             title: format!("Footprint for {whose}").trim().to_string(),
             current,
             picked,
-            was_shown,
-            was_tab,
-            was_activity,
-            was_collapsed,
+            was,
         });
         self.reveal_picked(true);
         self.update_caret_blink(cx);
@@ -291,6 +276,12 @@ impl SheetView {
         let Some(index) = rows.iter().position(|row| row.as_ref() == picked) else {
             return;
         };
+        self.reveal_row(index, jump);
+    }
+
+    /// Scroll the sidebar's list to row `index`: near the top when `jump`,
+    /// otherwise only as far as it takes to show it.
+    pub(super) fn reveal_row(&self, index: usize, jump: bool) {
         let top = row_top(index);
         let scroll = &self.library.scroll;
         let shown: f32 = scroll.offset().y.into();
@@ -341,30 +332,10 @@ impl SheetView {
         true
     }
 
-    /// The library's folded folders, as they are to be saved with the
-    /// drawing: as they were before choosing a footprint.
-    pub(crate) fn collapsed_to_save(&self) -> &HashSet<String> {
-        let choice = self.library.footprint_choice.as_ref();
-        choice.map_or(&self.library.collapsed, |choice| &choice.was_collapsed)
-    }
-
-    /// Whether the library sidebar is open, and on which list, as it is to
-    /// be saved with the drawing: as it was before choosing a footprint.
-    pub(crate) fn library_to_save(&self) -> (bool, LibraryTab, Activity) {
-        match self.library.footprint_choice.as_ref() {
-            Some(choice) => (choice.was_shown, choice.was_tab, choice.was_activity),
-            None => (self.show_left, self.library.tab, self.activity),
-        }
-    }
-
     /// Stop choosing, putting the sidebar back as it was.
     pub(crate) fn end_footprint_choice(&mut self) {
         if let Some(choice) = self.library.footprint_choice.take() {
-            self.show_left = choice.was_shown;
-            self.activity = choice.was_activity;
-            self.library.tab = choice.was_tab;
-            self.library.collapsed = choice.was_collapsed;
-            self.library.search = None;
+            self.put_sidebar_back(choice.was);
         }
     }
 
@@ -571,7 +542,7 @@ impl SheetView {
 }
 
 /// The height of the large drawing at the foot of the sidebar.
-const PREVIEW_H: f32 = 180.0;
+pub(super) const PREVIEW_H: f32 = 180.0;
 
 #[cfg(test)]
 mod tests {

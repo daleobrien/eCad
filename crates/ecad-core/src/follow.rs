@@ -156,22 +156,41 @@ impl Follow {
             }
         }
         for &(id, vertex) in &self.ends {
-            let Some(part) = page.parts.iter_mut().find(|p| p.id == id) else {
-                continue;
-            };
-            let points = &mut part.items[0].points;
-            if vertex >= points.len() || points.len() < 3 {
-                continue;
+            bend(page, id, vertex, d);
+        }
+        self.lay_contact_wires(page, width, color);
+    }
+
+    /// Move each part in `moves`, which are those the wiring was found for,
+    /// its own way: a wire goes with the pin its end is on.
+    pub(crate) fn move_each(
+        &mut self,
+        page: &mut Page,
+        moves: &HashMap<Uuid, Pt>,
+        width: f64,
+        color: RGBA,
+    ) {
+        let mut from: Vec<(Pt, Pt)> = Vec::new();
+        for part in &mut page.parts {
+            if let Some(&d) = moves.get(&part.id) {
+                let connecting = part.items.iter().filter(|item| connects(item.kind));
+                from.extend(connecting.filter_map(|item| Some((*item.points.first()?, d))));
+                part.move_by(d);
             }
-            let next = if vertex == 0 { 1 } else { points.len() - 2 };
-            let horizontal = (points[vertex].y - points[next].y).abs() < TOLERANCE;
-            let vertical = (points[vertex].x - points[next].x).abs() < TOLERANCE;
-            points[vertex] += d;
-            if horizontal && !vertical {
-                points[next].y += d.y;
-            } else if vertical && !horizontal {
-                points[next].x += d.x;
-            }
+        }
+        // Every end's way first: bending one leg can move the next corner.
+        let ways: Vec<(Uuid, usize, Pt)> = self
+            .ends
+            .iter()
+            .filter_map(|&(id, vertex)| {
+                let wire = page.parts.iter().find(|p| p.id == id)?;
+                let end = wire.items[0].points.get(vertex)?;
+                let (_, d) = from.iter().find(|(at, _)| at.distance(*end) < TOLERANCE)?;
+                Some((id, vertex, *d))
+            })
+            .collect();
+        for (id, vertex, d) in ways {
+            bend(page, id, vertex, d);
         }
         self.lay_contact_wires(page, width, color);
     }
@@ -312,6 +331,27 @@ impl Follow {
         page.parts
             .retain(|part| !(dragged.contains(&part.id) && part.items[0].points.len() < 2));
         page.tidy_wires()
+    }
+}
+
+/// Move the end `vertex` of wire `id` by `d`, its last leg staying horizontal
+/// or vertical.
+fn bend(page: &mut Page, id: Uuid, vertex: usize, d: Pt) {
+    let Some(part) = page.parts.iter_mut().find(|p| p.id == id) else {
+        return;
+    };
+    let points = &mut part.items[0].points;
+    if vertex >= points.len() || points.len() < 3 {
+        return;
+    }
+    let next = if vertex == 0 { 1 } else { points.len() - 2 };
+    let horizontal = (points[vertex].y - points[next].y).abs() < TOLERANCE;
+    let vertical = (points[vertex].x - points[next].x).abs() < TOLERANCE;
+    points[vertex] += d;
+    if horizontal && !vertical {
+        points[next].y += d.y;
+    } else if vertical && !horizontal {
+        points[next].x += d.x;
     }
 }
 

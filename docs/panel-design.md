@@ -75,7 +75,7 @@ take 66 px (`details_card::detail_row`):
 - The panel is black, white and grey. Blue is for what's chosen or going, and
   pale red for what's wrong.
 - Other colours are only the board's own: a layer's swatch, say, always in
-  the theme in use.
+  the theme in use, and the sheet's net colours.
 
 ## Before it's done
 

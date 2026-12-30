@@ -116,7 +116,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Library search: `part_search.rs` (what a part is found by, and plain passives offered with the value typed), shown by `sheet_view/library_search.rs`.
 - Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
   delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
-  track), `net_props.rs` (nets and classes). `net_trade.rs` is two pins trading nets on the sheet, for a pin swap (`swaps.rs`). `corners.rs` rounds tracks' corners and
+  track), `net_props.rs` (nets and classes). `net_trade.rs` is two pins trading nets on the sheet, for a pin swap (`swaps.rs`), and `part_change.rs` a part changed for another in its place (chosen in `sheet_view/part_picker.rs`). `corners.rs` rounds tracks' corners and
   `teardrop.rs` adds teardrops and fills sharp wedges (found by `wedge.rs`, which Design Check's acid traps use too), both worked out, never saved; `arc_path.rs` is a path with true arcs. `pad_polygon.rs` adds up and grows polygon pads' outlines
   (KiCad's custom pads, read by `kicad/custom_pad.rs`; copper a footprint only draws is `kicad/artwork.rs`). `random.rs` is chance
   that repeats, from a seed. `track_electrical.rs` is a track's resistance, impedance and the rest
@@ -133,7 +133,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs` (`overlay.rs` is what it shares with the examples);
   activities and floating palettes are `activity.rs`, `palettes.rs`,
   `sheet_view/activity_bar.rs`, `sheet_view/palette_view.rs`.
-- App: the board's colour themes are `board_theme.rs`, picked in
-  `sheet_view/theme_menu.rs`, shown on `render/theme_sample.rs`. The Layers
+- App: the board's colour themes are `board_theme.rs`, and the schematic's `sheet_theme.rs`, both picked in
+  `sheet_view/theme_menu.rs`, shown on `render/theme_sample.rs` and `render/sheet_sample.rs`. The Layers
   activity's cards are `view_card.rs`, `layers_panel.rs` and `board_card.rs`;
   Pours' are `pours_panel.rs` and `pour_card.rs`.

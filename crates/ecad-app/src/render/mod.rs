@@ -23,6 +23,7 @@ mod pour;
 mod primitives;
 mod ratsnest;
 mod route;
+mod sheet_sample;
 mod text_svg;
 mod theme_sample;
 mod thumbnail;
@@ -41,6 +42,7 @@ pub(crate) use self::pour::*;
 pub(crate) use self::primitives::*;
 pub(crate) use self::ratsnest::*;
 pub(crate) use self::route::*;
+pub(crate) use self::sheet_sample::*;
 pub(crate) use self::text_svg::Face;
 pub(crate) use self::theme_sample::*;
 pub(crate) use self::thumbnail::*;
@@ -51,6 +53,7 @@ use ecad_core::Extent;
 use crate::board_theme::{BoardColours, BoardTheme};
 use crate::fonts;
 use crate::settings::{board as board_colors, canvas, palette, ui};
+use crate::sheet_theme::SheetColours;
 use ecad_core::line_style::{bezier_points, dash};
 use ecad_core::primitive::{Arc, NET_LABEL_FONT_SIZE, PIN_FONT_SIZE, TEXT_FONT_SIZE};
 use ecad_core::LineStyle;
@@ -100,8 +103,6 @@ impl View {
     }
 }
 
-/// What the canvas highlights on top of the drawing.
-#[derive(Default)]
 /// The in-place text editor overlaid on a label.
 pub struct EditOverlay {
     pub x: f32,
@@ -135,6 +136,8 @@ pub struct BusTip {
     pub lines: Vec<String>,
 }
 
+/// What the canvas highlights on top of the drawing.
+#[derive(Default)]
 pub struct Overlay {
     pub selection: HashSet<Uuid>,
     pub hover: Option<Uuid>,
@@ -187,14 +190,13 @@ pub struct PageContext<'a> {
     pub unfitted: &'a HashSet<Uuid>,
     /// Values the variant chosen gives parts, shown in their value labels.
     pub values: &'a HashMap<Uuid, String>,
-    /// Pins swapped and not yet reviewed, by part: their numbers, or
-    /// `None` for all its pins (see [`ecad_core::swaps::shown`]).
-    pub swapped: &'a HashMap<Uuid, Option<HashSet<i32>>>,
     /// Pins that can swap, by part, each with its set (see
     /// [`ecad_core::swaps::swappable`]).
     pub swappable: &'a HashMap<Uuid, HashMap<i32, usize>>,
     /// Changes marked while comparing with another version.
     pub changes: &'a ChangeMarks,
+    /// The colour theme's.
+    pub(crate) colours: &'a SheetColours,
 }
 
 /// Parts marked by a visual diff: boxed in a colour, or (removed) drawn
@@ -213,10 +215,15 @@ pub fn paint_page(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let PageContext { sheet, page, .. } = *context;
-    draw_grid(view, sheet, window);
+    let PageContext {
+        sheet,
+        page,
+        colours,
+        ..
+    } = *context;
+    draw_grid(view, sheet, colours, window);
     if context.chrome {
-        draw_border(view, sheet, window);
+        draw_border(view, sheet, colours, window);
         draw_title_block(view, context, window, cx);
     }
 
@@ -228,11 +235,11 @@ pub fn paint_page(
     for folded in context.folded {
         let picked = |id: &Uuid| overlay.selection.contains(id) || overlay.linked.contains(id);
         let (color, extra) = if folded.parts.iter().any(picked) {
-            (SELECT, 1.5)
+            (colours.select(), 1.5)
         } else if overlay.hover.is_some_and(|h| folded.parts.contains(&h)) {
-            (HOVER, 0.75)
+            (colours.hover(), 0.75)
         } else {
-            (INK, 0.0)
+            (colours.body, 0.0)
         };
         for item in &folded.drawing {
             draw_primitive_bolder(item, color, extra, false, view, window, cx);
@@ -261,9 +268,9 @@ pub fn paint_page(
         // blue and a little bolder, instead of being boxed.
         let emphasis = if overlay.selection.contains(&part.id) || overlay.linked.contains(&part.id)
         {
-            Some((SELECT, 1.5))
+            Some((colours.select(), 1.5))
         } else if overlay.hover == Some(part.id) {
-            Some((HOVER, 0.75))
+            Some((colours.hover(), 0.75))
         } else {
             None
         };
@@ -282,21 +289,6 @@ pub fn paint_page(
                 .and_then(|i| i.points.first());
             if let Some(&at) = at {
                 primitives::stroke_circle(view.sp(at), view.len(6.0), 2.5, NET_LIT, window);
-            }
-        }
-        // Swapped pins, marked until reviewed.
-        if let Some(pins) = context.swapped.get(&part.id) {
-            for item in &part.items {
-                let marked = item.kind == PrimitiveKind::Pin
-                    && pins.as_ref().is_none_or(|p| p.contains(&item.number));
-                if let (true, Some(&at)) = (marked, item.points.first()) {
-                    fill_circle(
-                        view.sp(at),
-                        view.len(4.0),
-                        crate::settings::canvas::SWAPPED,
-                        window,
-                    );
-                }
             }
         }
         for (index, item) in part.items.iter().enumerate() {
@@ -326,15 +318,9 @@ pub fn paint_page(
             } else {
                 emphasis
             };
-            // Light ink from the old navy sheet would vanish on white; a
-            // coloured net takes its colour.
-            let ink = if let Some(tint) = context.tints.get(&here) {
-                *tint
-            } else if item.color.luminance() > 0.7 {
-                INK
-            } else {
-                to_gpui(item.color)
-            };
+            // A coloured net takes its colour.
+            let tint = context.tints.get(&here).copied();
+            let ink = tint.unwrap_or_else(|| colours.of(item));
             let (color, extra) = emphasis.unwrap_or((ink, 0.0));
             // A pin that can swap is its set's colour, a little bolder, also
             // while its part is picked; only its net lit shows over it.
@@ -343,7 +329,7 @@ pub fn paint_page(
                 .and_then(|pins| pins.get(&item.number));
             let (color, extra) = match set {
                 Some(&set) => (
-                    crate::settings::canvas::swap_set(set),
+                    colours.readable(crate::settings::canvas::swap_set(set)),
                     f32::max(extra, 0.75),
                 ),
                 None => (color, extra),
@@ -379,10 +365,10 @@ pub fn paint_page(
         if !hidden.is_empty() && on(true) && !on(false) {
             continue;
         }
-        fill_circle(view.sp(*p), view.len(1.0), INK, window);
+        fill_circle(view.sp(*p), view.len(1.0), colours.junction, window);
     }
 
-    draw_overlay(view, overlay, window, cx);
+    draw_overlay(view, overlay, colours, window, cx);
 }
 
 #[allow(clippy::too_many_arguments)]

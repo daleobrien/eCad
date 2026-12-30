@@ -66,6 +66,7 @@ pub mod netlist;
 pub mod no_connect;
 pub mod nudges;
 pub(crate) mod pad_polygon;
+pub mod part_change;
 pub mod part_edit;
 pub mod part_library;
 pub mod part_search;

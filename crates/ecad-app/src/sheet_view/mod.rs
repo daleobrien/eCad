@@ -87,6 +87,7 @@ mod panels;
 mod part_details;
 mod part_fields;
 mod part_fields_edit;
+mod part_picker;
 mod part_save;
 mod pin_net;
 mod pin_table_panel;
@@ -325,8 +326,11 @@ pub struct SheetView {
     /// Whether copper is drawn opaque, and keeps its colours when the board
     /// is turned over (kept in the state folder).
     pub(crate) layer_look: crate::layer_look::LayerLook,
-    /// The colour themes' menu, while it's down.
-    pub(crate) theme_menu: Option<theme_menu::ThemeMenu>,
+    /// The schematic's colour theme (kept in the state folder).
+    pub(crate) sheet_theme: crate::sheet_theme::SheetTheme,
+    /// The board's and the schematic's colour themes' menus, while down.
+    pub(crate) theme_menu: Option<theme_menu::ThemeMenu<crate::board_theme::BoardTheme>>,
+    pub(crate) sheet_theme_menu: Option<theme_menu::ThemeMenu<crate::sheet_theme::SheetTheme>>,
 
     /// What the window shows of the sheet.
     viewport: Viewport,

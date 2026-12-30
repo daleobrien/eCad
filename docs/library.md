@@ -41,14 +41,13 @@ on the 10 mm grid:
 | Switches | push buttons, key switch (MX, in a hot-swap socket), thumbstick, toggle SPST, slide SPDT, rotary encoder, 5 V relay |
 | Connectors | 2.54 mm headers, 1x01 to 1x20, 2x02 to 2x10 and 2x20, sockets for them, Cortex SWD 2x05, JST PH, JST XH 2 to 6 pins, JST SH (Qwiic, STEMMA QT), screw terminals, barrel jack, 3.5 mm audio, microSD |
 | Connectors/USB | USB-C with USB 2.0, USB-C for power only, micro-USB |
-| ICs | Seeed Studio XIAO nRF54L15 and nRF54LM20A, soldered flat |
 | ICs/Timers, Op Amps, Comparators | NE555, LM358, MCP6002, TL072H, NE5532, LM393 |
 | ICs/Logic, IO Expanders, Memory | 74HC595, 74HC165, 74AHCT125, 74HC4051, TXS0108E, PCF8574, MCP23017, 24LC256 |
 | ICs/Microcontrollers, Clocks, Drivers | ATmega328P, ATtiny85, DS3231, ULN2003A, DRV8833, PCA9685 |
 | ICs/USB | CH340C (USB to serial), CH224K (asks a USB-C charger for more volts) |
 | ICs/Regulators | AP2112K-3.3, AMS1117-3.3 and -5.0, MCP1700-3.3, L7805; LM2596S-ADJ steps down, MT3608 up |
 | ICs/Battery Chargers, Protection | TP4056, MCP73831, USBLC6-2 |
-| Boards/Seeed XIAO | 13 XIAOs: SAMD21, RP2040, RP2350, RA4M1, MG24, nRF52840 and Plus, nRF54L15, ESP32-C3, C5, C6, S3 and S3 Plus |
+| Boards/Seeed XIAO | 14 XIAOs: SAMD21, RP2040, RP2350, RA4M1, MG24, nRF52840 and Plus, nRF54L15, nRF54LM20A, ESP32-C3, C5, C6, S3 and S3 Plus |
 | Boards/Raspberry Pi | Pico, Pico W, Pico 2, Pico 2 W, and the Pi's 40-pin header |
 | Boards/Arduino | Nano, and an Uno shield |
 | Boards/Espressif | ESP32-DevKitC, S3-DevKitC-1, C3-DevKitM-1, C6-DevKitC-1 |
@@ -85,7 +84,7 @@ are declared, so you can connect them by intent.
 
 - `.DIP` is the board on pin headers. `.SMD` is soldered flat, and has the pads
   underneath too, such as a XIAO's battery pads. A XIAO on headers has only the
-  14 pins on its sides. The two Plus boards are flat only.
+  14 pins on its sides. The two Plus boards and the XIAO nRF54LM20A are flat only.
 - **3V3** is an output: the board makes it. **VBUS** and **5V** take 5 V or give
   it, so when your board feeds one, put a power symbol on its net.
 - On an ESP32 most pins can be I²C or SPI. The names show the usual ones.

@@ -34,7 +34,7 @@ Use computer use on the app (it runs as `ecad`): `request_access` for it, then
 
 - **Board, Route activity**: the Connections card (Swaps, Nudges, Options with
   the Engine row and Show toggles).
-- **Sheet**: pins' marks (swapped dot, swap set colours), hover highlights.
+- **Sheet**: pins' marks (swap set colours), hover highlights.
 - **A part's cards**: select it; Pins (with each pin's swap set), Datasheet, Interfaces, Block.
 
 Check what the change promised: it fits the panel (nothing cut off on the

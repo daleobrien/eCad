@@ -523,8 +523,10 @@ impl SheetView {
             return;
         }
 
-        // While a footprint is being chosen, Esc, Enter and ↑ ↓ go to it.
-        if !self.library_search_focused() && self.footprint_choice_key(&key, cx) {
+        // While a footprint or part is being chosen, Esc, Enter and ↑ ↓ go to it.
+        if !self.library_search_focused()
+            && (self.footprint_choice_key(&key, cx) || self.part_choice_key(&key, cx))
+        {
             return;
         }
 

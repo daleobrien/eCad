@@ -260,8 +260,9 @@ Left over from the finished plans, each to be planned when wanted:
   Footprints imported from KiCad before format v3 lack the layers and pad
   details dropped then, until they're imported again.
 - **Examples** (`docs/examples.md`): each made as a real board and marked built; programs for them; words on a board's silkscreen, to name its terminals.
-- **Platforms:** Linux as a real target (a CI job, a `.desktop` file and
-  MIME type; paths and shortcuts are ready); Finder previews (Quick Look and
+- **Platforms:** Linux tried on real desktops (it's built, packed and tested in CI:
+  the title bar on GNOME with Wayland, scaling, file dialogs, graphics drivers,
+  ⌘ and ⌥ in hints), and for ARM; Finder previews (Quick Look and
   thumbnails); PNG export.
 - **Routing evals:** see Left for later in [`evals.md`](evals.md).
 

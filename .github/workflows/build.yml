@@ -1,4 +1,4 @@
-# What `make check` does, and the app and web builds, on every push to main and
+# The app for Linux and for the browser, on every push to main and
 # every pull request. The Rust it uses is the one in rust-toolchain.toml.
 name: Build
 
@@ -40,6 +40,55 @@ jobs:
 #
 #       - name: Bundle the app
 #         run: make app
+
+  # The app for Linux: its lints and tests, and what `make linux` packs, kept
+  # with the run to download. On an old Ubuntu, as the program needs a glibc at
+  # least as new as the one it was built with. The other crates are tested on
+  # Linux by `.pipe/`.
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # What GPUI links to for windows, the keyboard and the system's fonts.
+      - name: Install the libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pkg-config \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev \
+            desktop-file-utils shared-mime-info
+
+      - name: Install the toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --locked -p ecad-app --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked -p ecad-app
+
+      - name: Package
+        run: make linux
+
+      # In a home of its own: the files are where a desktop looks, and the
+      # program finds every library it's linked to.
+      - name: Try the installer
+        run: |
+          export HOME="$RUNNER_TEMP/home" XDG_DATA_HOME=
+          mkdir -p "$HOME"
+          tar -xzf build/ecad-linux-x86_64.tar.gz -C "$HOME"
+          "$HOME/ecad-linux-x86_64/install.sh"
+          desktop-file-validate "$HOME/.local/share/applications/com.daleobrien.eCad.desktop"
+          grep -q 'x-ecad-drawing:\*.ecad$' "$HOME/.local/share/mime/globs"
+          ldd "$HOME/.local/bin/ecad" | tee libraries.txt
+          ! grep 'not found' libraries.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ecad-linux-x86_64
+          path: build/ecad-linux-x86_64.tar.gz
 
   # The app for the browser (docs/web_plan.md), so a change that only builds
   # on a Mac shows up. On Linux, whose minutes cost less.

@@ -1733,3 +1733,12 @@ Entries up to 2026-12-19 are in
 - In a browser and on Linux, where eCad draws its own questions (`prompt.rs`), a press on one also reached the drawing under it. The release didn't, so Delete All could pick up a footprint, which then followed the pointer. The question now takes every press (`occlude`), as the app's other overlays do. macOS and Windows ask with dialogs of their own.
 - Tried in Chrome with the press that used to pick up SW6 on 36Keys: it stays, and nothing is selected. Not tried on Linux, which has the same code.
 - No saved field. Tests: `prompt.rs`.
+
+### 2026-12-31 — A Linux app, built and packed
+
+- GPUI's `x11` and `wayland` are on (`Cargo.toml`); without them a Linux build had no windows to open. Windows carry the name of the `.desktop` file (`APP_ID` in `main.rs`), so a desktop gives them eCad's icon.
+- `make linux`, run on Linux, makes `build/ecad-linux-<arch>.tar.gz` (`scripts/linux_package.py`): the program, the starter library, the icon, the `.desktop` file, the file types and `install.sh` (`Resources/linux/`). The installer leaves the program where it was unpacked: `~/.local/share/ecad/Library`, where a usual install would put the starter library, is the user's own.
+- Only `.ecad` opens eCad. `Info.plist` claims `.ecadpart` too, but opening one that way fails, as `read_drawing` takes only drawings. Not fixed on macOS.
+- CI's new `linux` job (`build.yml`) lints, tests and packs the app on Ubuntu 22.04 and tries the installer. Written, not run yet.
+- From the Mac, the app and its tests pass clippy for x86 Linux; it can't be linked there, without Linux's `xcb`, `xkbcommon` and `fontconfig`. The packer and installer were tried with a stand-in program. eCad hasn't been started on Linux.
+- No saved field.

@@ -60,8 +60,9 @@ gpui = "=0.3.0"
 # `runtime_shaders` has macOS compile the shaders at launch: compiling them in
 # the build needs Xcode's Metal toolchain, which the Command Line Tools lack.
 # Its default `multithreaded` is only the web backend's: it needs a `std`
-# built with atomics, as `make web` builds it.
-gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+# built with atomics, as `make web` builds it. `x11` and `wayland` are Linux's
+# windows: without them it has none to open. Nothing elsewhere.
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 # Threads in a browser, as GPUI's web backend starts them.
 js-sys = "0.3"
 wasm-bindgen = "0.2"

@@ -29,13 +29,21 @@ make run     # run the app (make run FILE=drawing.ecad to open one)
 make test    # unit and integration tests
 make check   # fmt, clippy and tests
 make app     # build eCad.app in the project folder (ad-hoc signed)
+make linux   # on Linux: build/ecad-linux-<arch>.tar.gz, with an installer
 make cover   # redraw docs/cover.png from the library (needs Pillow)
 make serve-web  # build eCad for the browser and serve it at localhost:8000
 make         # list every task
 ```
 
-It needs macOS 14 or later and the Rust nightly pinned in
-`rust-toolchain.toml` (rustup fetches it). The parts library is in `Library/`. Draw a symbol and
+It needs macOS 14 or later, or Linux, and the Rust nightly pinned in
+`rust-toolchain.toml` (rustup fetches it). To build on Linux, install a C
+compiler and the libraries GPUI links to; on Debian and Ubuntu:
+
+```bash
+sudo apt install build-essential pkg-config libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev
+```
+
+The Linux app is new, and hasn't been tried on a real desktop yet. The parts library is in `Library/`. Draw a symbol and
 save it to the library, then drag a part from the sidebar onto the sheet to
 place a numbered, linked copy.
 

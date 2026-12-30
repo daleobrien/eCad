@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- eCad's files, as Info.plist tells macOS of them. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-ecad-drawing">
+    <comment>eCad drawing</comment>
+    <icon name="com.daleobrien.eCad"/>
+    <glob pattern="*.ecad"/>
+  </mime-type>
+  <mime-type type="application/x-ecad-part">
+    <comment>eCad library part</comment>
+    <icon name="com.daleobrien.eCad"/>
+    <glob pattern="*.ecadpart"/>
+  </mime-type>
+  <mime-type type="application/x-ecad-footprint">
+    <comment>eCad footprint</comment>
+    <icon name="com.daleobrien.eCad"/>
+    <glob pattern="*.ecadfoot"/>
+  </mime-type>
+</mime-info>

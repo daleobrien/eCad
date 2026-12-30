@@ -485,6 +485,10 @@ fn open_file_window(cx: &mut App, path: &std::path::Path) {
     }
 }
 
+/// What Linux knows eCad's windows by: the name of its `.desktop` file
+/// (`Resources/linux/`), which gives them their icon. macOS has the bundle's.
+const APP_ID: &str = "com.daleobrien.eCad";
+
 fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBuf>) {
     let bounds = WindowBounds::Windowed(load_window_bounds(cx));
     let options = WindowOptions {
@@ -495,6 +499,7 @@ fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBu
             appears_transparent: false,
             traffic_light_position: None,
         }),
+        app_id: Some(APP_ID.to_string()),
         ..Default::default()
     };
     // Opening is asynchronous since GPUI 0.3; report a failure when it lands.

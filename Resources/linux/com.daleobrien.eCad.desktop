@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=eCad
+GenericName=Schematic and PCB Editor
+Comment=Draw schematics and lay out circuit boards
+Exec=ecad %f
+Icon=com.daleobrien.eCad
+Terminal=false
+Categories=Development;Electronics;Engineering;
+Keywords=schematic;pcb;circuit;board;electronics;eda;
+MimeType=application/x-ecad-drawing;
+StartupWMClass=com.daleobrien.eCad

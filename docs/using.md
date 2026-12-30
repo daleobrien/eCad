@@ -2073,6 +2073,20 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 | = / − / 0 | Zoom in / out / fit |
 | Esc | Cancel |
 
+## On Linux
+
+Unpack `ecad-linux-x86_64.tar.gz` (from `make linux`) where you want to keep
+it, and run `./install.sh` in its folder. That adds eCad to your apps, for you
+alone, makes it what opens `.ecad` files, and puts `ecad` in `~/.local/bin`.
+The program stays in the folder you unpacked. For a newer eCad, unpack it and
+run its `install.sh`; your drawings and your library stay as they are.
+
+It needs Vulkan or OpenGL graphics drivers, and `curl` to fetch the examples.
+
+To take eCad off, delete that folder, `~/.local/bin/ecad` and the files named
+`com.daleobrien.eCad` in `~/.local/share`. Your own library is in
+`~/.local/share/ecad`.
+
 ## In a browser
 
 The web version is the same editor with its files kept in the browser. The

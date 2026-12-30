@@ -82,6 +82,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`).
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
+- `Resources/linux/` — the `.desktop` file, file type and `install.sh` that
+  `scripts/linux_package.py` packs with a Linux build (`make linux`).
 - `Library/` — parts (`.ecadpart`), footprints in folders in `Library/Footprints`, found by name alone (`footprints.rs`), so no two share one; what isn't ours is in
   `LICENSES.md`. `ecad-core/tests/starter_library.rs` checks them all. `library_update.rs`
   (`ecad-app`) brings the user's own library up to date from it, as `starter_library/` (`ecad-core`) works out.

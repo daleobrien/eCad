@@ -1831,3 +1831,9 @@ Entries up to 2026-12-19 are in
 - Moving, turning, flipping and deleting go through `placement_edit.rs` and `rotate_drafts`. Design Check's Silkscreen on pads finds text over a pad. The server's `copper` lists texts and `delete` takes them; the examples' pictures draw them.
 - A footprint being edited has no text tool: only its pads and drawing would be kept.
 - Drawing revision 12: boards' `texts`. Tests: `board_text.rs`, `gerber/mod.rs`, `placement_edit.rs`, `tests/dfm.rs`, `tests/format.rs`, `sheet_view/board_text.rs`, `ecad-api/tests/editing.rs`.
+
+### 2026-12-31 — Packages for Linux and the Mac from main
+
+- `build.yml` has a `macos` job again, for pushes to main only: it packs the app, opens the disk image to check its signature, program and library, and keeps `ecad-macos-arm64.dmg` with the run. The `linux` job keeps `ecad-linux-x86_64.tar.gz` as before. Written, not run on GitHub yet.
+- `make macos` puts what `make app` builds on a plain disk image with `hdiutil`, beside a shortcut to Applications. The app is signed ad hoc, not notarised, so a downloaded copy has to be allowed in System Settings (`docs/using.md`). Apple silicon only.
+- No saved field.

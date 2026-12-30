@@ -2,7 +2,7 @@
 # Run `make` (or `make help`) for the list of tasks.
 
 .DEFAULT_GOAL := help
-.PHONY: help build release run test check app open linux cover clean web serve-web site deploy-web
+.PHONY: help build release run test check app open macos linux cover clean web serve-web site deploy-web
 
 LIBRARY ?= Library
 APP     := eCad.app
@@ -55,6 +55,23 @@ app: release ## Build a OSX app (release build)
 
 open: app ## Build the OSX app and open
 	open "$(APP)"
+
+# A disk image with the app beside a shortcut to Applications, to drag it to,
+# put together in a new temporary folder. `hdiutil` now and then finds the disk
+# busy on GitHub's Macs, so it gets three tries.
+macos: app ## Pack the OSX app into build/ecad-macos-<arch>.dmg
+	@set -e; mkdir -p build; \
+	dmg="build/ecad-macos-$$(uname -m).dmg"; \
+	folder="$$(mktemp -d)"; chmod 755 "$$folder"; \
+	ditto --norsrc "$(APP)" "$$folder/eCad.app"; \
+	ln -s /Applications "$$folder/Applications"; \
+	for try in 1 2 3; do \
+		if hdiutil create -volname eCad -srcfolder "$$folder" -fs HFS+ -format UDZO -ov "$$dmg"; then \
+			echo "Built $$dmg"; exit 0; \
+		fi; \
+		sleep 5; \
+	done; \
+	exit 1
 
 # On Linux, for the machine it's run on. The program needs a glibc at least as
 # new as the one it was built with, so build on an old release to share it.

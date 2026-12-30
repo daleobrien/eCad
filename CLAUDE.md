@@ -76,7 +76,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   or GPUI's prompts: a browser has neither.
 - `.pipe/` — the Linux jobs our own machines on AWS run for a push to main or a
   pull request (`src/main.rs`): core tests on x86 and ARM, and `make web`.
-  Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well.
+  Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well,
+  and keeps the Linux and Mac packages (`make linux`, `make macos`) of each push to main.
 - `crates/ecad-font/` — makes the silkscreen's stroke font, `ecad-core/src/gerber/glyphs.rs`,
   from NewStroke, fitting arcs to it (`fit_arcs.rs`); `gerber/font.rs` lays text out.
 - `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`).

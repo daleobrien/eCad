@@ -1,5 +1,7 @@
-# The app for Linux and for the browser, on every push to main and
-# every pull request. The Rust it uses is the one in rust-toolchain.toml.
+# The app for Linux and for the browser, on every push to main and every pull
+# request, and for the Mac on pushes to main. A run on main keeps the Linux and
+# Mac packages, to download from its page. The Rust it uses is the one in
+# rust-toolchain.toml.
 name: Build
 
 on:
@@ -16,31 +18,6 @@ permissions:
   contents: read
 
 jobs:
-#   build:
-#     runs-on: macos-latest
-#     steps:
-#       - uses: actions/checkout@v4
-#
-#       - name: Install the toolchain
-#         run: rustup toolchain install
-#
-#       - uses: Swatinem/rust-cache@v2
-#
-#       - name: Format
-#         run: cargo fmt --all --check
-#
-#       - name: Build
-#         run: cargo build --workspace
-#
-#       - name: Test
-#         run: cargo test --workspace
-#
-#       - name: Clippy
-#         run: cargo clippy --workspace --all-targets -- -D warnings
-#
-#       - name: Bundle the app
-#         run: make app
-
   # The app for Linux: its lints and tests, and what `make linux` packs, kept
   # with the run to download. On an old Ubuntu, as the program needs a glibc at
   # least as new as the one it was built with. The other crates are tested on
@@ -89,6 +66,45 @@ jobs:
         with:
           name: ecad-linux-x86_64
           path: build/ecad-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+  # The app for the Mac, packed by `make macos` and kept with the run to
+  # download. Only for main: pull requests are checked on Linux. The runner is
+  # Apple silicon, so the app is too.
+  macos:
+    if: github.event_name == 'push'
+    runs-on: macos-latest
+    env:
+      # LSMinimumSystemVersion in Resources/Info.plist.
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Package
+        run: make macos
+
+      # Opened as someone would: the app is beside the shortcut to Applications,
+      # its signature holds, and its program and library are there.
+      - name: Try the package
+        run: |
+          disk="$RUNNER_TEMP/disk"
+          hdiutil attach -readonly -nobrowse -mountpoint "$disk" build/ecad-macos-arm64.dmg
+          app="$disk/eCad.app"
+          test "$(readlink "$disk/Applications")" = /Applications
+          codesign --verify --deep --strict "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/eCad")" = arm64
+          test -d "$app/Contents/Resources/Library/Footprints"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ecad-macos-arm64
+          path: build/ecad-macos-arm64.dmg
+          if-no-files-found: error
 
   # The app for the browser (docs/web_plan.md), so a change that only builds
   # on a Mac shows up. On Linux, whose minutes cost less.

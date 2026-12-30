@@ -29,6 +29,7 @@ make run     # run the app (make run FILE=drawing.ecad to open one)
 make test    # unit and integration tests
 make check   # fmt, clippy and tests
 make app     # build eCad.app in the project folder (ad-hoc signed)
+make macos   # the same app, on a disk image: build/ecad-macos-<arch>.dmg
 make linux   # on Linux: build/ecad-linux-<arch>.tar.gz, with an installer
 make cover   # redraw docs/cover.png from the library
 make serve-web  # build eCad for the browser and serve it at localhost:8000

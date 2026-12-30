@@ -1,6 +1,7 @@
 //! eCad's Linux jobs, which our own machines on AWS run for each push to main
 //! and each pull request. `.github/workflows/build.yml` still builds the web
-//! app too, until both have agreed for a while, and is the only one with a Mac.
+//! app too, until both have agreed for a while, and is the only one with a Mac,
+//! where it packs the app for main.
 
 use std::process::ExitCode;
 

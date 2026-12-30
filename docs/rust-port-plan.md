@@ -1837,3 +1837,8 @@ Entries up to 2026-12-19 are in
 - `build.yml` has a `macos` job again, for pushes to main only: it packs the app, opens the disk image to check its signature, program and library, and keeps `ecad-macos-arm64.dmg` with the run. The `linux` job keeps `ecad-linux-x86_64.tar.gz` as before. Written, not run on GitHub yet.
 - `make macos` puts what `make app` builds on a plain disk image with `hdiutil`, beside a shortcut to Applications. The app is signed ad hoc, not notarised, so a downloaded copy has to be allowed in System Settings (`docs/using.md`). Apple silicon only.
 - No saved field.
+
+### 2026-12-31 — Packages on GitHub Releases
+
+- `build.yml`'s new `release` job puts the Linux and Mac packages on one GitHub release, `latest`, once both jobs pass on a push to main. Each push replaces the last one's files and moves the tag, so the links to download stay the same.
+- No saved field.

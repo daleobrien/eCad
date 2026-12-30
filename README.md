@@ -21,6 +21,12 @@ have left the repository; the port's decisions and the progress log are in
 [the progress log](docs/rust-port-plan.md), and what's next is in the
 [roadmap](docs/roadmap.md).
 
+## Download
+
+The newest build of main, for macOS on Apple silicon and for Linux, is in
+[Releases](https://github.com/daleobrien/eCad/releases/latest). How to install it is in
+[Using eCad](docs/using.md#on-a-mac).
+
 ## Quick start
 
 ```bash

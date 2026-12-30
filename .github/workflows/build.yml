@@ -1,7 +1,7 @@
 # The app for Linux and for the browser, on every push to main and every pull
-# request, and for the Mac on pushes to main. A run on main keeps the Linux and
-# Mac packages, to download from its page. The Rust it uses is the one in
-# rust-toolchain.toml.
+# request, and for the Mac on pushes to main. A push to main also
+# puts the Linux and Mac packages on the repository's Releases page. The Rust
+# it uses is the one in rust-toolchain.toml.
 name: Build
 
 on:
@@ -105,6 +105,41 @@ jobs:
           name: ecad-macos-arm64
           path: build/ecad-macos-arm64.dmg
           if-no-files-found: error
+
+  # Both packages on the one release, `latest`, for anyone to download: each
+  # push to main replaces them, once both are built and tried. The tag moves
+  # last, so it never names a build that isn't there.
+  release:
+    if: github.event_name == 'push'
+    needs: [linux, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ecad-*
+          path: packages
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          title="Newest build of main"
+          notes="Built from $GITHUB_SHA. ecad-macos-arm64.dmg is for macOS 14 or later on Apple silicon, and ecad-linux-x86_64.tar.gz for Linux. How to install them: https://github.com/$GITHUB_REPOSITORY/blob/main/docs/using.md#on-a-mac"
+          mac=packages/ecad-macos-arm64.dmg
+          linux=packages/ecad-linux-x86_64.tar.gz
+          test -f "$mac"
+          test -f "$linux"
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest "$mac" "$linux" --clobber
+            gh release edit latest --title "$title" --notes "$notes"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh release create latest "$mac" "$linux" --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          fi
 
   # The app for the browser (docs/web_plan.md), so a change that only builds
   # on a Mac shows up. On Linux, whose minutes cost less.

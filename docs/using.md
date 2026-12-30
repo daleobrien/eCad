@@ -2162,10 +2162,9 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 
 ## On a Mac
 
-Open `ecad-macos-arm64.dmg` (from `make macos`, or a build of main on GitHub:
-**Actions ▸ Build**, then **Artifacts** at the foot of the run, signed in to
-GitHub, which zips it) and drag eCad onto Applications. It needs macOS 14 or
-later, on Apple silicon.
+Download `ecad-macos-arm64.dmg` from [Releases](https://github.com/daleobrien/eCad/releases/latest),
+which has the newest build of main (or make it with `make macos`), open it and
+drag eCad onto Applications. It needs macOS 14 or later, on Apple silicon.
 
 Apple hasn't checked the app, so macOS won't open a downloaded copy at first.
 Try to open it once, then choose **Open Anyway** in **System Settings ▸ Privacy
@@ -2173,8 +2172,9 @@ Try to open it once, then choose **Open Anyway** in **System Settings ▸ Privac
 
 ## On Linux
 
-Unpack `ecad-linux-x86_64.tar.gz` (from `make linux`, or a build of main on
-GitHub, as for a Mac) where you want to keep it, and run `./install.sh` in its
+Download `ecad-linux-x86_64.tar.gz` from
+[Releases](https://github.com/daleobrien/eCad/releases/latest) (or make it with
+`make linux`), unpack it where you want to keep it, and run `./install.sh` in its
 folder. That adds eCad to your apps, for you alone, makes it what opens
 `.ecad` and `.ecadpart` files, and puts `ecad` in `~/.local/bin`.
 The program stays in the folder you unpacked. For a newer eCad, unpack it and

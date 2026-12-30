@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/cover.png" alt="Part of a schematic: an nRF54L15 wired to a resistor and LED, a push button, a decoupling capacitor and a header" width="100%">
+  <img src="docs/cover.png" alt="Part of a schematic: a XIAO nRF54LM20A board wired to a resistor and LED, a push button, a decoupling capacitor and a header" width="100%">
 </p>
 
 eCad is a rewrite of Octopus eCad, a schematic editor I wrote in Objective-C

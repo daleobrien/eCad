@@ -453,6 +453,8 @@ pub struct BoardOverlay<'a> {
     /// The footprint shape being drawn, and the layer it's on.
     pub draft_preview: Option<&'a Primitive>,
     pub draft_layer: FootprintLayer,
+    /// The user's text following the pointer, about to be dropped.
+    pub text_preview: Option<&'a ecad_core::board_text::BoardText>,
     /// Placements whose part is selected on the schematic, drawn as
     /// selected.
     pub linked: &'a HashSet<Uuid>,

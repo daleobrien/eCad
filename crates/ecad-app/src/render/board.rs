@@ -627,6 +627,7 @@ fn draw_parts(
         let face = (bs, near_face);
         draw_silk(view, footprint, placement, label, face, overlay, window);
     }
+    draw_own_texts(view, bs, near_face, overlay, window);
     for (placement, footprint) in placed() {
         draw_pads(
             view,
@@ -691,6 +692,44 @@ fn draw_silk(
     );
     let face = (spot.size, placement.is_bottom());
     draw_board_text(reference, spot.at, face, ink, bs, view, window);
+}
+
+/// The user's own text on one face, as it's made, the picked ones haloed,
+/// and the one following the pointer.
+fn draw_own_texts(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    near_face: bool,
+    overlay: &BoardOverlay,
+    window: &mut Window,
+) {
+    let placed = bs.board.texts.iter().map(|text| (text, 1.0));
+    for (text, strength) in placed.chain(overlay.text_preview.map(|text| (text, 0.6))) {
+        if (text.back == bs.seen_from_below()) != near_face {
+            continue;
+        }
+        if overlay.selection.contains(&text.id) {
+            let b = text.bounds();
+            let halo = Rect::from_corners(
+                bs.pt(Pt::new(b.x, b.y)),
+                bs.pt(Pt::new(b.max_x(), b.max_y())),
+            )
+            .inset(0.3);
+            fill_rect_model(view, halo, pick_color(0.12), window);
+            stroke_rect_model(view, halo, 1.0, pick_color(0.65), window);
+        }
+        let layer = BoardLayer::of_drawing(text.layer, text.back);
+        let Some(alpha) = overlay.shown.alpha(layer) else {
+            continue;
+        };
+        let color = bs.layer_drawing(text.layer, near_face, overlay.shown);
+        let color = faded(color, alpha * strength);
+        let width = view.len(text.pen() * bs.scale()).max(1.0);
+        for run in text.strokes() {
+            let pts: Vec<Pt> = run.flat().into_iter().map(|p| bs.pt(p)).collect();
+            stroke_track(&pts, width, color, view, window);
+        }
+    }
 }
 
 /// A part's pads on one face, with their holes: those the solder mask

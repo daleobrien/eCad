@@ -469,6 +469,9 @@ pub struct Board {
     /// [`crate::draft`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub drafts: Vec<crate::draft::BoardDraft>,
+    /// The user's own text (see [`crate::board_text`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub texts: Vec<crate::board_text::BoardText>,
     /// Copper layers: one of [`LAYER_COUNTS`].
     pub layer_count: u32,
     pub thickness: f64,
@@ -530,6 +533,7 @@ impl Default for Board {
             zones: Vec::new(),
             keepouts: Vec::new(),
             drafts: Vec::new(),
+            texts: Vec::new(),
             layer_count: 2,
             thickness: 1.6,
             copper_weight: "1 oz".to_string(),
@@ -623,8 +627,8 @@ impl Board {
         r.inset(Board::MARGIN)
     }
 
-    /// The area the placements, tracks and vias with these `ids` cover, in
-    /// board millimetres; `None` if none of them is on the board.
+    /// The area the placements, tracks, vias and texts with these `ids` cover,
+    /// in board millimetres; `None` if none of them is on the board.
     /// `footprint` finds a placement's footprint by name; one it can't find
     /// counts as a small square about the placement.
     pub fn bounds_of(
@@ -651,9 +655,12 @@ impl Board {
             .iter()
             .filter(|v| ids.contains(&v.id))
             .map(|v| around(v.at, v.diameter / 2.0));
+        let texts = self.texts.iter().filter(|t| ids.contains(&t.id));
+        let texts = texts.map(|t| t.bounds());
         placements
             .chain(tracks)
             .chain(vias)
+            .chain(texts)
             .reduce(|a, b| a.union(b))
     }
 

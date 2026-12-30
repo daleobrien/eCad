@@ -1823,3 +1823,11 @@ Entries up to 2026-12-19 are in
 - A lone text's details have Shape, to change one already placed: `Primitive::set_straight_text` keeps the middle of the words where it was.
 - Straight text has one handle, so dragging it can't bend it, and PDF and SVG exports turn it by its angle, as the sheet does.
 - No saved field: a straight text's `radius` is 0, as it always could be. Tests: `primitive/edit.rs`, `text_menu.rs`, `text_shape.rs`.
+
+### 2026-12-31 — Your own text on the board
+
+- **Aa** in the PCB toolbar (`ToolbarItem::BoardText`, `Tool::BoardText`) drops a text at a click, its words ready to type (`sheet_view/board_text.rs`). Its details have its words, layer, face, position, height, angle and shape. The sheet's Straight or Curved menu (`text_menu.rs`) serves both buttons.
+- Loose drawing on the board (`Board::drafts`) is a footprint being drawn and never reaches the Gerbers, so text that's made is kept apart, in `Board::texts` (`board_text.rs`). `BoardText::strokes` is what both the board view and the silkscreen Gerbers draw, by `gerber::bent_strokes`: each letter turned round the arc, its curves still true arcs.
+- Moving, turning, flipping and deleting go through `placement_edit.rs` and `rotate_drafts`. Design Check's Silkscreen on pads finds text over a pad. The server's `copper` lists texts and `delete` takes them; the examples' pictures draw them.
+- A footprint being edited has no text tool: only its pads and drawing would be kept.
+- Drawing revision 12: boards' `texts`. Tests: `board_text.rs`, `gerber/mod.rs`, `placement_edit.rs`, `tests/dfm.rs`, `tests/format.rs`, `sheet_view/board_text.rs`, `ecad-api/tests/editing.rs`.

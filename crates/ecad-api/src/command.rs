@@ -127,8 +127,8 @@ commands! {
     net => Net(NetArgs) -> NetInfo;
     /// The board's connections still to route, and how routable it looks.
     connections => Connections(Target) -> ConnectionList;
-    /// The board's tracks and vias with their nets, and its drafts: what
-    /// `delete` takes, by id.
+    /// The board's tracks and vias with their nets, its drafts and
+    /// its text: what `delete` takes, by id.
     copper => Copper(CopperArgs) -> CopperList;
     /// The pin and gate swaps that would leave the board's connections crossing
     /// less or shorter, and the whole board better once routed again, best
@@ -206,8 +206,8 @@ commands! {
     /// priority, pair, lengths, track width or clearance), or a net class's
     /// track width or clearance.
     set_net_property => SetNetProperty(SetNetPropertyArgs) -> Edited;
-    /// Delete tracks, vias and drafts, by the ids `copper` gives. A part leaves
-    /// the board only with the schematic's part.
+    /// Delete tracks, vias, drafts and text, by the ids `copper` gives. A part
+    /// leaves the board only with the schematic's part.
     delete => Delete(DeleteArgs) -> DeletedItems;
     /// Draw a track on one layer through the points given, on the net of the
     /// copper it starts (or ends) on. It goes exactly there: it's refused where

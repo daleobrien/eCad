@@ -9,8 +9,8 @@
 //! - **Sliver:** a piece of a pour thinner than the fab's narrowest track
 //!   (judged by twice its area over its perimeter, its width when long and
 //!   thin): it may peel off or not etch at all.
-//! - **Silkscreen on a pad:** a footprint's silkscreen line over a pad on
-//!   its face (its own or another part's): the fab clips it, or it gets in
+//! - **Silkscreen on a pad:** a footprint's silkscreen line, or the user's
+//!   own text, over a pad on its face (its own or another part's): the fab clips it, or it gets in
 //!   the way of the solder.
 //! - **Copper near the edge:** a track, pad or via closer to the board's
 //!   outline than the fab's edge clearance: routing the edge can cut it.
@@ -40,6 +40,7 @@ pub fn problems(
     let mut out = acid_traps(copper, drops, fills.unwrap_or_default());
     out.extend(near_edge(board, copper, limits.edge));
     out.extend(silk_on_pads(board, copper, footprints));
+    out.extend(text_on_pads(board, copper));
     if let Some(fills) = fills {
         out.extend(slivers(fills, limits.track));
     }
@@ -357,6 +358,48 @@ fn silk_on_pads(
                 key: Rule::SilkOnPad.key(format!("{}:{owner}", placement.id)),
             });
         }
+    }
+    out
+}
+
+/// The user's own silkscreen text over a pad, one problem for each text.
+fn text_on_pads(board: &Board, copper: &BoardCopper) -> Vec<Problem> {
+    let mut out = Vec::new();
+    for text in &board.texts {
+        if text.layer != FootprintLayer::Silk {
+            continue;
+        }
+        let half = text.pen() / 2.0;
+        let runs: Vec<Vec<Pt>> = text.strokes().iter().map(|run| run.flat()).collect();
+        let crossed = |pad: &&PadSite| {
+            pad_on(pad, text.back)
+                && pad.mask_grow.is_some()
+                && runs
+                    .iter()
+                    .flat_map(|run| run.windows(2))
+                    .any(|s| pad.distance_to_segment(s[0], s[1]) < half - 1e-6)
+        };
+        let pads: Vec<&PadSite> = copper.pads.iter().filter(crossed).collect();
+        let Some(first) = pads.first() else {
+            continue;
+        };
+        let more = match pads.len() {
+            1 => String::new(),
+            2 => " and another pad".to_string(),
+            n => format!(" and {} other pads", n - 1),
+        };
+        out.push(Problem {
+            tracks: Vec::new(),
+            error: false,
+            message: format!(
+                "The text “{}” runs over {} pad {}{more}, where it isn't printed",
+                text.text, first.reference, first.number
+            ),
+            at: first.center,
+            rule: Rule::SilkOnPad,
+            fix: None,
+            key: Rule::SilkOnPad.key(text.id.to_string()),
+        });
     }
     out
 }

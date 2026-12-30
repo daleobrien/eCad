@@ -13,6 +13,7 @@ mod board_input;
 mod board_layers;
 mod board_multi;
 mod board_route;
+mod board_text;
 mod bus_view;
 mod candidates_card;
 mod canvas_scene;

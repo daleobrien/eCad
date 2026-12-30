@@ -3,6 +3,7 @@
 use super::arrange_panel::ArrangeValue;
 use crate::render::TitleCell;
 use crate::text_edit::TextEdit;
+use ecad_core::board_text::BoardTextField;
 use ecad_core::copper_edit::CopperField;
 use ecad_core::draft_edit::DraftField;
 pub(crate) use ecad_core::part_edit::InspectorField;
@@ -304,6 +305,11 @@ pub(crate) enum EditTarget {
     DraftField {
         id: Uuid,
         field: DraftField,
+    },
+    /// A value of the user's own text on the board.
+    BoardText {
+        id: Uuid,
+        field: BoardTextField,
     },
     Shape {
         part: Uuid,

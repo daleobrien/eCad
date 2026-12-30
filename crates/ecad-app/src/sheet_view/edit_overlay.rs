@@ -74,6 +74,7 @@ impl SheetView {
             | EditTarget::Arrange { .. }
             | EditTarget::PartLocation { .. }
             | EditTarget::CopperField { .. }
+            | EditTarget::BoardText { .. }
             | EditTarget::DraftField { .. } => None,
             EditTarget::TitleField(field) => {
                 let r = title_cell(sheet, (*field).cell());

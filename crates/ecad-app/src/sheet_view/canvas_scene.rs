@@ -67,6 +67,7 @@ struct BoardScene {
     picked_pad: Option<ecad_core::net_highlight::PadRef>,
     draft_preview: Option<Primitive>,
     draft_layer: ecad_core::FootprintLayer,
+    text_preview: Option<ecad_core::board_text::BoardText>,
     route: RouteScene,
     topo: Option<Rc<topo_preview::TopoGhost>>,
     /// The pours as last filled, and how strongly they show.
@@ -349,6 +350,7 @@ impl SheetView {
             picked_pad: self.pcb.pad,
             draft_preview: self.draft_preview(),
             draft_layer: self.draft.layer,
+            text_preview: self.board_text_preview(),
             route,
             topo,
             fills,
@@ -541,6 +543,7 @@ impl BoardScene {
             lit_copper: &self.lit.copper,
             draft_preview: self.draft_preview.as_ref(),
             draft_layer: self.draft_layer,
+            text_preview: self.text_preview.as_ref(),
             linked: &self.linked,
             endless,
             track_edit: self.track_edit,

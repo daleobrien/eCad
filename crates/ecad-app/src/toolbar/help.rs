@@ -45,9 +45,9 @@ impl ToolbarItem {
             ToolbarItem::Pour => "Draw a copper pour: click its corners; click the first to close.",
             ToolbarItem::Layer => "The copper layer new tracks go on. L steps through them.",
             ToolbarItem::OtherSide => {
-                "Move the selected footprints to the other face of the board."
+                "Move the selected footprints and text to the other face of the board."
             }
-            ToolbarItem::DeleteCopper => "Delete the selected tracks and vias.",
+            ToolbarItem::DeleteCopper => "Delete the selected tracks, vias and text.",
             ToolbarItem::BoardSettings => {
                 "The board's settings: its size, scale, copper layers and manufacturing details."
             }
@@ -60,6 +60,9 @@ impl ToolbarItem {
             ToolbarItem::Check => {
                 "Check the design: open pins, clashing outputs, unpowered parts, and on the \
                  board, spacing, unrouted nets and overlapping parts."
+            }
+            ToolbarItem::BoardText => {
+                "Click to put text on the board, printed on its silkscreen. Hold the button, or right-click it, to choose straight or curved."
             }
             ToolbarItem::DraftPad(PadKind::Smd) => {
                 "Drop surface-mount pads, for a new footprint: copper on one face, no \

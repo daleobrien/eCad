@@ -277,6 +277,19 @@ fn a_draft_is_listed_with_its_number_and_deleted() {
 }
 
 #[test]
+fn text_on_the_board_is_listed_and_deleted() {
+    let mut drawing = crossed("text-from").saved();
+    let text = ecad_core::board_text::BoardText::new("eCad", Pt::new(10.0, 2.0));
+    board_mut(&mut drawing).texts.push(text);
+    let mut board = Board::of("text", &drawing);
+    let list = rows(&mut board);
+    assert_eq!(list.texts.len(), 1);
+    assert_eq!(list.texts[0].text, "eCad");
+    let deleted: DeletedItems = board.edit("delete", json!({"ids": [list.texts[0].id]}));
+    assert_eq!((deleted.drafts, deleted.texts), (0, 1));
+}
+
+#[test]
 fn a_nets_copper_is_removed_and_the_board_trimmed_only_when_asked() {
     let mut board = routed("remove");
     // A stub on /A that joins nothing.

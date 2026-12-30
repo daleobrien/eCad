@@ -2,6 +2,7 @@
 //! tracks, vias, the board outline and band selection.
 
 use super::*;
+use ecad_core::board_text::BoardTextField;
 
 impl SheetView {
     pub(crate) fn board_mouse_down(
@@ -98,6 +99,37 @@ impl SheetView {
                 self.pcb.drag = BoardDrag::Move {
                     start: bp,
                     reference,
+                    applied: Pt::ORIGIN,
+                    recorded: false,
+                    pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
+                };
+            }
+            cx.notify();
+            return;
+        }
+        if let Some(id) = self.board_text_at(bp) {
+            if ev.click_count >= 2 && !toggling {
+                self.pcb.selection = HashSet::from([id]);
+                self.show_properties();
+                self.start_board_text_edit(id, BoardTextField::Words, cx);
+                return;
+            }
+            if toggling {
+                if !self.pcb.selection.remove(&id) {
+                    self.pcb.selection.insert(id);
+                }
+                self.pcb.drag = BoardDrag::Idle;
+            } else {
+                if !self.pcb.selection.contains(&id) {
+                    self.pcb.selection = HashSet::from([id]);
+                }
+                self.show_properties();
+                let texts = self.board_ref().map(|board| &board.texts);
+                self.pcb.drag = BoardDrag::Move {
+                    start: bp,
+                    reference: texts
+                        .and_then(|texts| texts.iter().find(|t| t.id == id))
+                        .map_or(bp, |t| t.at),
                     applied: Pt::ORIGIN,
                     recorded: false,
                     pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
@@ -248,7 +280,7 @@ impl SheetView {
                 recorded,
                 pitch: drag_pitch,
             } => {
-                // Drafts move on the fine footprint grid, footprints on the
+                // Drafts and texts move on the fine footprint grid, footprints on the
                 // board's.
                 let pitch = if drag_pitch < 0.1 {
                     if ev.modifiers.alt {
@@ -321,12 +353,13 @@ impl SheetView {
                     }
                 }
                 if let Some(board) = self.board_ref() {
-                    for draft in &board.drafts {
-                        let b = draft.bounds();
+                    let drafts = board.drafts.iter().map(|d| (d.id, d.bounds()));
+                    let texts = board.texts.iter().map(|t| (t.id, t.bounds()));
+                    for (id, b) in drafts.chain(texts) {
                         if band.contains(Pt::new(b.x, b.y))
                             && band.contains(Pt::new(b.max_x(), b.max_y()))
                         {
-                            ids.insert(draft.id);
+                            ids.insert(id);
                         }
                     }
                 }

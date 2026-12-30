@@ -196,6 +196,9 @@ impl SheetView {
         if let Some(tool) = self.draft_tool_details(cx) {
             content = content.child(tool);
         }
+        if let Some(tool) = self.board_text_tool_details(cx) {
+            content = content.child(tool);
+        }
         let keepout = (picked == 0)
             .then(|| self.picked_keepout_details(board, cx))
             .flatten();
@@ -236,6 +239,9 @@ impl SheetView {
             content = content.child(section);
         }
         if let Some(section) = self.draft_details(board, cx) {
+            content = content.child(section);
+        }
+        if let Some(section) = self.board_text_details(board, cx) {
             content = content.child(section);
         }
         // Last, so nothing above it moves as its numbers change.

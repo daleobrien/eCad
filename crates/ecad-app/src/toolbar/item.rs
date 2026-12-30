@@ -73,6 +73,8 @@ pub(crate) enum ToolbarItem {
     ViewFromBelow,
     /// Check the design's connections; the problems show in the inspector.
     Check,
+    /// Put text of the user's own on the board, to be made with it.
+    BoardText,
     /// Drop pads of a kind on the board, for a new footprint.
     DraftPad(PadKind),
     /// Drop a grid of pads (a header, a row of an IC's pins).
@@ -127,6 +129,7 @@ impl ToolbarItem {
             ToolbarItem::Layers,
             ToolbarItem::ViewFromBelow,
             ToolbarItem::Check,
+            ToolbarItem::BoardText,
             ToolbarItem::DraftPad(PadKind::Smd),
             ToolbarItem::DraftPad(PadKind::ThroughHole),
             ToolbarItem::DraftPad(PadKind::Hole),
@@ -181,6 +184,7 @@ impl ToolbarItem {
             ToolbarItem::Layers => "layers",
             ToolbarItem::ViewFromBelow => "view-from-below",
             ToolbarItem::Check => "check",
+            ToolbarItem::BoardText => "board-text",
             ToolbarItem::DraftPad(PadKind::Smd) => "pad-smd",
             ToolbarItem::DraftPad(PadKind::ThroughHole) => "pad-through-hole",
             ToolbarItem::DraftPad(PadKind::Hole) => "pad-hole",
@@ -226,6 +230,7 @@ impl ToolbarItem {
             ToolbarItem::ViewFromBelow => "View from Below",
             ToolbarItem::Check => "Check Connections",
             ToolbarItem::SavePart => "Save Part…",
+            ToolbarItem::BoardText => "Text on the Board",
             ToolbarItem::DraftShape(kind) => match kind {
                 PrimitiveKind::Line => "Draw a Line (footprint layer)",
                 PrimitiveKind::Rectangle => "Draw a Rectangle (footprint layer)",
@@ -263,6 +268,7 @@ impl ToolbarItem {
             ToolbarItem::Layers => Icon::Layers,
             ToolbarItem::ViewFromBelow => Icon::FromBelow,
             ToolbarItem::Check => Icon::Check,
+            ToolbarItem::BoardText => Icon::Text,
             ToolbarItem::DraftPad(PadKind::Smd) => Icon::PadSmd,
             ToolbarItem::DraftPad(PadKind::ThroughHole) => Icon::PadThrough,
             ToolbarItem::DraftPad(PadKind::Hole) => Icon::Hole,
@@ -303,6 +309,7 @@ impl ToolbarItem {
                 | ToolbarItem::BoardSettings
                 | ToolbarItem::Layers
                 | ToolbarItem::ViewFromBelow
+                | ToolbarItem::BoardText
                 | ToolbarItem::DraftPad(_)
                 | ToolbarItem::DraftGrid
                 | ToolbarItem::DraftShape(_)

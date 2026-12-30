@@ -18,8 +18,14 @@ const ACTIVE_BG: u32 = palette::ACTIVE_BG;
 const HOVER_BG: u32 = palette::HOVER_BG;
 const EDGE: u32 = palette::BORDER_TOOLBAR;
 
-/// The Aa button, which has a menu.
-const TEXT: ToolbarItem = ToolbarItem::Place(PrimitiveKind::Text);
+/// Whether `item` is an Aa button, the sheet's or the board's, which has a
+/// menu.
+fn is_text(item: ToolbarItem) -> bool {
+    matches!(
+        item,
+        ToolbarItem::Place(PrimitiveKind::Text) | ToolbarItem::BoardText
+    )
+}
 
 /// Which toolbar pop-up is open.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -163,7 +169,7 @@ impl SheetView {
             (true, true) => ACTIVE,
             (true, false) => INK,
         };
-        let menu_open = item == TEXT && self.toolbar_popup == Some(ToolbarPopup::TextShape);
+        let menu_open = is_text(item) && self.toolbar_popup == Some(ToolbarPopup::TextShape);
         let mut button = div()
             .id(item.id())
             .w(px(TOOLBAR_BUTTON_W))
@@ -183,8 +189,8 @@ impl SheetView {
         if state.active {
             button = button.bg(rgb(ACTIVE_BG));
         }
-        if item == TEXT {
-            return self.text_button(button, cx);
+        if is_text(item) && state.enabled {
+            return self.text_button(item, button, cx);
         }
         if state.enabled {
             let view = cx.entity().downgrade();
@@ -205,13 +211,20 @@ impl SheetView {
 
     /// The Aa button: a click places text, and holding it down or
     /// right-clicking opens its menu, which the mark in its corner stands for.
-    fn text_button(&self, button: Stateful<Div>, cx: &mut Context<Self>) -> AnyElement {
+    fn text_button(
+        &self,
+        item: ToolbarItem,
+        button: Stateful<Div>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let view = cx.entity().downgrade();
         let button = button
             .hover(|style| style.bg(rgb(HOVER_BG)))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, _ev: &MouseDownEvent, _window, cx| this.press_text_button(cx)),
+                cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+                    this.press_text_button(item, cx)
+                }),
             )
             .on_mouse_up(
                 MouseButton::Left,
@@ -226,7 +239,7 @@ impl SheetView {
                 cx.listener(|this, _ev: &MouseDownEvent, _window, cx| this.open_text_menu(cx)),
             )
             .on_a11y_action(gpui::AccessibleAction::Click, move |_, _window, cx| {
-                let _ = view.update(cx, |this, cx| this.perform(TEXT, cx));
+                let _ = view.update(cx, |this, cx| this.perform(item, cx));
             });
         div()
             .relative()

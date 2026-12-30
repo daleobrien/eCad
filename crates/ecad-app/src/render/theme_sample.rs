@@ -260,6 +260,7 @@ pub(crate) fn paint_theme_sample(
         lit_copper: &sample.no_items,
         draft_preview: None,
         draft_layer: FootprintLayer::Silk,
+        text_preview: None,
         linked: &sample.no_items,
         endless: None,
         track_edit: None,

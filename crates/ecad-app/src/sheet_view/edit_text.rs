@@ -87,6 +87,9 @@ impl SheetView {
                 EditTarget::CopperField { id, field } => {
                     this.commit_copper_field(id, field, &buffer)
                 }
+                EditTarget::BoardText { id, field } => this
+                    .board_mut()
+                    .is_some_and(|board| field.apply(board, id, &buffer)),
                 EditTarget::DraftField { id, field } => this.commit_draft_field(id, field, &buffer),
                 EditTarget::PlacementField { id, field } => {
                     this.commit_placement_field(id, field, buffer.trim())

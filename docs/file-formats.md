@@ -92,6 +92,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 9 | Pads' `clearance`, in `footprints` and the board's loose pads. An app from before keeps it, but holds copper to the nets' gaps. |
 | Drawing (version 3) | 10 | Placements' `hide_reference` and `hide_value`. An app from before keeps them, but shows and prints both. |
 | Drawing (version 3) | 11 | `unpaired`. An app from before keeps it, but still swaps the pins of those parts together. |
+| Drawing (version 3) | 12 | Boards' `texts`. An app from before keeps them, but doesn't show or print them. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -294,6 +295,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `fab_limits` | The minimums for a `"custom"` fab, in mm: narrowest `track`, least `gap`, smallest plated `drill` and `via_diameter`, least `ring` round a plated hole, `hole_gap`, `pad_gap`, `via_gap` (via to track), `hole_track` (plated hole to track), `bare_hole` (an unplated hole to any copper; missing when it's `hole_track`), `plated_hole` (a plated hole's edge, a pad's or a via's, to other nets' copper; missing when only its ring's gap counts) and `edge` (copper to a routed edge). |
 | `layer_count` | 1, 2, 4, 6 … 32. |
 | `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |
+| `texts` | The user's own text on the board: each an `id`, its `text`, where the middle of the words is (`at`, board millimetres), its `rotation` (radians anticlockwise seen from above; missing for none), `size` (a capital's height, mm; 1 if missing), `radius` (the arc it follows, mm: more than 0 arched over the arc's centre, less hung below it; missing when straight), `layer` (`"silk"` if missing, or as a footprint's; only the silkscreen is made) and `back: true` on the bottom, where it's mirrored before it is turned. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
 | `vias_in_pads` | Written only as `false`: the router keeps its vias out of pads of their own net. Vias already there, or put there by hand, stay. |
 | `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, and sharp corners between a net's copper filled, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. |

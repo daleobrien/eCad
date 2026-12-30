@@ -126,7 +126,8 @@ impl SheetView {
             ToolbarItem::NoConnect => ItemState::active_if(self.tool == Tool::NoConnect),
             ToolbarItem::Rotate => {
                 if self.toolbar_context() == ToolbarContext::Pcb {
-                    ItemState::enabled_if(self.selected_placements() + self.selected_drafts() > 0)
+                    let loose = self.selected_drafts() + self.selected_board_texts();
+                    ItemState::enabled_if(self.selected_placements() + loose > 0)
                 } else {
                     ItemState::enabled_if(selected)
                 }
@@ -144,7 +145,9 @@ impl SheetView {
                 ItemState::enabled_if(!self.tool.route_points().is_empty())
             }
             ToolbarItem::Via => ItemState::active_if(self.tool.is_via()),
-            ToolbarItem::OtherSide => ItemState::enabled_if(self.selected_placements() > 0),
+            ToolbarItem::OtherSide => {
+                ItemState::enabled_if(self.selected_placements() + self.selected_board_texts() > 0)
+            }
             ToolbarItem::DeleteCopper => {
                 let copper = self.pcb.selection.len() - self.selected_placements();
                 ItemState::enabled_if(copper > 0)
@@ -157,6 +160,9 @@ impl SheetView {
             }
             ToolbarItem::Check => ItemState::active_if(self.activity_open(Activity::Check)),
             ToolbarItem::ViewFromBelow => ItemState::active_if(self.pcb.from_below),
+            // A footprint being edited keeps only its pads and drawing.
+            ToolbarItem::BoardText if self.library_edit.is_some() => ItemState::enabled_if(false),
+            ToolbarItem::BoardText => ItemState::active_if(self.tool.is_board_text()),
             ToolbarItem::DraftPad(kind) => {
                 ItemState::active_if(self.tool.draft() == Some(DraftTool::Pad(kind)))
             }
@@ -267,6 +273,7 @@ impl SheetView {
                 }
             }
             ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),
+            ToolbarItem::BoardText => self.toggle_board_text_tool(cx),
             ToolbarItem::DraftPad(kind) => self.toggle_draft_tool(DraftTool::Pad(kind), cx),
             ToolbarItem::DraftGrid => self.toggle_draft_tool(DraftTool::Grid, cx),
             ToolbarItem::DraftShape(kind) => self.toggle_draft_tool(DraftTool::Shape(kind), cx),

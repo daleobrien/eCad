@@ -719,6 +719,28 @@ fn version_three_revision_eleven_keeps_parts_not_to_pair() {
 }
 
 #[test]
+fn version_three_revision_twelve_keeps_the_boards_text() {
+    let texts = |drawing: &Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.as_ref().unwrap().texts.clone()
+    };
+    let drawing = round_trips("drawing-v3-r12.json");
+    let [straight, bent] = &texts(&drawing)[..] else {
+        panic!("two texts");
+    };
+    assert_eq!((straight.text.as_str(), straight.size), ("eCad v1.2", 1.5));
+    assert!(straight.is_straight() && !straight.back);
+    assert_eq!((bent.radius, bent.back), (-6.0, true));
+    // What's usual isn't written, and a board from before has none.
+    let saved = serde_json::to_value(straight).unwrap();
+    for usual in ["rotation", "radius", "back"] {
+        assert!(saved.get(usual).is_none(), "{usual}");
+    }
+    let older = read_drawing(&fixture("drawing-v3-r11.json")).unwrap();
+    assert!(texts(&older).is_empty());
+}
+
+#[test]
 fn footprint_revision_three_keeps_a_pads_own_clearance() {
     use ecad_core::document::{read_footprint, write_footprint};
     let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();

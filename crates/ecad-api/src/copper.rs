@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use ecad_core::board_text::BoardText;
 use ecad_core::connections::Routability;
 use ecad_core::derived::Derived;
 use ecad_core::draft::{BoardDraft, DraftItem};
@@ -67,6 +68,7 @@ pub(crate) fn copper(
     let tracks = board.tracks.iter().filter(|t| wanted(&t.id));
     let vias = board.vias.iter().filter(|v| wanted(&v.id));
     let drafts = board.drafts.iter().filter(|_| only.is_none());
+    let texts = board.texts.iter().filter(|_| only.is_none());
     Ok(CopperList {
         revision: session.revision,
         tracks: tracks
@@ -90,6 +92,7 @@ pub(crate) fn copper(
             })
             .collect(),
         drafts: drafts.map(draft_row).collect(),
+        texts: texts.map(text_row).collect(),
     })
 }
 
@@ -116,6 +119,15 @@ fn draft_row(draft: &BoardDraft) -> DraftRow {
             DraftItem::Pad(pad) => Some(pad.number),
             DraftItem::Graphic(_) => None,
         },
+        bounds: [bounds.x, bounds.y, bounds.max_x(), bounds.max_y()],
+    }
+}
+
+fn text_row(text: &BoardText) -> TextRow {
+    let bounds = text.bounds();
+    TextRow {
+        id: text.id.to_string(),
+        text: text.text.clone(),
         bounds: [bounds.x, bounds.y, bounds.max_x(), bounds.max_y()],
     }
 }

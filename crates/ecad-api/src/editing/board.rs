@@ -139,6 +139,7 @@ impl Api {
             tracks: deleted.tracks,
             vias: deleted.vias,
             drafts: deleted.drafts,
+            texts: deleted.texts,
         })
     }
 
@@ -280,7 +281,7 @@ fn off_board(drawing: &Drawing, ids: &HashSet<Uuid>) -> ApiResult<Vec<String>> {
         .collect())
 }
 
-/// The tracks, vias and drafts with `ids`, each of them on the board.
+/// The tracks, vias, drafts and texts with `ids`, each of them on the board.
 fn item_ids(drawing: &Drawing, ids: &[String]) -> ApiResult<HashSet<Uuid>> {
     if ids.is_empty() {
         return Err(ApiError::bad_argument("`ids` is empty: give one or more"));
@@ -289,6 +290,7 @@ fn item_ids(drawing: &Drawing, ids: &[String]) -> ApiResult<HashSet<Uuid>> {
     let known: HashSet<Uuid> = (board.tracks.iter().map(|t| t.id))
         .chain(board.vias.iter().map(|v| v.id))
         .chain(board.drafts.iter().map(|d| d.id))
+        .chain(board.texts.iter().map(|t| t.id))
         .collect();
     let mut found = HashSet::new();
     for text in ids {

@@ -51,11 +51,16 @@ fn piece(from: Pt, to: Pt, bend: f64) -> Piece {
     }
 }
 
-/// `text` as strokes in board millimetres, centred on `center`, `size`
-/// millimetres tall; when `mirrored`, turned left for right, as text on the
-/// bottom face is seen from above (and as the Gerber draws it). A character
-/// the font lacks takes no ink.
-pub fn silk_strokes(text: &str, size: f64, center: Pt, mirrored: bool) -> Vec<ArcPath> {
+/// A letter's strokes, and where along the words its middle is.
+struct Letter {
+    along: f64,
+    strokes: Vec<ArcPath>,
+}
+
+/// The letters of `text`, `size` millimetres tall, about the middle of the
+/// words, and how wide they are together. A character the font lacks takes no
+/// ink.
+fn letters(text: &str, size: f64) -> (Vec<Letter>, f64) {
     let scale = size / CAP_HEIGHT;
     let mut placed = Vec::new();
     let mut pen = 0.0;
@@ -71,34 +76,71 @@ pub fn silk_strokes(text: &str, size: f64, center: Pt, mirrored: bool) -> Vec<Ar
         }
         pen += f64::from(LETTER_SPACING);
     }
+    if placed.is_empty() {
+        return (Vec::new(), 0.0);
+    }
 
     let middle = (ink.0 + ink.1) / 2.0;
-    let side = if mirrored { -scale } else { scale };
-    let mut out = Vec::new();
-    for (pen, glyph) in placed {
-        let place = |x: i16, y: i16| {
+    let letters = placed.into_iter().map(|(pen, glyph)| {
+        let place = |(x, y, _): (i16, i16, i16)| {
             Pt::new(
-                center.x + (pen + f64::from(x) - middle) * side,
-                center.y + (f64::from(y) - CAP_HEIGHT / 2.0) * scale,
+                (pen + f64::from(x) - middle) * scale,
+                (f64::from(y) - CAP_HEIGHT / 2.0) * scale,
             )
         };
-        for stroke in glyph.strokes {
-            let pieces: Vec<Piece> = stroke
-                .windows(2)
-                .map(|pair| {
-                    let (x, y, bend) = pair[0];
-                    let bend = f64::from(if mirrored { -bend } else { bend });
-                    piece(place(x, y), place(pair[1].0, pair[1].1), bend)
+        let strokes = glyph.strokes.iter().filter(|stroke| stroke.len() > 1);
+        Letter {
+            along: (pen + f64::from(glyph.left + glyph.right) / 2.0 - middle) * scale,
+            strokes: strokes
+                .map(|stroke| ArcPath {
+                    start: place(stroke[0]),
+                    pieces: stroke
+                        .windows(2)
+                        .map(|pair| piece(place(pair[0]), place(pair[1]), f64::from(pair[0].2)))
+                        .collect(),
                 })
-                .collect();
-            if !pieces.is_empty() {
-                let (x, y, _) = stroke[0];
-                out.push(ArcPath {
-                    start: place(x, y),
-                    pieces,
-                });
-            }
+                .collect(),
         }
+    });
+    (letters.collect(), (ink.1 - ink.0) * scale)
+}
+
+/// `text` as strokes in board millimetres, centred on `center`, `size`
+/// millimetres tall; when `mirrored`, turned left for right, as text on the
+/// bottom face is seen from above (and as the Gerber draws it). A character
+/// the font lacks takes no ink.
+pub fn silk_strokes(text: &str, size: f64, center: Pt, mirrored: bool) -> Vec<ArcPath> {
+    let side = if mirrored { -1.0 } else { 1.0 };
+    let place = |p: Pt| Pt::new(center.x + p.x * side, center.y + p.y);
+    let (letters, _) = letters(text, size);
+    letters
+        .iter()
+        .flat_map(|letter| &letter.strokes)
+        .map(|stroke| stroke.placed(place))
+        .collect()
+}
+
+/// How wide `text` is, `size` millimetres tall.
+pub fn text_width(text: &str, size: f64) -> f64 {
+    letters(text, size).1
+}
+
+/// `text` as strokes about its middle, `size` millimetres tall, along an arc
+/// of `radius`: arched over the arc's centre, hung below it when `radius` is
+/// negative, and straight when it's 0. Each letter is turned, not bent.
+pub fn bent_strokes(text: &str, size: f64, radius: f64) -> Vec<ArcPath> {
+    let (letters, _) = letters(text, size);
+    let mut out = Vec::new();
+    for Letter { along, strokes } in letters {
+        if radius == 0.0 {
+            out.extend(strokes);
+            continue;
+        }
+        let turn = -along / radius;
+        let center = Pt::new(0.0, -radius);
+        // Stood at the top of the arc, then taken round it.
+        let place = |p: Pt| Pt::new(p.x - along, p.y).rotated(turn, center);
+        out.extend(strokes.iter().map(|stroke| stroke.placed(place)));
     }
     out
 }

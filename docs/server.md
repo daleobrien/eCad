@@ -157,7 +157,7 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Reading | `nets` | The nets and how many pins each joins. |
 | Reading | `net` | One net: its pins, class, limits and track width. |
 | Reading | `connections` | The connections still to route, and how routable the board is. |
-| Reading | `copper` | The tracks, vias and drafts, with ids. |
+| Reading | `copper` | The tracks, vias, drafts and text, with ids. |
 | Reading | `swaps` | The pin and gate swaps that leave the whole board better, with their keys. |
 | Reading | `text_form` | The drawing in its readable text form. |
 | Reading | `diff` | What changed against an older drawing file. |
@@ -177,7 +177,7 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Edits | `flip_part` | Put parts on the other side, or a given side. |
 | Edits | `set_field` | Set a part's reference, value, footprint and so on. |
 | Edits | `set_net_property` | Set a net's or a net class's properties. |
-| Edits | `delete` | Delete tracks, vias and drafts by id. |
+| Edits | `delete` | Delete tracks, vias, drafts and text by id. |
 | Edits | `add_track` | Draw a track through points on one layer. |
 | Edits | `remove_copper` | Remove some nets' copper, or trim dead copper. |
 | Edits | `swap_pins` | Make a swap `swaps` suggests, by its key, and lay its routes too if asked. |

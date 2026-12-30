@@ -11,6 +11,7 @@ pub mod band;
 pub mod blocks;
 pub mod board;
 pub mod board_copper;
+pub mod board_text;
 pub mod bom;
 pub mod bus;
 pub mod calc;

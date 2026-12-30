@@ -16,7 +16,7 @@ const PITCHES: [f64; 12] = [
     0.4, 0.5, 0.65, 0.8, 1.0, 1.27, 2.0, 2.54, 3.5, 3.81, 5.0, 5.08,
 ];
 
-fn layer_choices() -> Vec<Choice<FootprintLayer>> {
+pub(super) fn layer_choices() -> Vec<Choice<FootprintLayer>> {
     vec![
         Choice::text("Silk", FootprintLayer::Silk).tip("Silkscreen, printed on the board"),
         Choice::text("Fab", FootprintLayer::Fab).tip("The part's outline, for assembly"),
@@ -26,7 +26,7 @@ fn layer_choices() -> Vec<Choice<FootprintLayer>> {
     ]
 }
 
-fn face_choices() -> Vec<Choice<bool>> {
+pub(super) fn face_choices() -> Vec<Choice<bool>> {
     vec![Choice::text("Top", false), Choice::text("Bottom", true)]
 }
 
@@ -99,35 +99,40 @@ impl SheetView {
                     ));
             }
             DraftTool::Shape(_) => {
-                // The same layer as the Layers card's active drawing layer.
-                let layer = stepped(
-                    cx,
-                    "draft-layer",
-                    layer_choices(),
-                    self.draft.layer,
-                    |this, layer, cx| {
-                        let back = this.draft.back;
-                        this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
-                        cx.notify();
-                    },
-                );
-                let face = chooser(
-                    cx,
-                    "draft-face",
-                    face_choices(),
-                    self.draft.back,
-                    |this, back, cx| {
-                        let layer = this.draft.layer;
-                        this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
-                        cx.notify();
-                    },
-                );
-                content = content
-                    .child(detail_row("Layer", layer))
-                    .child(detail_row("Face", face));
+                content = self.draw_on_rows(content, cx);
             }
         }
         Some(content)
+    }
+
+    /// `content` with the layer and face to draw on: the same as the Layers
+    /// card's active drawing layer.
+    pub(super) fn draw_on_rows(&self, content: Div, cx: &mut Context<Self>) -> Div {
+        let layer = stepped(
+            cx,
+            "draft-layer",
+            layer_choices(),
+            self.draft.layer,
+            |this, layer, cx| {
+                let back = this.draft.back;
+                this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
+                cx.notify();
+            },
+        );
+        let face = chooser(
+            cx,
+            "draft-face",
+            face_choices(),
+            self.draft.back,
+            |this, back, cx| {
+                let layer = this.draft.layer;
+                this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
+                cx.notify();
+            },
+        );
+        content
+            .child(detail_row("Layer", layer))
+            .child(detail_row("Face", face))
     }
 
     /// The details of one selected draft, if one is selected on its own.

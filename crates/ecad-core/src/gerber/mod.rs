@@ -2,7 +2,8 @@
 //! layers, an Excellon drill file, and the assembly files (positions + BOM,
 //! with LCSC numbers from `lcsc.rs`).
 //!
-//! Silkscreen text (the footprints' own, as the board view shows it) is
+//! Silkscreen text (the footprints' own, as the board view shows it, and the
+//! user's own, `board_text.rs`) is
 //! drawn with a stroke font (`font.rs`), mirrored on the bottom face. Its
 //! curves, circles, arcs and the corners of round-cornered pads are true
 //! arcs (`path.rs`), as are a board's rounded track corners. None of it is
@@ -14,7 +15,7 @@ mod lcsc;
 mod manufacturing;
 mod path;
 mod writer;
-pub use self::font::silk_strokes;
+pub use self::font::{bent_strokes, silk_strokes, text_width};
 pub use self::manufacturing::*;
 pub(crate) use self::path::*;
 pub(crate) use self::writer::*;
@@ -298,6 +299,39 @@ mod tests {
         assert_eq!(draws(&[Value], true, true), bare);
         // The footprint's own words stay.
         assert!(draws(&[User], true, true) > bare);
+    }
+
+    #[test]
+    fn the_boards_own_text_is_made() {
+        use crate::board_text::BoardText;
+        let mut text = BoardText::new("eCad", Pt::new(20.0, 20.0));
+        let silk = |text: &BoardText| {
+            let mut drawing = sample_drawing();
+            let board = drawing.pages[0].board.as_mut().unwrap();
+            board.texts.push(text.clone());
+            let output = manufacturing(&drawing, &HashMap::new(), "test").expect("output");
+            ["test-F_SilkS.gbr", "test-B_SilkS.gbr"].map(|name| {
+                let file = output.files.iter().find(|(n, _)| n == name);
+                file.map(|(_, text)| text.clone()).unwrap_or_default()
+            })
+        };
+        // Drawn as on screen, straight or curved, on the face it's on.
+        for (radius, back) in [(0.0, false), (5.0, false), (-5.0, true)] {
+            (text.radius, text.back) = (radius, back);
+            let [top, bottom] = silk(&text);
+            let (on, off) = if back { (bottom, top) } else { (top, bottom) };
+            assert!(!off.contains("D01*"));
+            assert_eq!(on.matches("D02*").count(), text.strokes().len());
+            for path in text.strokes() {
+                let start = path.start;
+                let micro = |v: f64| (v * 1e6).round() as i64;
+                let move_to = format!("X{}Y{}D02*", micro(start.x), micro(start.y));
+                assert!(on.contains(&move_to), "{move_to}");
+            }
+        }
+        // A note isn't printed.
+        text.layer = FootprintLayer::User;
+        assert!(silk(&text).iter().all(|file| !file.contains("D01*")));
     }
 
     #[test]

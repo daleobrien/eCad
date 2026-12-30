@@ -116,6 +116,14 @@ pub fn draw(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Resul
         }
     }
 
+    for text in &board.texts {
+        if !text.back && text.layer == FootprintLayer::Silk {
+            for run in text.strokes() {
+                line(&mut svg, &path(&run.flat()), SILK, text.pen());
+            }
+        }
+    }
+
     // Over the silkscreen, which isn't printed on pads.
     let copper = BoardCopper::new(drawing, footprints);
     for pad in copper.pads.iter().filter(|p| !p.unplated && !p.bottom) {

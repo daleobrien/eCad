@@ -525,14 +525,15 @@ pub struct HistoryInfo {
     pub redo: usize,
 }
 
-/// The board's copper, and its drafts: loose pads and lines of a footprint
-/// being drawn.
+/// The board's copper, its drafts (loose pads and lines of a footprint
+/// being drawn), and the text put on it.
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CopperList {
     pub revision: u64,
     pub tracks: Vec<TrackRow>,
     pub vias: Vec<ViaRow>,
     pub drafts: Vec<DraftRow>,
+    pub texts: Vec<TextRow>,
 }
 
 /// A track.
@@ -561,6 +562,16 @@ pub struct ViaRow {
     pub drill: f64,
     /// The copper layers it's on.
     pub layers: Vec<String>,
+}
+
+/// Text put on the board.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct TextRow {
+    /// For `delete`.
+    pub id: String,
+    pub text: String,
+    /// Left, bottom, right, top.
+    pub bounds: [f64; 4],
 }
 
 /// A loose pad or line.
@@ -679,6 +690,7 @@ pub struct DeletedItems {
     pub tracks: usize,
     pub vias: usize,
     pub drafts: usize,
+    pub texts: usize,
 }
 
 /// What `remove_copper` took.

@@ -644,10 +644,10 @@
       },
       "CopperArgs": {
         "additionalProperties": false,
-        "description": "The board's copper and drafts.",
+        "description": "The board's copper, drafts and text.",
         "properties": {
           "nets": {
-            "description": "Only the tracks and vias on these nets, by name. Default: all, and\nthe drafts.",
+            "description": "Only the tracks and vias on these nets, by name. Default: all, and\nthe drafts and text.",
             "items": {
               "type": "string"
             },
@@ -672,7 +672,7 @@
         "type": "object"
       },
       "CopperList": {
-        "description": "The board's copper, and its drafts: loose pads and lines of a footprint\nbeing drawn.",
+        "description": "The board's copper, its drafts (loose pads and lines of a footprint\nbeing drawn), and the text put on it.",
         "properties": {
           "drafts": {
             "items": {
@@ -684,6 +684,12 @@
             "format": "uint64",
             "minimum": 0,
             "type": "integer"
+          },
+          "texts": {
+            "items": {
+              "$ref": "#/components/schemas/TextRow"
+            },
+            "type": "array"
           },
           "tracks": {
             "items": {
@@ -702,7 +708,8 @@
           "revision",
           "tracks",
           "vias",
-          "drafts"
+          "drafts",
+          "texts"
         ],
         "type": "object"
       },
@@ -742,7 +749,7 @@
       },
       "DeleteArgs": {
         "additionalProperties": false,
-        "description": "Deleting tracks, vias and drafts.",
+        "description": "Deleting tracks, vias, drafts and text.",
         "properties": {
           "base_revision": {
             "description": "Refused if the drawing has moved on from this revision.",
@@ -781,6 +788,11 @@
           "edit": {
             "$ref": "#/components/schemas/Edited"
           },
+          "texts": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "tracks": {
             "format": "uint",
             "minimum": 0,
@@ -796,7 +808,8 @@
           "edit",
           "tracks",
           "vias",
-          "drafts"
+          "drafts",
+          "texts"
         ],
         "type": "object"
       },
@@ -3024,6 +3037,34 @@
         ],
         "type": "object"
       },
+      "TextRow": {
+        "description": "Text put on the board.",
+        "properties": {
+          "bounds": {
+            "description": "Left, bottom, right, top.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "id": {
+            "description": "For `delete`.",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text",
+          "bounds"
+        ],
+        "type": "object"
+      },
       "TrackRow": {
         "description": "A track.",
         "properties": {
@@ -4029,7 +4070,7 @@
     },
     "/v1/copper": {
       "post": {
-        "description": "The board's tracks and vias with their nets, and its drafts: what `delete` takes, by id.",
+        "description": "The board's tracks and vias with their nets, its drafts and its text: what `delete` takes, by id.",
         "operationId": "copper",
         "requestBody": {
           "content": {
@@ -4133,7 +4174,7 @@
             "description": "`failed`: the work itself failed."
           }
         },
-        "summary": "The board's tracks and vias with their nets, and its drafts: what `delete` takes, by id"
+        "summary": "The board's tracks and vias with their nets, its drafts and its text: what `delete` takes, by id"
       }
     },
     "/v1/costs": {
@@ -4247,7 +4288,7 @@
     },
     "/v1/delete": {
       "post": {
-        "description": "Delete tracks, vias and drafts, by the ids `copper` gives. A part leaves the board only with the schematic's part.",
+        "description": "Delete tracks, vias, drafts and text, by the ids `copper` gives. A part leaves the board only with the schematic's part.",
         "operationId": "delete",
         "requestBody": {
           "content": {
@@ -4351,7 +4392,7 @@
             "description": "`failed`: the work itself failed."
           }
         },
-        "summary": "Delete tracks, vias and drafts, by the ids `copper` gives"
+        "summary": "Delete tracks, vias, drafts and text, by the ids `copper` gives"
       }
     },
     "/v1/diff": {

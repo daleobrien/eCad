@@ -320,6 +320,25 @@ fn silkscreen_over_a_pad_is_found() {
 }
 
 #[test]
+fn the_boards_own_text_over_a_pad_is_found() {
+    let m = middle();
+    let (mut d, f) = drawing(m, vec![], vec![], vec![]);
+    let mut text = |change: fn(&mut ecad_core::board_text::BoardText)| {
+        let mut text = ecad_core::board_text::BoardText::new("HHH", m);
+        change(&mut text);
+        let page = d.board_page_index().unwrap();
+        d.pages[page].board.as_mut().unwrap().texts = vec![text];
+        of(Rule::SilkOnPad, &found(&d, &f, None))
+    };
+    let over = ["The text “HHH” runs over R1 pad 1, where it isn't printed"];
+    assert_eq!(text(|_| ()), over);
+    // On the other face, not printed, or clear of it: nothing.
+    assert!(text(|t| t.back = true).is_empty());
+    assert!(text(|t| t.layer = FootprintLayer::User).is_empty());
+    assert!(text(|t| t.at.y += 3.0).is_empty());
+}
+
+#[test]
 fn a_thin_piece_of_pour_is_a_sliver() {
     let m = middle();
     let (d, f) = drawing(m, vec![], vec![], vec![]);

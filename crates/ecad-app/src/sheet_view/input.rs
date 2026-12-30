@@ -87,6 +87,7 @@ impl SheetView {
                     Tool::Route(_) => self.route_click(p, ev, cx),
                     Tool::Outline { .. } => self.pour_click(p, ev, cx),
                     Tool::Via { .. } => self.via_click(p, ev, cx),
+                    Tool::BoardText { .. } => self.board_text_click(p, ev, cx),
                     Tool::Draft { .. } => self.draft_click(p, ev, cx),
                     _ => self.board_mouse_down(p, ev, cx),
                 }
@@ -269,6 +270,7 @@ impl SheetView {
                 Tool::Route(_) => return self.route_move(sheet, alt, cx),
                 Tool::Outline { .. } => return self.pour_move(sheet, alt, cx),
                 Tool::Via { .. } => return self.via_move(sheet, alt, cx),
+                Tool::BoardText { .. } => return self.board_text_move(sheet, alt, cx),
                 Tool::Draft { .. } => return self.draft_move(sheet, alt, cx),
                 _ => {}
             }
@@ -586,6 +588,9 @@ impl SheetView {
             }
         }
 
+        if self.tool.is_board_text() && key == "escape" {
+            return self.toggle_board_text_tool(cx);
+        }
         if self.tool.draft().is_some() && key == "escape" {
             self.draft_escape(cx);
             return;

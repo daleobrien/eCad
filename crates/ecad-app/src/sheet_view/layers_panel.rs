@@ -127,7 +127,7 @@ fn eye(open: bool, size: f32) -> impl IntoElement {
 
 impl SheetView {
     /// The layer being worked on: the copper being routed on while routing,
-    /// the drawing layer while a drawing tool is in hand, otherwise the one
+    /// the drawing layer while a drawing tool or the text tool is in hand, otherwise the one
     /// last picked (copper or drawing) as the toolbar and tools now have it.
     pub(crate) fn active_layer(&self) -> BoardLayer {
         let copper = BoardLayer::Copper(self.routing.layer);
@@ -135,7 +135,8 @@ impl SheetView {
         if self.tool.is_route() {
             return copper;
         }
-        if matches!(self.tool.draft(), Some(DraftTool::Shape(_))) {
+        let draws = matches!(self.tool.draft(), Some(DraftTool::Shape(_)));
+        if draws || self.tool.is_board_text() {
             return drawing;
         }
         match self.pcb.layers.active {

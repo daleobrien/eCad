@@ -49,7 +49,7 @@ impl DraftTool {
 }
 
 /// Footprint drawing is on a 0.05 mm grid; ⌥ for 0.01 mm.
-fn draft_pitch(alt: bool) -> f64 {
+pub(super) fn draft_pitch(alt: bool) -> f64 {
     if alt {
         0.01
     } else {

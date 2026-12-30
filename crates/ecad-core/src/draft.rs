@@ -197,21 +197,31 @@ impl Board {
             + 1
     }
 
-    /// Turn the drafts with these `ids` a quarter turn anticlockwise about
-    /// the middle of the lot. Returns whether any turned.
+    /// Turn the drafts and texts with these `ids` a quarter turn
+    /// anticlockwise about the middle of the lot; a text alone turns about
+    /// the middle of its words. Returns whether any turned.
     pub fn rotate_drafts(&mut self, ids: &HashSet<Uuid>) -> bool {
-        let Some(area) = self
+        let texts: Vec<_> = self.texts.iter().filter(|t| ids.contains(&t.id)).collect();
+        let area = self
             .drafts
             .iter()
             .filter(|d| ids.contains(&d.id))
             .map(|d| d.bounds())
-            .reduce(|a, b| a.union(b))
-        else {
-            return false;
+            .reduce(|a, b| a.union(b));
+        let about = match (area, texts.as_slice()) {
+            (None, []) => return false,
+            (None, [text]) => text.at,
+            _ => {
+                let all = texts.iter().map(|t| t.bounds()).chain(area);
+                all.reduce(|a, b| a.union(b))
+                    .map_or(Pt::ORIGIN, |a| a.center())
+            }
         };
-        let about = area.center();
         for draft in self.drafts.iter_mut().filter(|d| ids.contains(&d.id)) {
             draft.rotate(std::f64::consts::FRAC_PI_2, about);
+        }
+        for text in self.texts.iter_mut().filter(|t| ids.contains(&t.id)) {
+            text.rotate(std::f64::consts::FRAC_PI_2, about);
         }
         true
     }

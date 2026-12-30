@@ -196,7 +196,8 @@ use the current width, line style and colour.
 places: **Straight**, or **Curved** round a circle. A plain click places the
 kind chosen last. To change text already on the sheet, select it and use
 **Shape** in its details; its words stay where they are. Text placed this way
-is part of the sheet, even over the board: it isn't printed on the board.
+is part of the sheet, even over the board: it isn't printed on the board. The
+PCB toolbar has an Aa button of its own for that (see Text on the board).
 
 The **line style** control (beside the width) sets lines and shapes solid,
 **dashed**, **dotted** or **dash-dot**, for new items and the selection. The
@@ -563,7 +564,7 @@ fab profile):
   opens out within half the track's width, as beside a small round pad.
   Turning **Teardrops** on fills those there's room to fill.
 - **Slivers:** a piece of a pour thinner than the fab's narrowest track.
-- **Silkscreen on pads:** a footprint's silkscreen running over pads on its
+- **Silkscreen on pads:** a footprint's silkscreen, or your own text, running over pads on its
   face, its own or another part's (one warning per part whose pads it
   crosses, listing them). It isn't printed there, so part of the drawing
   will be missing. Pads the solder mask covers don't count.
@@ -2013,6 +2014,28 @@ the same control: a grey strip with the chosen option raised in white.
   cleared; a pad with a hole under its middle is left as it is. A notched
   pad is drawn, and goes to the Gerbers (copper, mask and paste), with the
   notch left out.
+
+## Text on the board
+
+**Aa** in the PCB toolbar puts your own text on the board, to be made with it: a
+name, a version, a label beside a connector. Click where it goes, type its
+words and press Return. Hold the button down, or right-click it, for
+**Straight** or **Curved**, as on the sheet.
+
+While the tool is in hand the PCB's details set its layer and face: **Silk**, on
+the top, to begin with. Only the silkscreen is made; **Fab**, **Courtyard** and
+**Notes** are for people reading the drawing. On the bottom it's mirrored, so it
+reads true from below.
+
+Click a text to select it, and its details have its words, layer, face,
+position, letter height, angle and shape. A curved one has its arc's
+**Radius** and which way it bends: **Up** over a circle, or **Down** round the
+bottom of one. Drag it or nudge it with the arrows, **R** turns it a quarter
+turn, **Other Side** puts it on the other face, and **Delete** removes it.
+Double-click it to type its words again.
+
+It's drawn on screen with the same strokes as in the Gerbers. None is printed on
+a pad's bare copper, and Design Check says when a text runs over one.
 
 ## Making footprints
 

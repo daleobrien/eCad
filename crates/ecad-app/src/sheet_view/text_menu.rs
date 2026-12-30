@@ -1,5 +1,5 @@
-//! The Aa button's menu, which picks the kind of text it places (see
-//! [`TextShape`]). It opens when the button is held down or right-clicked;
+//! The Aa button's menu, on the sheet's toolbar and the board's, which picks
+//! the kind of text it places (see [`TextShape`]). It opens when the button is held down or right-clicked;
 //! a plain click places the kind picked last.
 
 use std::time::Duration;
@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::toolbar::{popup_panel, ToolbarPopup};
 use super::*;
 use crate::text_shape::TextShape;
-use crate::toolbar::ToolbarItem;
+use crate::toolbar::{ToolbarContext, ToolbarItem};
 
 /// How long the button is held before its menu opens.
 const HOLD: Duration = Duration::from_millis(350);
@@ -15,8 +15,8 @@ const HOLD: Duration = Duration::from_millis(350);
 impl SheetView {
     /// The button went down: take up the text tool, as a click does, and open
     /// the menu if it's still down in a moment.
-    pub(crate) fn press_text_button(&mut self, cx: &mut Context<Self>) {
-        self.perform(ToolbarItem::Place(PrimitiveKind::Text), cx);
+    pub(crate) fn press_text_button(&mut self, item: ToolbarItem, cx: &mut Context<Self>) {
+        self.perform(item, cx);
         self.text_hold = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HOLD).await;
             this.update(cx, |this, cx| this.open_text_menu(cx)).ok();
@@ -30,6 +30,9 @@ impl SheetView {
 
     pub(crate) fn open_text_menu(&mut self, cx: &mut Context<Self>) {
         self.cancel_placing();
+        if self.tool.is_board_text() {
+            self.tool = Tool::Select;
+        }
         self.toolbar_popup = Some(ToolbarPopup::TextShape);
         cx.notify();
     }
@@ -40,10 +43,14 @@ impl SheetView {
         self.text_hold = None;
         self.text_shape = shape;
         shape.remember();
-        self.take_up(Tool::Place {
-            kind: PrimitiveKind::Text,
-            shown: false,
-        });
+        if self.toolbar_context() == ToolbarContext::Pcb {
+            self.take_board_text_tool(cx);
+        } else {
+            self.take_up(Tool::Place {
+                kind: PrimitiveKind::Text,
+                shown: false,
+            });
+        }
         cx.notify();
     }
 
@@ -123,7 +130,7 @@ mod tests {
     fn holding_the_button_opens_the_menu_and_a_click_does_not(cx: &mut TestAppContext) {
         let view = view(cx);
         view.update(cx, |view, cx| {
-            view.press_text_button(cx);
+            view.press_text_button(ToolbarItem::Place(PrimitiveKind::Text), cx);
             view.release_text_button();
         });
         cx.executor().advance_clock(HOLD * 2);
@@ -132,7 +139,7 @@ mod tests {
             assert_eq!(view.toolbar_popup, None);
             assert_eq!(view.placing(), Some(PrimitiveKind::Text));
             view.cancel_placing();
-            view.press_text_button(cx);
+            view.press_text_button(ToolbarItem::Place(PrimitiveKind::Text), cx);
         });
         cx.executor().advance_clock(HOLD * 2);
         cx.run_until_parked();

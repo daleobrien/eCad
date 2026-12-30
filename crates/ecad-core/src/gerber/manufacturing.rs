@@ -193,6 +193,21 @@ pub fn manufacturing(
             silk(reference, spot.size, spot.at, placement.is_bottom());
         }
     }
+    // The user's own text on the board.
+    for text in &board.texts {
+        if text.layer != FootprintLayer::Silk {
+            continue;
+        }
+        any_bottom_silk |= text.back;
+        let silk = if text.back {
+            &mut bottom_silk
+        } else {
+            &mut top_silk
+        };
+        for run in text.strokes() {
+            silk.stroke(&run, text.pen());
+        }
+    }
     // None of it on bare copper: the mask's openings are cleared from it.
     for (silk, layer) in [
         (&mut top_silk, CopperLayer::Top),

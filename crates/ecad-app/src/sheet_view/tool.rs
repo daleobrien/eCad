@@ -38,6 +38,8 @@ pub(crate) enum Tool {
     Outline { keepout: bool, line: Stroke },
     /// Each click drops a via; the next would go at `cursor`.
     Via { cursor: Option<Pt> },
+    /// A click drops a text of the user's own on the board, at `cursor`.
+    BoardText { cursor: Option<Pt> },
     /// Drawing a footprint.
     Draft { tool: DraftTool, line: Stroke },
 }
@@ -47,7 +49,11 @@ impl Tool {
     pub(crate) fn on_board(&self) -> bool {
         matches!(
             self,
-            Self::Route(_) | Self::Outline { .. } | Self::Via { .. } | Self::Draft { .. }
+            Self::Route(_)
+                | Self::Outline { .. }
+                | Self::Via { .. }
+                | Self::BoardText { .. }
+                | Self::Draft { .. }
         )
     }
 
@@ -118,6 +124,10 @@ impl Tool {
 
     pub(crate) fn is_via(&self) -> bool {
         matches!(self, Self::Via { .. })
+    }
+
+    pub(crate) fn is_board_text(&self) -> bool {
+        matches!(self, Self::BoardText { .. })
     }
 
     /// The footprint tool in hand.

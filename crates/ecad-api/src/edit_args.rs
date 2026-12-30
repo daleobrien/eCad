@@ -5,7 +5,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-/// The board's copper and drafts.
+/// The board's copper, drafts and text.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CopperArgs {
@@ -14,7 +14,7 @@ pub struct CopperArgs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Only the tracks and vias on these nets, by name. Default: all, and
-    /// the drafts.
+    /// the drafts and text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nets: Option<Vec<String>>,
 }
@@ -181,7 +181,7 @@ pub struct SetNetPropertyArgs {
     pub base_revision: Option<u64>,
 }
 
-/// Deleting tracks, vias and drafts.
+/// Deleting tracks, vias, drafts and text.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DeleteArgs {

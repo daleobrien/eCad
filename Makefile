@@ -8,7 +8,7 @@ LIBRARY ?= Library
 APP     := eCad.app
 
 # Ask cargo where it is putting binaries (respects CARGO_TARGET_DIR).
-TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])' 2>/dev/null)
+TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
 BIN        := $(TARGET_DIR)/release/ecad
 
 .PHONY: help

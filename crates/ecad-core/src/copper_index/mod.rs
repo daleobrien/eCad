@@ -5,6 +5,7 @@
 //! Each shape is filed under every square its outline, grown by `reach`,
 //! touches: `reach` is the widest gap any two nets need, so anything close
 //! enough to break a spacing rule shares a square with what it's close to.
+//! A pad with a clearance of its own is filed that far out if it's farther.
 //! Design Check's spacing rules ([`spacing`]) and routing use it.
 
 mod marks;
@@ -65,7 +66,7 @@ impl CopperIndex {
     }
 
     /// The copper in `copper`, not filed if it's little. [`Self::near`] then
-    /// gives only what's truly near.
+    /// gives only what's truly near, or within a pad's own clearance.
     pub fn small(copper: &BoardCopper) -> Self {
         let count = copper.pads.len() + copper.tracks.len() + copper.vias.len();
         let index = Self {
@@ -120,6 +121,7 @@ impl CopperIndex {
     fn add(&mut self, shape: Shape, reach: f64) {
         let n = self.shapes.len();
         if !self.flat {
+            let reach = reach.max(shape.clearance.unwrap_or(0.0));
             for square in squares(shape.bounds.inset(reach)) {
                 self.squares.entry(square).or_default().push(n);
             }
@@ -132,8 +134,10 @@ impl CopperIndex {
     pub fn near(&self, layers: u32, area: Rect) -> Vec<usize> {
         if self.flat {
             let area = area.inset(1e-6);
-            let near =
-                |(_, s): &(usize, &Shape)| s.layers & layers != 0 && s.bounds.intersects(&area);
+            let near = |(_, s): &(usize, &Shape)| {
+                let own = s.clearance.unwrap_or(0.0);
+                s.layers & layers != 0 && s.bounds.inset(own).intersects(&area)
+            };
             return self
                 .shapes
                 .iter()

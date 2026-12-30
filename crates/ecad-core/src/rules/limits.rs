@@ -11,6 +11,10 @@ use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::tuning;
 
+/// The least a pad's own clearance counts for, millimetres: one of nothing on
+/// a board with no least gap still isn't to be touched.
+const LEAST_OWN: f64 = 0.01;
+
 /// Each net's track width and clearance, by net index (as in
 /// [`Netlist::nets`]), for checking the board's copper.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -151,6 +155,17 @@ impl NetLimits {
         self.fab.past_ring(radius - via_drill(&self.fab) / 2.0)
     }
 
+    /// The least gap between copper on nets `a` and `b` where `own` is what a
+    /// pad's own clearance asks for ([`crate::footprint::Pad::clearance`]):
+    /// that in place of the nets', but no less than the board's least gap.
+    /// [`Self::gap_between`] where the pad has none.
+    pub fn gap_by_pad(&self, a: Option<usize>, b: Option<usize>, own: Option<f64>) -> f64 {
+        match own {
+            Some(own) => own.max(self.fab.gap).max(LEAST_OWN),
+            None => self.gap_between(a, b),
+        }
+    }
+
     /// The track width net `net` wants, if it's a net.
     pub fn width(&self, net: Option<usize>) -> Option<f64> {
         net.and_then(|net| self.width.get(&net).copied())
@@ -213,6 +228,23 @@ mod tests {
         // A wide one widens the search.
         limits.set_pair_gap(0, 1, 5.0);
         assert!(limits.widest_gap() >= 5.0);
+    }
+
+    #[test]
+    fn a_pads_own_gap_is_in_place_of_its_nets() {
+        let fab = FabLimits {
+            gap: 0.1,
+            ..FabLimits::default()
+        };
+        let limits = NetLimits::uniform(0.2, fab);
+        let gap = |own| limits.gap_by_pad(Some(0), Some(1), own);
+        assert_eq!(gap(None), 0.2);
+        assert_eq!((gap(Some(1.5)), gap(Some(0.15))), (1.5, 0.15));
+        // No closer than the board allows, and never touching.
+        assert_eq!(gap(Some(0.05)), 0.1);
+        let none = FabLimits { gap: 0.0, ..fab };
+        let limits = NetLimits::uniform(0.2, none);
+        assert_eq!(limits.gap_by_pad(None, None, Some(0.0)), LEAST_OWN);
     }
 
     #[test]

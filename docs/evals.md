@@ -265,7 +265,7 @@ scripts/kicad_judge.py judge --out <dir> [--joined]
   `--joined`, then: nothing open on 11, 11 and 13 (Freerouting); open 594, 576 and 746 of 7,143.
 - **eCad's judge is still kinder than KiCad's:** Route has 39 of the 52 boards clean by
   it. What it misses: pads and pieces of a pour KiCad has cut off; thermal spokes
-  missing (24 boards; Freerouting 25); a pad's or footprint's own clearance; a
+  missing (24 boards; Freerouting 25); a
   copper polygon drawn on the board, which eCad takes as a pour (`minuet`).
 - **Not told to either:** a board's custom rules. KiCad's export may leave
   others out for Freerouting (track widths, the board's edge), so some of its faults are the export's.
@@ -274,6 +274,9 @@ scripts/kicad_judge.py judge --out <dir> [--joined]
   `hole_clearance` 191 → 181, what's left being in Left for later.
   KiCad's open 272 → 276, eCad's 62 → 62: the 4 are ground pads KiCad's pour leaves
   cut off, on the two boards whose vias grew.
+- **Pads' own clearances kept** (later still; the same run and judge): `hole_clearance`
+  181 → 15 (`ghoul` 144 → 1, `ESP-Hiro` 21 → 0, `carrier` 1 → 0), `clearance` 214 → 185.
+  KiCad's open 276 → 267, eCad's 62 → 58. The copper differs on 10 of the 52 boards.
 - KiCad's DRC can count a few faults differently from one run to the next.
 
 ## Splits and tuning (E3)
@@ -397,11 +400,10 @@ price and cost for `--hours` and asks before launching.
 
 ## Left for later
 
-- **A pad's own clearance** is most of what's left of KiCad's `hole_clearance`
-  on `core`: 166 of Route's 181 faults are tracks by a bare hole whose pad asks
-  for more than the board does (`ghoul` 144, `ESP-Hiro` 21, `carrier` 1; see the
-  importer, below). The other 15 are custom rules (12), vias on
-  net ties' copper (2) and one odd pad's hole (`BLDCM-MCU`).
+- **KiCad's last 15 `hole_clearance` faults** on `core` are custom rules, vias on
+  net ties' drawn copper and one odd pad's hole (`BLDCM-MCU`).
+- **A bare hole's pad wider than its hole:** KiCad measures the pad's own clearance from
+  the pad's edge, eCad from the hole's (3 `clearance` faults on `ghoul`, by `OLED1`).
 - **Design Check doesn't measure rings:** new vias have the board's least, but one
   narrower that's drawn, or came with the board, isn't called out.
 - **eCad's judge brought into line with KiCad's DRC**: see Beside Freerouting.
@@ -410,9 +412,7 @@ price and cost for `--hours` and asks before launching.
 - **eCad's fill against KiCad's**, starting with the boards slow to fill
   (one with 1,231 pours took 12 minutes).
 - **Placement:** move parts, then route and judge the same way.
-- **The importer:** a pad's or footprint's own clearance (a saved field
-  and a spacing rule; three clean boards need it, solder jumpers don't),
-  plain `.kicad_dru` rules, via sizes and diff-pair sizes per class,
+- **The importer:** plain `.kicad_dru` rules, via sizes and diff-pair sizes per class,
   regular-expression class patterns, `PadSite::rotation` for off-quarter pads on the bottom.
 - **A spade panic** ("Failed to locate position") while the map is built,
   seen on `transistorfet__computie__k30-SBC` and

@@ -89,6 +89,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 6 | The style `"square"` (tracks at 90° only), on `class_rules`, `net_classes` and the board's `routes`. An app from before can't open a drawing that uses it. |
 | Drawing (version 3) | 7 | The board's `fab_limits`' `bare_hole`. An app from before keeps it, but holds an unplated hole to `hole_track`. |
 | Drawing (version 3) | 8 | The board's `fab_limits`' `plated_hole`. An app from before keeps it, but lets copper as near a plated hole as its ring does. |
+| Drawing (version 3) | 9 | Pads' `clearance`, in `footprints` and the board's loose pads. An app from before keeps it, but holds copper to the nets' gaps. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -96,6 +97,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Part | 5 | `swaps` (in `info`). |
 | Footprint | 1 | Pads' `cuts`. |
 | Footprint | 2 | Pads' `polygon`. An app from before keeps it, but takes the pad as a rectangle of its `size`. |
+| Footprint | 3 | Pads' `clearance`. An app from before keeps it, but holds copper to the nets' gaps. |
 
 **Adding** a field that has a default, and is left out of the file while it
 has that default, is a new **revision**: bump the kind's revision in
@@ -409,6 +411,7 @@ front pads and drawing on the bottom and its back ones on the top.
 | `drill_offset` | Where the hole sits from the pad's centre, along the pad's axes. |
 | `back` | `true` for a pad on the footprint's back (KiCad's B.Cu). |
 | `unplated` | `true` for a bare hole with no copper (KiCad's `np_thru_hole`), such as a mounting hole. |
+| `clearance` | The gap other nets' copper keeps from this pad (from the hole's edge, for a bare hole), in millimetres, in place of the nets' own, wider or narrower; the board's minimums still count. A KiCad footprint's own clearance is put on each of its pads that has none. Missing for the nets' gaps. |
 | `roundrect_ratio` | A rounded pad's corner radius, as a fraction of its shorter side (KiCad's default is 0.25). |
 | `mask_margin`, `paste_margin`, `paste_ratio` | The pad's own solder-mask and paste margins, when it sets them. |
 | `no_paste`, `no_mask` | `true` for a pad with no paste, or no mask opening. |

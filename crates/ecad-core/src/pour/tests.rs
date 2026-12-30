@@ -2,7 +2,7 @@ use super::outlines::{capsule, circle, shape_contains, signed_area};
 use super::*;
 use crate::board::Track;
 use crate::rules::FabLimits;
-use crate::test_copper::{copper, pad};
+use crate::test_copper::{copper, hole, pad};
 
 /// The gap between every pair of nets.
 const GAP: f64 = 0.3;
@@ -244,4 +244,32 @@ fn a_pour_drawn_from_its_pads_middle_stays() {
         let f = &fill(&b, c, vec![Some(0)])[0];
         assert!(filled_at(f, 9.0, 8.0), "from the pad at {x}, {y}");
     }
+}
+
+#[test]
+fn a_pour_keeps_a_pads_own_clearance() {
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let with = |own: Option<f64>| {
+        let (mut bare, mut other, mut mine) = (
+            hole("H1", 5.0, 14.0, 2.0),
+            pad("J1", 14.0, 14.0, 1),
+            pad("R1", 10.0, 5.0, 0),
+        );
+        for pad in [&mut bare, &mut other, &mut mine] {
+            pad.clearance = own;
+        }
+        let c = copper(vec![bare, other, mine], Vec::new(), Vec::new());
+        fill(&b, c, vec![Some(0)]).remove(0)
+    };
+    let (plain, wide, close) = (with(None), with(Some(1.0)), with(Some(0.15)));
+    // Straight up from the hole's edge, and from the other net's pad's.
+    let by_hole = |f: &Fill, off: f64| filled_at(f, 5.0, 15.0 + off);
+    let by_pad = |f: &Fill, off: f64| filled_at(f, 14.0, 14.5 + off);
+    assert!(by_hole(&plain, 0.4) && by_pad(&plain, 0.4));
+    assert!(!by_hole(&wide, 0.95) && by_hole(&wide, 1.05));
+    assert!(!by_pad(&wide, 0.95) && by_pad(&wide, 1.05));
+    assert!(!by_pad(&plain, 0.2) && by_pad(&close, 0.2));
+    // Its own net's pad keeps the pour's gap, for its spokes to cross.
+    let by_own = |f: &Fill| filled_at(f, 10.0 + 0.6, 5.0 + 0.6);
+    assert!(by_own(&plain) && by_own(&wide));
 }

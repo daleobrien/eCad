@@ -139,7 +139,9 @@ fn a_pour_and_the_gerbers_follow_a_pads_outline() {
         .flatten()
         .map(|contour| apart(a, contour))
         .fold(f64::MAX, f64::min);
-    let gap = board_of(&import.drawing).clearance;
+    // As near as the pad's own clearance lets it, nearer than its net's.
+    let gap = a.clearance.expect("the jumper's own clearance");
+    assert!(gap < board_of(&import.drawing).clearance);
     assert!(nearest > gap - 1e-3, "the fill is {nearest} mm from pad 1");
     // Joined to its own half through the spokes.
     let netlist = Netlist::new(&import.drawing);

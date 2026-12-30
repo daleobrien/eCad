@@ -645,7 +645,8 @@ On the PCB, the **Check** activity's **Rules** card:
 New tracks start at the width of the net they start on. **Check Connections**
 checks each pair of nets at the larger of their gaps, and at least the fab's
 gaps between pads, between vias and tracks, and between plated holes and
-tracks; it warns about tracks narrower than their net wants and calls
+tracks; a pad or bare hole that came from KiCad with a clearance of its own is
+held to that instead of the nets' gaps, wider or narrower. It warns about tracks narrower than their net wants and calls
 tracks under the fab's minimum an error.
 
 ## Tidying a sheet
@@ -1281,8 +1282,8 @@ the same control: a grey strip with the chosen option raised in white.
 - **Routing knows its net.** A route started on a pad, track or via takes up
   that copper's net and the net's width. A dashed line points from the
   cursor to the nearest pad of the net not yet joined. Each step keeps the
-  net's gap from other nets' copper (the larger of the two nets' gaps, more
-  by a plated hole or via, more still where a thin ring would leave it too near the
+  net's gap from other nets' copper (the larger of the two nets' gaps, or a pad's own clearance in
+  their place, more by a plated hole or via, more still where a thin ring would leave it too near the
   hole; a via's hole also keeps the fab's hole gap from
   other vias' and pads' holes, its own net's too): if the usual bend comes too close it bends the
   other way, or goes round the copper in the way, and only if neither works
@@ -2028,7 +2029,10 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
   after the board (`<board> R_0603`), so they never overwrite your own. A gap
   of up to 0.1 mm in the board's edge is closed. Copper a footprint only draws, a logo or
   an antenna, comes in as bare copper on no net that tracks and pours keep clear of, but for
-  what's within 0.5 mm of the footprint's own pads: draw an antenna's join to its pad yourself. What
+  what's within 0.5 mm of the footprint's own pads: draw an antenna's join to its pad yourself. A
+  pad's or footprint's own clearance comes in too, and tracks, vias, pours and Design Check keep to
+  it in place of the nets' gaps, so a mounting hole can ask for room for its screw's head; a net
+  tie's joined pads keep to their nets' gaps. What
   didn't come in exactly is reported. It
   replaces the current window's drawing, unsaved until you Save As.
 

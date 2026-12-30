@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use super::{turn, Frame, Nets, Notes};
 use crate::board::{BoardPlacement, CopperLayer, Footprint, Pad};
 use crate::kicad::artwork::drawn_copper;
-use crate::kicad::footprint::{attributes, has_copper, placed_pads};
+use crate::kicad::footprint::{attributes, has_copper, placed_pads, version_of, OwnClearance};
 use crate::kicad::footprint_graphics::{graphic, layer_of, text};
 use crate::kicad::symbol::pin_type;
 use crate::kicad::SExpr;
@@ -53,8 +53,9 @@ pub(crate) fn read(root: &SExpr, nets: &Nets, notes: &mut Notes) -> Placed {
     };
     // Each library name's shapes so far: the pads as text, and the name used.
     let mut shapes: HashMap<String, Vec<(String, String)>> = HashMap::new();
+    let version = version_of(root);
     for item in super::footprints(root) {
-        let Some((footprint, mut part)) = one(item, nets, notes) else {
+        let Some((footprint, mut part)) = one(item, version, nets, notes) else {
             continue;
         };
         let key = serde_json::to_string(&footprint.pads).unwrap_or_default();
@@ -92,12 +93,19 @@ pub(crate) fn read(root: &SExpr, nets: &Nets, notes: &mut Notes) -> Placed {
 }
 
 /// One placed footprint as a library footprint (not yet named apart from
-/// others of its library name) and its part; `None` for one with no pads.
-fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, PlacedPart)> {
+/// others of its library name) and its part, from a file of `version`; `None`
+/// for one with no pads.
+fn one(
+    item: &SExpr,
+    version: f64,
+    nets: &Nets,
+    notes: &mut Notes,
+) -> Option<(Footprint, PlacedPart)> {
     let lib = item.atom(1).unwrap_or("");
     let base = lib.rsplit(':').next().unwrap_or(lib);
     let bottom = item.child("layer").and_then(|l| l.atom(1)) == Some("B.Cu");
     let frame = Frame::of(item);
+    let clearance = OwnClearance::of(item, version);
 
     let mut footprint = Footprint {
         name: if base.is_empty() { "Footprint" } else { base }.to_string(),
@@ -134,7 +142,7 @@ fn one(item: &SExpr, nets: &Nets, notes: &mut Notes) -> Option<(Footprint, Place
                         .unwrap_or("")
                         .to_string()
                 };
-                let pieces = placed_pads(child, frame.angle);
+                let pieces = clearance.on(child, placed_pads(child, frame.angle));
                 if pieces.len() > 1 {
                     notes.count("custom-shaped pads in pieces came in as a pad per piece");
                 }

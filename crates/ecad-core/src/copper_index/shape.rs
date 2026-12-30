@@ -54,6 +54,8 @@ pub struct Shape {
     /// Its net, when it's joined to a pad on one.
     pub net: Option<usize>,
     pub bounds: Rect,
+    /// A pad's own clearance ([`PadSite::clearance`]).
+    pub(super) clearance: Option<f64>,
     pub(super) outline: Outline,
 }
 
@@ -70,7 +72,10 @@ impl Shape {
                     radius: half,
                 },
             };
-            return Self::new(Item::Pad(index), u32::MAX, outline, (group, net));
+            return Self {
+                clearance: pad.clearance,
+                ..Self::new(Item::Pad(index), u32::MAX, outline, (group, net))
+            };
         }
         let outline = match pad.corners {
             Some(_) if !pad.polygon.is_empty() => Outline::Area(pad.polygon.clone()),
@@ -80,7 +85,10 @@ impl Shape {
                 radius: pad.radius,
             },
         };
-        Self::new(Item::Pad(index), pad.layers, outline, (group, net))
+        Self {
+            clearance: pad.clearance,
+            ..Self::new(Item::Pad(index), pad.layers, outline, (group, net))
+        }
     }
 
     pub(super) fn piece(
@@ -141,6 +149,7 @@ impl Shape {
             group,
             net,
             bounds,
+            clearance: None,
             outline,
         }
     }

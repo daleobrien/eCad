@@ -1174,7 +1174,7 @@ fn clearance(
                     continue;
                 }
                 let gap = pad.distance_to_segment(w[0], w[1]) - half;
-                keep(gap - limits.gap_between(net, pad.net));
+                keep(gap - limits.gap_by_pad(net, pad.net, pad.clearance));
             }
             // Other nets' vias.
             for (v, via) in copper.vias.iter().enumerate() {

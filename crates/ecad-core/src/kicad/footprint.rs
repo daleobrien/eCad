@@ -25,9 +25,10 @@ pub fn import_footprint(text_in: &str) -> Result<Footprint> {
         attributes: attributes(&root),
         ..Footprint::default()
     };
+    let own = OwnClearance::of(&root, version_of(&root));
     for item in root.items() {
         match item.head() {
-            Some("pad") => footprint.pads.extend(placed_pads(item, 0.0)),
+            Some("pad") => footprint.pads.extend(own.on(item, placed_pads(item, 0.0))),
             Some("fp_text") | Some("property") => footprint.texts.extend(text(item)),
             Some(_) => {
                 if let Some(layer) = item
@@ -42,6 +43,60 @@ pub fn import_footprint(text_in: &str) -> Result<Footprint> {
         }
     }
     Ok(footprint)
+}
+
+/// The `(version …)` of a file, a date; 0 for one from before they were.
+pub(crate) fn version_of(root: &SExpr) -> f64 {
+    let version = root.child("version").and_then(|v| v.number(1));
+    version.unwrap_or(0.0)
+}
+
+/// The clearances a footprint's pads have of their own.
+pub(crate) struct OwnClearance<'a> {
+    /// The footprint's, for its pads with none.
+    all: Option<f64>,
+    /// The names of the pads its copper joins on purpose (a net tie, a
+    /// bridged jumper). KiCad lets those be as near each other as they are,
+    /// so they're left to their nets' gaps.
+    tied: Vec<&'a str>,
+    /// Whether a clearance of 0 is one, not a way to say there's none: so
+    /// since KiCad 9.
+    zero: bool,
+}
+
+impl<'a> OwnClearance<'a> {
+    /// Those of `footprint`, in a file of `version`.
+    pub(crate) fn of(footprint: &'a SExpr, version: f64) -> Self {
+        let zero = version > 20240201.0;
+        Self {
+            all: own_clearance(footprint, zero),
+            tied: footprint
+                .child("net_tie_pad_groups")
+                .map(atoms)
+                .unwrap_or_default()
+                .into_iter()
+                .flat_map(|group| group.split(','))
+                .map(str::trim)
+                .collect(),
+            zero,
+        }
+    }
+
+    /// `pads`, which `item` came in as, with the clearance it has.
+    pub(crate) fn on(&self, item: &SExpr, mut pads: Vec<Pad>) -> Vec<Pad> {
+        let name = item.atom(1).unwrap_or("").trim();
+        if name.is_empty() || !self.tied.contains(&name) {
+            let clearance = own_clearance(item, self.zero).or(self.all);
+            pads.iter_mut().for_each(|pad| pad.clearance = clearance);
+        }
+        pads
+    }
+}
+
+/// The `(clearance …)` of a pad or a footprint; one under 0 is 0.
+fn own_clearance(item: &SExpr, zero: bool) -> Option<f64> {
+    let own = item.child("clearance").and_then(|c| c.number(1))?;
+    (zero || own != 0.0).then_some(own.max(0.0))
 }
 
 /// KiCad y runs down; flip it.

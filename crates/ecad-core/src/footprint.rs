@@ -67,6 +67,11 @@ pub struct Pad {
     /// The paste margin as a fraction of the pad's size.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paste_ratio: Option<f64>,
+    /// The gap other nets' copper keeps from this pad, or from a bare hole's
+    /// edge, millimetres, in place of the nets' own: wider or narrower
+    /// (KiCad's local clearance, the footprint's where the pad has none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<f64>,
     /// No solder paste on this surface-mount pad.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub no_paste: bool,

@@ -317,7 +317,8 @@ impl Router {
             .map(|(i, _)| all.group[track_base + i])
             .collect();
         let pads = all.pads.iter().enumerate().map(|(p, pad)| {
-            let half = pad.size.0.hypot(pad.size.1) / 2.0 + pad.radius;
+            let half =
+                pad.size.0.hypot(pad.size.1) / 2.0 + pad.radius + pad.clearance.unwrap_or(0.0);
             known.contains(&all.group[p]) || near(box_of(&pad.center).inset(half))
         });
         let keep: Vec<bool> = pads.chain(left).collect();
@@ -763,14 +764,18 @@ impl Router {
     }
 
     /// The gap the route needs from `shape`: the larger of the two nets'
-    /// gaps, or more by a plated hole or a via, or where its ring is too
+    /// gaps, or a pad's own clearance in their place, or more by a plated hole or a via, or where its ring is too
     /// narrow to keep the route from its hole; a hair from copper it
     /// squeezes up against.
     pub(crate) fn needs(&self, start: Start, shape: &Shape) -> f64 {
         if self.squeezes(shape) {
             return KEEPOUT_ROOM;
         }
-        let gap = self.limits.gap_between(start.net, shape.net);
+        let own = match shape.item {
+            Item::Pad(p) => self.copper.pads[p].clearance,
+            _ => None,
+        };
+        let gap = self.limits.gap_by_pad(start.net, shape.net, own);
         let gap = match shape.item {
             Item::Pad(p) if self.copper.pads[p].unplated => gap.max(self.limits.fab.to_bare_hole()),
             Item::Pad(p) if self.copper.pads[p].drill.is_some() => {

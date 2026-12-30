@@ -962,3 +962,72 @@ fn copper_drawn_in_a_footprint_is_copper_on_no_net_clear_of_its_pads() {
     assert!(logo[0].bottom && logo[0].net.is_none());
     has_note(&import, "copper drawn in them");
 }
+
+#[test]
+fn a_pads_own_clearance_comes_in_but_for_a_net_ties() {
+    let pad = |name: &str, kind: &str, x: f64, more: &str| {
+        let drill = if kind == "smd" { "" } else { "(drill 1)" };
+        format!(
+            "(pad \"{name}\" {kind} circle (at {x} 0) (size 1 1) {drill} (layers \"*.Cu\") {more})"
+        )
+    };
+    let part = |reference: &str, y: f64, body: &str| {
+        format!(
+            "(footprint \"Test:{reference}\" (layer \"F.Cu\") (at 5 {y}) (property \"Reference\" \"{reference}\" (at 0 0) (layer \"F.SilkS\")) {body})"
+        )
+    };
+    let body = [
+        part(
+            "H1",
+            2.0,
+            &(pad("", "np_thru_hole", 0.0, "(clearance 1.5)")
+                + &pad("1", "smd", 3.0, "(clearance 0)")
+                + &pad("2", "smd", 6.0, "")),
+        ),
+        // The footprint's, for its pads with none.
+        part(
+            "J1",
+            5.0,
+            &("(clearance 0.3)".to_string()
+                + &pad("1", "smd", 0.0, "")
+                + &pad("2", "smd", 3.0, "(clearance 0.1)")),
+        ),
+        // Pads 1 and 2 are joined on purpose, 3 isn't.
+        part(
+            "NT1",
+            8.0,
+            &("(clearance 0.4) (net_tie_pad_groups \"1, 2\")".to_string()
+                + &pad("1", "smd", 0.0, "")
+                + &pad("2", "smd", 1.0, "(clearance 0.6)")
+                + &pad("3", "smd", 4.0, "")),
+        ),
+    ]
+    .concat();
+    let own = |import: &BoardImport, reference: &str| {
+        let copper = BoardCopper::new(&import.drawing, &import.footprints);
+        let pads = copper.pads.iter().filter(|p| p.reference == reference);
+        pads.map(|p| p.clearance).collect::<Vec<_>>()
+    };
+    let import = board_with(&body);
+    assert_eq!(own(&import, "H1"), [Some(1.5), Some(0.0), None]);
+    assert_eq!(own(&import, "J1"), [Some(0.3), Some(0.1)]);
+    assert_eq!(own(&import, "NT1"), [None, None, Some(0.4)]);
+
+    // Before KiCad 9 a clearance of 0 was none.
+    let old = format!(
+        r#"(kicad_pcb (version 20221018)
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+        (gr_rect (start 0 0) (end 20 12) (layer "Edge.Cuts"))
+        {body})"#
+    );
+    let old = import_board(&old, "old").unwrap();
+    assert_eq!(own(&old, "H1"), [Some(1.5), None, None]);
+
+    // A footprint file's too.
+    let text = r#"(footprint "Hole" (version 20241229) (clearance 0.2)
+        (pad "" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers "*.Cu") (clearance 1.2))
+        (pad "1" smd rect (at 5 0) (size 1 1) (layers "F.Cu")))"#;
+    let footprint = ecad_core::kicad::import_footprint(text).unwrap();
+    let own: Vec<_> = footprint.pads.iter().map(|p| p.clearance).collect();
+    assert_eq!(own, [Some(1.2), Some(0.2)]);
+}

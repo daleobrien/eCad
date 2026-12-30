@@ -211,6 +211,7 @@ mod tests {
             drill: None,
             bottom: false,
             unplated: false,
+            clearance: None,
             hole: Pt::ORIGIN,
             slot: None,
             corner_radius: 0.25,

@@ -1648,3 +1648,15 @@ Entries up to 2026-12-19 are in
 - PCBWay and Custom go by their ring as they did. The tooltip says it can cost more only where the hole is smaller than usual.
 - The eval doesn't show it: its boards all have their own minimums.
 - No saved field. Tests: `rules/fab.rs`, `tests/small_vias.rs`.
+
+### 2026-12-30 — Pads keep their own clearance
+
+- A KiCad pad's own clearance, or its footprint's where it has none, comes in as `Pad::clearance` (`kicad/footprint.rs`, `OwnClearance`). As in KiCad it's in place of the nets' gaps, wider or narrower, the wider of two pads' counts, and the board's minimums still hold (`NetLimits::gap_by_pad`). A clearance of 0 counts only in files from KiCad 9 on; before, it meant none.
+- Design Check (`copper_index/spacing.rs`), routing (`Router::needs`, and so `via_needs`) and pours (`pour/fill.rs`) keep to it. A pour's own wider gap still counts, and its own net's pads keep the pour's gap for their spokes. For a bare hole it's from the hole's edge.
+- Only such a pad is filed farther out in the copper index, so a mounting hole asking for 2 mm doesn't make every search on the board look that far (`widest_gap` is as it was).
+- Net ties' joined pads (`net_tie_pad_groups`) don't get one, as KiCad lets them be; a solder jumper's halves aren't held to each other, as before.
+- The three clean boards that needed it (`analog-toolkit`, `scart_duplicator`, `16Ch-Sensor-Hub`) meet their rules, so they're off the corpus test's `DIFFERENCES`. All 235 boards still join up.
+- `core`, Route, 5,000 steps, pin swaps off, judged by KiCad: `hole_clearance` 181 → 15, `clearance` 214 → 185. Open 276 → 267, by eCad's judge 62 → 58 (`minuet` 5 → 1). `ghoul`, all routed as before, has 8% more track and 359 → 400 vias to keep off its 200 switch holes. Times weren't compared: other work was on the machine.
+- Found, not fixed: a bare hole whose KiCad pad is wider than its hole (`docs/evals.md`, Left for later).
+- Not written again: `baseline.json`.
+- Drawing version 3, revision 9; footprint revision 3. Tests: `copper_index/tests.rs`, `route/tests.rs`, `pour/tests.rs`, `rules/limits.rs`, `tests/kicad_board.rs`, `tests/polygon_pads.rs`, `tests/format.rs`.

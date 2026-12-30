@@ -43,6 +43,12 @@ pub(super) fn fill_zone(
     let net_at = |i: usize| nets.get(&copper.group[i]).copied();
     let ours = |other: Option<usize>| net.is_some() && other == net;
     let gap_to = |other: Option<usize>| limits.gap_between(net, other).max(zone.gap.unwrap_or(0.0));
+    // Its own clearance is in place of the nets' gaps, not of the pour's.
+    let gap_to_pad = |pad: &PadSite, other: Option<usize>| {
+        limits
+            .gap_by_pad(net, other, pad.clearance)
+            .max(zone.gap.unwrap_or(0.0))
+    };
     let layer = zone.layer;
 
     let area = area_of(board, zone, limits.fab.edge, memo.as_deref_mut());
@@ -59,7 +65,8 @@ pub(super) fn fill_zone(
     for (p, pad) in copper.pads.iter().enumerate() {
         if pad.unplated {
             if let Some(drill) = pad.drill {
-                let grow = drill / 2.0 + gap_to(None).max(limits.fab.bare_hole.unwrap_or(0.0));
+                let gap = gap_to_pad(pad, None).max(limits.fab.bare_hole.unwrap_or(0.0));
+                let grow = drill / 2.0 + gap;
                 others.push(match pad.slot {
                     Some((a, b)) => capsule_cut(a, b, grow),
                     None => circle_cut(pad.hole, grow),
@@ -76,10 +83,15 @@ pub(super) fn fill_zone(
             Some(ring) if !ours(other) => limits.fab.past_ring(ring),
             _ => 0.0,
         };
-        if !ours(other) && !near.pad(pad, gap_to(other).max(limits.fab.hole_track).max(hole)) {
+        // Round its own pads it's the pour's gap that a spoke crosses.
+        let mut gap = if ours(other) {
+            gap_to(other)
+        } else {
+            gap_to_pad(pad, other)
+        };
+        if !ours(other) && !near.pad(pad, gap.max(limits.fab.hole_track).max(hole)) {
             continue;
         }
-        let mut gap = gap_to(other);
         if pad.drill.is_some() {
             gap = gap.max(limits.fab.hole_track).max(hole);
         }

@@ -495,12 +495,6 @@ const ALLOWED: &[&str] = &["NarrowForNet"];
 /// why (see K3 in the plan). They break their rules in eCad's check and
 /// aren't counted as failing; one that meets them is.
 const DIFFERENCES: &[(&str, &str)] = &[
-    ("Jana-Marie__analog-toolkit__analog-toolkit", OWN_CLEARANCE),
-    (
-        "KabukiFlux__Duplicanator-Scart-Duplicator__scart_duplicator",
-        OWN_CLEARANCE,
-    ),
-    ("sufst__pcb__16Ch-Sensor-Hub", OWN_CLEARANCE),
     (
         "kkckrnz__treble__treble",
         "a bare hole with no copper: KiCad holds it to the hole clearance, eCad to the copper one",
@@ -510,9 +504,6 @@ const DIFFERENCES: &[(&str, &str)] = &[
         "vias on no net: KiCad takes them as one net and doesn't space them, eCad does",
     ),
 ];
-
-const OWN_CLEARANCE: &str =
-    "a footprint's own clearance, which KiCad puts before its net's and eCad has no place for";
 
 /// A board's problems under rules KiCad checks too: the ones a clean
 /// board shouldn't have.

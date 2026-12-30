@@ -94,18 +94,6 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     let nets = Nets::of(&root);
 
     let placed = placed::read(&root, &nets, &mut notes);
-    // A footprint's or pad's own clearance comes before its net's in
-    // KiCad; eCad has no place for it yet.
-    let own_clearance = |item: &SExpr| {
-        ["clearance", "local_clearance"]
-            .iter()
-            .any(|key| item.child(key).and_then(|c| c.number(1)).is_some())
-    };
-    for footprint in footprints(&root) {
-        if own_clearance(footprint) || footprint.children("pad").into_iter().any(own_clearance) {
-            notes.count("footprints with a clearance of their own, over their nets': eCad keeps to the nets'");
-        }
-    }
     let mut board = Board {
         layer_count: layers.count,
         placements: Vec::new(),

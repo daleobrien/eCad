@@ -54,6 +54,9 @@ pub struct PadSite {
     pub bottom: bool,
     /// A bare hole: no copper, no connections.
     pub unplated: bool,
+    /// The gap other nets' copper keeps from it, in place of the nets' own
+    /// ([`crate::footprint::Pad::clearance`]).
+    pub clearance: Option<f64>,
     /// Where the hole is drilled (the pad's centre unless it is offset).
     pub hole: Pt,
     /// A slot's end centres on the board, for a slotted hole.
@@ -720,6 +723,7 @@ fn pad_site(
         drill: pad.drill,
         bottom: pad.drill.is_none() && pad.on_bottom(placement),
         unplated: pad.unplated,
+        clearance: pad.clearance,
         hole: placement.world(pad.hole_center()),
         slot: pad
             .slot_ends()
@@ -1191,6 +1195,7 @@ mod tests {
             drill: None,
             bottom: false,
             unplated: false,
+            clearance: None,
             hole: Pt::new(0.0, 0.0),
             slot: None,
             corner_radius: 0.25,

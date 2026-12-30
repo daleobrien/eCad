@@ -89,6 +89,7 @@ fn hash_of(shape: &Shape, copper: &BoardCopper) -> u64 {
             eat(pad.drill.unwrap_or(-1.0));
             eat(f64::from(u8::from(pad.unplated)));
             eat(f64::from(u8::from(pad.slot.is_some())));
+            eat(pad.clearance.unwrap_or(-1.0));
             for p in [pad.hole, pad.center] {
                 eat(p.x);
                 eat(p.y);

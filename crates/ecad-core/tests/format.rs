@@ -686,6 +686,32 @@ fn drawing_version_three_revision_eight_keeps_the_gap_to_a_plated_hole() {
 }
 
 #[test]
+fn drawing_version_three_revision_nine_keeps_a_pads_own_clearance() {
+    let own = |drawing: &Drawing| {
+        let pads = &drawing.footprints["R_0805"].pads;
+        pads.iter().map(|p| p.clearance).collect::<Vec<_>>()
+    };
+    assert_eq!(own(&round_trips("drawing-v3-r9.json")), [None, Some(0.5)]);
+    let older = read_drawing(&fixture("drawing-v3-r8.json")).unwrap();
+    assert_eq!(own(&older), [None, None]);
+}
+
+#[test]
+fn footprint_revision_three_keeps_a_pads_own_clearance() {
+    use ecad_core::document::{read_footprint, write_footprint};
+    let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();
+    assert_eq!(footprint.pads[2].clearance, Some(1.5));
+    let saved = write_footprint(&footprint).unwrap();
+    assert_eq!(read_footprint(&saved).unwrap(), footprint);
+    // A pad without one doesn't write it, and one from before has none.
+    assert!(saved_json(&saved)["body"]["pads"][0]
+        .get("clearance")
+        .is_none());
+    let older = read_footprint(&fixture("footprint-v3-r2.json")).unwrap();
+    assert!(older.pads.iter().all(|pad| pad.clearance.is_none()));
+}
+
+#[test]
 fn a_view_from_before_the_routing_options_has_them_open() {
     use ecad_core::model::Cards;
     let cards: Cards = serde_json::from_str(r#"{"connections": false}"#).unwrap();

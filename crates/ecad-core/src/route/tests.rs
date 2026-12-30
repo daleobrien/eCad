@@ -1,6 +1,6 @@
 use super::*;
 use crate::rules::FabLimits;
-use crate::test_copper::{copper, pad, track};
+use crate::test_copper::{copper, hole, pad, track};
 
 const TOP: CopperLayer = CopperLayer::Top;
 /// Half a 0.2 mm track.
@@ -625,4 +625,52 @@ fn a_route_keeps_from_plated_holes_with_thin_rings() {
     assert!(fits(&without, 60.91) && !fits(&with, 60.91) && fits(&with, 60.96));
     // By the thin ring its copper has farther to go: 1.05 mm.
     assert!(!fits(&with, 21.04) && fits(&with, 21.06));
+}
+
+#[test]
+fn a_route_keeps_a_pads_own_clearance() {
+    // A bare hole and a pad asking for 1.5 mm, more than any net's gap, and a
+    // pad asking for less than its nets'.
+    let mut bare = hole("H1", 0.0, 20.0, 3.0);
+    bare.clearance = Some(1.5);
+    let mut wide = pad("J2", 0.0, 40.0, 1);
+    wide.clearance = Some(1.5);
+    let mut close = pad("J3", 0.0, 60.0, 1);
+    close.clearance = Some(0.12);
+    let pads = vec![pad("J1", 0.0, 0.0, 0), bare, wide, close];
+    let fab = FabLimits {
+        gap: 0.1,
+        hole_gap: 0.1,
+        via_gap: 0.1,
+        hole_track: 0.1,
+        ..FabLimits::default()
+    };
+    // A few pieces of copper aren't filed in squares; many are.
+    let crowd = (0..300).map(|i| pad("X1", 100.0 + f64::from(i) * 2.0, 0.0, 2));
+    for pads in [pads.clone(), pads.into_iter().chain(crowd).collect()] {
+        let c = copper(pads, Vec::new(), Vec::new());
+        let r = Router::from_parts(c, NetLimits::uniform(0.2, fab), Vec::new());
+        let passes = |y: f64| {
+            let (from, to) = (Pt::new(-5.0, y), Pt::new(5.0, y));
+            r.in_the_way(r.start_of(0), TOP, 0.1, from, &[to], to)
+                .is_none()
+        };
+        assert!(!passes(23.05) && passes(23.15));
+        assert!(!passes(42.05) && passes(42.15));
+        assert!(!passes(60.7) && passes(60.73));
+        let fits = |y: f64| {
+            let at = Pt::new(0.0, y);
+            let clear = r.via_clear(r.start_of(0), at, 0.3);
+            assert_eq!(r.via_in_the_way(r.start_of(0), at, 0.3).is_none(), clear);
+            clear
+        };
+        assert!(!fits(23.25) && fits(23.35));
+        assert!(!fits(42.25) && fits(42.35));
+        // The pad's own net may still come to it.
+        let onto = Pt::new(0.0, 40.0);
+        let from = Pt::new(-5.0, 40.0);
+        assert!(r
+            .in_the_way(r.start_of(2), TOP, 0.1, from, &[onto], onto)
+            .is_none());
+    }
 }

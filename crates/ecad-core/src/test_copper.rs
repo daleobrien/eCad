@@ -29,6 +29,7 @@ pub(crate) fn pad(reference: &str, x: f64, y: f64, net: usize) -> PadSite {
         drill: None,
         bottom: false,
         unplated: false,
+        clearance: None,
         hole: Pt::new(x, y),
         slot: None,
         corner_radius: 0.0,

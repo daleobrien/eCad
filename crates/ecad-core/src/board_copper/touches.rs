@@ -297,6 +297,7 @@ fn same_copper(a: &PadSite, b: &PadSite) -> bool {
         drill,
         bottom,
         unplated,
+        clearance: _,
         hole,
         slot,
         corner_radius,

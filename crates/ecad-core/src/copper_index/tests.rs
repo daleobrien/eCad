@@ -386,3 +386,106 @@ fn spacing_keeps_other_nets_copper_from_a_plated_hole_past_a_thin_ring() {
     );
     assert_eq!(by_the_hole(&own, Some(0.25)), Vec::<String>::new());
 }
+
+/// What's too near on a board that keeps copper 0.2 mm apart, and 0.1 mm at
+/// the least.
+fn by_own(c: &BoardCopper) -> Vec<String> {
+    let fab = FabLimits {
+        gap: 0.1,
+        hole_gap: 0.1,
+        pad_gap: 0.1,
+        via_gap: 0.1,
+        hole_track: 0.1,
+        bare_hole: Some(0.25),
+        plated_hole: None,
+        ..FabLimits::default()
+    };
+    let found = too_close(c, &NetLimits::uniform(0.2, fab));
+    found.into_iter().map(|p| p.message).collect()
+}
+
+#[test]
+fn a_pads_own_clearance_is_in_place_of_the_nets_gap() {
+    let across = |y: f64| vec![(track(&[(-5.0, y), (5.0, y)]), None)];
+    let says = |found: Vec<String>, what: &str| {
+        assert_eq!(found.len(), 1, "{what}: {found:?}");
+        assert_eq!(found[0], format!("Too close: {what} needed)"));
+    };
+    // A bare hole asking for far more than any net does: 1.5 mm from its edge.
+    let mut bare = hole("H1", 0.0, 0.0, 3.0);
+    bare.clearance = Some(1.5);
+    let by_hole = |y| by_own(&copper(vec![bare.clone()], across(y), Vec::new()));
+    says(
+        by_hole(3.0),
+        "a top track and a hole in H1 are 1.40 mm apart (1.50 mm",
+    );
+    assert_eq!(by_hole(3.11), Vec::<String>::new());
+    let via_at = |x| {
+        let vias = vec![drilled_via(x, 0.0, 0.3)];
+        by_own(&copper(vec![bare.clone()], Vec::new(), vias))
+    };
+    says(
+        via_at(3.2),
+        "a via and a hole in H1 are 1.40 mm apart (1.50 mm",
+    );
+    assert_eq!(via_at(3.31), Vec::<String>::new());
+    // The board's own gap still counts by a hole asking for less.
+    let mut small = hole("H1", 0.0, 0.0, 3.0);
+    small.clearance = Some(0.01);
+    says(
+        by_own(&copper(vec![small], across(1.8), Vec::new())),
+        "a top track and a hole in H1 are 0.20 mm apart (0.25 mm",
+    );
+
+    // A pad with copper: more than its nets' gap, or less.
+    let own = |clearance: f64| {
+        let mut pad = pad("J1", 0.0, 0.0, 0);
+        pad.clearance = Some(clearance);
+        pad
+    };
+    let by_pad = |clearance, y| by_own(&copper(vec![own(clearance)], across(y), Vec::new()));
+    says(
+        by_pad(0.5, 1.0),
+        "a top track and J1 pad 1 are 0.40 mm apart (0.50 mm",
+    );
+    assert_eq!(by_pad(0.5, 1.11), Vec::<String>::new());
+    assert_eq!(by_pad(0.12, 0.73), Vec::<String>::new());
+    says(
+        by_pad(0.05, 0.68),
+        "a top track and J1 pad 1 are 0.08 mm apart (0.10 mm",
+    );
+    let by_via = copper(vec![own(0.5)], Vec::new(), vec![drilled_via(1.2, 0.0, 0.3)]);
+    says(
+        by_own(&by_via),
+        "a via and J1 pad 1 are 0.40 mm apart (0.50 mm",
+    );
+    // Of two pads the wider counts, whichever has it.
+    for (a, b) in [(Some(0.5), Some(0.12)), (None, Some(0.5))] {
+        let (mut one, mut two) = (pad("J1", 0.0, 0.0, 0), pad("J2", 1.4, 0.0, 1));
+        (one.clearance, two.clearance) = (a, b);
+        says(
+            by_own(&copper(vec![one, two], Vec::new(), Vec::new())),
+            "J1 pad 1 and J2 pad 1 are 0.40 mm apart (0.50 mm",
+        );
+    }
+}
+
+#[test]
+fn a_solder_jumpers_own_clearance_is_no_fault_between_its_halves() {
+    // Its halves are 0.15 mm apart and ask for 0.5 mm, a track to each.
+    let half = |x: f64, net: usize| {
+        let mut pad = pad("JP1", x, 0.0, net);
+        pad.number = net as i32 + 1;
+        pad.clearance = Some(0.5);
+        pad
+    };
+    let c = copper(
+        vec![half(0.0, 0), half(1.15, 1)],
+        vec![
+            (track(&[(-5.0, 0.0), (0.0, 0.0)]), Some(0)),
+            (track(&[(1.15, 0.0), (6.0, 0.0)]), Some(1)),
+        ],
+        Vec::new(),
+    );
+    assert_eq!(by_own(&c), Vec::<String>::new());
+}

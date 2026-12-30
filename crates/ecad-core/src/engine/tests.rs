@@ -779,6 +779,30 @@ fn a_via_marks_the_fabs_hole_gap() {
 }
 
 #[test]
+fn a_via_with_a_thin_ring_marks_by_its_hole() {
+    let key = negotiate::Key {
+        half: 0.15,
+        gap: 0.2,
+        partner: None,
+    };
+    let fab = FabLimits {
+        via_gap: 0.2,
+        plated_hole: Some(0.55),
+        ..FabLimits::default()
+    };
+    let limits = NetLimits::uniform(0.2, fab);
+    let mut crowd = new_crowd(2, vec![key]);
+    let cells = crowd.board.cells();
+    let middle = crowd.board.index((50, 50));
+    let marked = crowd.stamps(&limits, 0.3, Some(0), 0.15, &[middle, cells + middle]);
+    crowd.add(&marked);
+    // Its hole's half, 0.15 mm, the gap from it, and the track's half.
+    let reach = 0.15 + 0.55 + 0.15;
+    assert!(crowd.marks[0][probe(&crowd, reach - 0.05, reach)] > 0);
+    assert_eq!(crowd.marks[0][probe(&crowd, reach + 0.05, reach)], 0);
+}
+
+#[test]
 fn a_via_marks_by_its_own_size() {
     let key = negotiate::Key {
         half: 0.15,

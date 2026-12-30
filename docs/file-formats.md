@@ -88,6 +88,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 5 | Pads' `polygon`, in `footprints` and the board's loose pads. An app from before keeps it, but takes the pad as a rectangle of its `size`. |
 | Drawing (version 3) | 6 | The style `"square"` (tracks at 90° only), on `class_rules`, `net_classes` and the board's `routes`. An app from before can't open a drawing that uses it. |
 | Drawing (version 3) | 7 | The board's `fab_limits`' `bare_hole`. An app from before keeps it, but holds an unplated hole to `hole_track`. |
+| Drawing (version 3) | 8 | The board's `fab_limits`' `plated_hole`. An app from before keeps it, but lets copper as near a plated hole as its ring does. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -285,7 +286,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `keepouts` | Keep-out areas (missing when there are none): each an `outline` (board millimetres, at least three corners), an optional `name`, an optional `layer` (missing for every layer; for parts, `"top"` or `"bottom"` means parts on that side) and whether it keeps out `tracks`, `vias`, `pours` and `parts` (each `true` or `false`; `true` if missing). |
 | `track_width`, `clearance` | The Signal class's track width and gap; other classes and nets work theirs out from these (see `nets`). |
 | `fab` | Who makes the board, for its minimums: `"jlcpcb"` (default), `"pcbway"` or `"custom"`. JLCPCB's depend on `layer_count` and `copper_weight`. |
-| `fab_limits` | The minimums for a `"custom"` fab, in mm: narrowest `track`, least `gap`, smallest plated `drill` and `via_diameter`, least `ring` round a plated hole, `hole_gap`, `pad_gap`, `via_gap` (via to track), `hole_track` (plated hole to track), `bare_hole` (an unplated hole to any copper; missing when it's `hole_track`) and `edge` (copper to a routed edge). |
+| `fab_limits` | The minimums for a `"custom"` fab, in mm: narrowest `track`, least `gap`, smallest plated `drill` and `via_diameter`, least `ring` round a plated hole, `hole_gap`, `pad_gap`, `via_gap` (via to track), `hole_track` (plated hole to track), `bare_hole` (an unplated hole to any copper; missing when it's `hole_track`), `plated_hole` (a plated hole's edge, a pad's or a via's, to other nets' copper; missing when only its ring's gap counts) and `edge` (copper to a routed edge). |
 | `layer_count` | 1, 2, 4, 6 … 32. |
 | `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |

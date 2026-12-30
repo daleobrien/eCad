@@ -178,6 +178,7 @@ impl Case {
                     via_gap: GAP,
                     hole_track: GAP,
                     bare_hole: None,
+                    plated_hole: None,
                     edge: GAP,
                 },
                 auto_place: false,

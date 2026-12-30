@@ -8,12 +8,10 @@ use super::rules_panel::quiet;
 use super::segmented::{action_button, chooser, Choice};
 use super::*;
 use ecad_core::pour::stitch::{suggest, Stitching};
+use ecad_core::Board;
 
 /// The spacings offered, millimetres.
 const PITCHES: [f64; 3] = [2.5, 5.0, 10.0];
-/// The least via suggested, millimetres.
-const VIA: f64 = 0.6;
-const DRILL: f64 = 0.3;
 
 /// Stitching vias suggested for a pour.
 pub(crate) struct Suggested {
@@ -96,13 +94,10 @@ impl SheetView {
         )
     }
 
-    /// The via size suggestions use: the fab's least, if bigger than ours.
+    /// The via size suggestions and the Via tool use ([`Board::new_via`]).
     pub(crate) fn stitch_via(&self) -> (f64, f64) {
-        let limits = self
-            .board_ref()
-            .map(|board| board.limits())
-            .unwrap_or_default();
-        (VIA.max(limits.via_diameter), DRILL.max(limits.drill))
+        self.board_ref()
+            .map_or_else(|| Board::default().new_via(), Board::new_via)
     }
 
     /// Work out where vias would stitch pour `zone`.

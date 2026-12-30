@@ -15,7 +15,6 @@ use uuid::Uuid;
 use crate::board::CopperLayer;
 use crate::geometry::Pt;
 use crate::model::Drawing;
-use crate::rules::NEW_VIA;
 
 /// Why a route couldn't be found, where, and what might fix it.
 #[derive(Clone, Debug, PartialEq)]
@@ -72,14 +71,10 @@ pub struct Setup {
 pub fn setup(drawing: &Drawing) -> Option<Setup> {
     let page = drawing.board_page_index()?;
     let board = drawing.pages[page].board.as_ref()?;
-    let limits = board.limits();
     Some(Setup {
         outline: board.outline.clone(),
         stack: CopperLayer::stack(board.layer_count),
         track_width: board.track_width,
-        via: (
-            NEW_VIA.0.max(limits.via_diameter),
-            NEW_VIA.1.max(limits.drill),
-        ),
+        via: board.new_via(),
     })
 }

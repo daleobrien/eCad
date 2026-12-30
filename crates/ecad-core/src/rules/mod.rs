@@ -13,7 +13,7 @@ mod fab;
 pub(crate) mod ipc;
 mod limits;
 
-pub(crate) use self::fab::{smallest_via, via_drill, NEW_VIA};
+pub(crate) use self::fab::{new_via, smallest_via, via_drill};
 pub use self::fab::{Fab, FabLimits};
 pub use self::ipc::{clearance_for_voltage, width_for_current, TEMPERATURE_RISE};
 pub use self::limits::NetLimits;

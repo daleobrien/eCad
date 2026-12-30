@@ -517,7 +517,8 @@ ground pins on a net with no ground symbol (a warning) or on a power net (an
 error), duplicate or missing references, loose wire ends — and, when the page has a
 PCB, the board rules: copper of different nets touching or too close (and a via whose
 hole is closer than the fab's hole gap to another via's or a pad's, even of one net: one
-would be drilled into the other), copper too near a hole with no copper of its own, nets still to route,
+would be drilled into the other), copper too near a hole with no copper of its own, or nearer a plated
+hole of another net than the fab's rules let it, nets still to route,
 parts or tracks off the board, parts whose courtyards overlap, and
 anything inside a keep-out area that it keeps out. A round-cornered or oval
 pad is measured to its rounded copper, not to the square round it.
@@ -620,7 +621,13 @@ On the PCB, the **Check** activity's **Rules** card:
   four, 0.16 mm in 2 oz…); PCBWay's are their standard ones. Custom starts
   from the last ones and lets you type each. **Bare hole to copper** is the gap
   round a hole with no copper of its own, a mounting hole say; it's the plated hole's
-  until you type one, and a KiCad board brings its own. These are the least the fab will
+  until you type one, and a KiCad board brings its own. **Hole edge to copper**
+  is how near other nets' copper may come to the hole itself of a pad
+  or via, whatever the ring round it: it only asks for more room where the ring
+  is thin. None until you type one, but a KiCad board brings its own here too.
+  **Least ring** makes the vias eCad adds wider where 0.6 mm round a 0.3 mm hole
+  is too little: 0.7 mm for a 0.2 mm ring. JLCPCB's and PCBWay's rings are for
+  parts' holes, so their boards keep the usual via. These are the least the fab will
   make, not what they recommend: check their capabilities pages before
   ordering.
 - **Classes:** each with its track width and gap. The built-in ones follow
@@ -1252,7 +1259,7 @@ the same control: a grey strip with the chosen option raised in white.
   corner or a via near the click, a track under it (cut there, so both
   halves join the via), or else the grid (**Alt** for the fine grid). A via
   takes the net of the copper it lands on, and is the size the fab's rules
-  allow (0.6 mm with a 0.3 mm hole, or their least if bigger). **Esc** or
+  allow (0.6 mm with a 0.3 mm hole, or their least if bigger; on a Custom board, wide enough for its least ring too). **Esc** or
   **Via** again puts the tool away; each via is its own undo.
 - **Blind and buried vias.** On a board of four or more layers, a selected
   via's card has the layers it goes **From** and **To**, and says at its foot
@@ -1275,7 +1282,8 @@ the same control: a grey strip with the chosen option raised in white.
   that copper's net and the net's width. A dashed line points from the
   cursor to the nearest pad of the net not yet joined. Each step keeps the
   net's gap from other nets' copper (the larger of the two nets' gaps, more
-  by a plated hole or via; a via's hole also keeps the fab's hole gap from
+  by a plated hole or via, more still where a thin ring would leave it too near the
+  hole; a via's hole also keeps the fab's hole gap from
   other vias' and pads' holes, its own net's too): if the usual bend comes too close it bends the
   other way, or goes round the copper in the way, and only if neither works
   is the step refused (or, with Push copper aside on, the copper pushed

@@ -17,7 +17,6 @@ use crate::geometry::{Pt, Rect};
 use crate::model::Drawing;
 use crate::request::Setup;
 use crate::route::Router;
-use crate::rules::NEW_VIA;
 use crate::topo::Map;
 
 /// A route laid again: the old record, and what replaces its copper.
@@ -213,7 +212,9 @@ pub(super) fn reflow_one(
         .iter()
         .filter_map(|id| board.vias.iter().find(|v| v.id == *id))
         .collect();
-    let via = old_vias.first().map_or(NEW_VIA, |v| (v.diameter, v.drill));
+    let via = old_vias
+        .first()
+        .map_or_else(|| board.new_via(), |v| (v.diameter, v.drill));
     let first = route.legs.first()?.layer;
     let from = pad_at(router, route.from_pad).unwrap_or(route.from);
     let start = router.start_at(from, first);

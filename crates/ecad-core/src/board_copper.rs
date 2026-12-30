@@ -105,14 +105,29 @@ impl PadSite {
         self.contains(p) && self.exact_distance_to_segment(p, p) <= 1e-9
     }
 
-    /// How far the segment `a`–`b` is from a bare hole's edge (negative
-    /// inside it).
-    fn hole_distance(&self, a: Pt, b: Pt) -> f64 {
+    /// How far the segment `a`–`b` is from its hole's edge (negative inside
+    /// it).
+    pub(crate) fn hole_distance(&self, a: Pt, b: Pt) -> f64 {
         let half = self.drill.unwrap_or(0.0) / 2.0;
         match self.slot {
             Some((c, d)) => segment_distance(a, b, c, d) - half,
             None => Geometry::distance_to_segment(self.hole, a, b) - half,
         }
+    }
+
+    /// The least copper round its plated hole, a rounded pad taken as square;
+    /// 0 where the hole reaches its edge, `None` with no plated hole.
+    pub(crate) fn ring(&self) -> Option<f64> {
+        let drill = self.drill.filter(|_| !self.unplated)?;
+        let (a, b) = self.slot.unwrap_or((self.hole, self.hole));
+        let ring = match self.edges() {
+            Some(edges) if polygon_contains(edges, self.hole) => (0..edges.len())
+                .map(|i| segment_distance(a, b, edges[i], edges[(i + 1) % edges.len()]))
+                .fold(f64::MAX, f64::min),
+            Some(_) => 0.0,
+            None => self.radius - self.center.distance(a).max(self.center.distance(b)),
+        };
+        Some((ring - drill / 2.0).max(0.0))
     }
 
     /// Distance from the pad's edge to the segment `a`–`b` (0 if they touch).
@@ -1074,6 +1089,34 @@ fn pieces_touch(a: &FiledPiece<'_>, b: &FiledPiece<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plated_holes_ring_is_its_narrowest() {
+        use crate::test_copper::{hole, pad};
+        let near = |pad: &PadSite, ring: f64| (pad.ring().unwrap() - ring).abs() < 1e-9;
+        let mut round = pad("J1", 0.0, 0.0, 0);
+        assert_eq!(
+            (round.ring(), hole("H1", 0.0, 0.0, 1.0).ring()),
+            (None, None)
+        );
+        round.drill = Some(0.6);
+        assert!(near(&round, 0.2));
+        round.hole = Pt::new(0.15, 0.0);
+        assert!(near(&round, 0.05));
+        // A hole out past its edge has none.
+        round.hole = Pt::new(0.4, 0.0);
+        assert!(near(&round, 0.0));
+        let mut oblong = PadSite {
+            corners: Some(
+                [(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)].map(|(x, y)| Pt::new(x, y)),
+            ),
+            drill: Some(0.6),
+            ..pad("J2", 0.0, 0.0, 0)
+        };
+        assert!(near(&oblong, 0.2));
+        oblong.slot = Some((Pt::new(-0.6, 0.0), Pt::new(0.6, 0.0)));
+        assert!(near(&oblong, 0.1));
+    }
 
     #[test]
     fn a_short_doesnt_hide_another_nets_connection() {

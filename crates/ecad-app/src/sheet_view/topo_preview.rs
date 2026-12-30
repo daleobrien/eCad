@@ -15,9 +15,6 @@ use ecad_core::route::Router;
 use ecad_core::suggest::Setup;
 use ecad_core::topo::{Map, Steer};
 
-/// The size of vias the ghost uses, millimetres (as the Route tool's).
-const VIA: f64 = 0.6;
-
 /// What the new router found from one corner to one pad.
 pub(crate) struct TopoGhost {
     /// The route's layer's free space: each triangle, and whether free.
@@ -118,7 +115,7 @@ impl SheetView {
         let router = session.router.clone();
         let start = session.start;
         let half = session.width / 2.0;
-        let via = VIA.max(board.limits().via_diameter);
+        let via = board.new_via().0;
         let outline = board.outline.clone();
         let stack = CopperLayer::stack(board.layer_count);
         let for_router = Arc::downgrade(&router);

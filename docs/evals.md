@@ -149,7 +149,7 @@ dirty, corpus commit, routers, budget, jobs, threads, settings, machine),
 - **Judging:** lay the routes on a copy (Improve's board is taken as it
   left it, its pins swapped, and only its new copper measured), refill, count what's open, run
   Design Check for new problems only. The **gate** is what a fab or
-  KiCad's DRC would fail (TooClose, NarrowForFab, NearEdge, hole gap,
+  KiCad's DRC would fail (TooClose, copper near a hole in it, NarrowForFab, NearEdge, hole gap,
   via and keepout problems; the `GATE` list). Not in it: NarrowForNet,
   Unrouted (that's `open`), the stand-in schematic's rules, and the
   board's `relaxed` rules (counted apart). Then length, direct length,
@@ -269,6 +269,11 @@ scripts/kicad_judge.py judge --out <dir> [--joined]
   copper polygon drawn on the board, which eCad takes as a pour (`minuet`).
 - **Not told to either:** a board's custom rules. KiCad's export may leave
   others out for Freerouting (track widths, the board's edge), so some of its faults are the export's.
+- **Vias with the board's least ring, and the gap to a plated hole** (later the same
+  day; `core`, Route, 5,000 steps): `annular_width` 313 → 0 (and 42 by a hair → 0),
+  `hole_clearance` 191 → 181, what's left being in Left for later.
+  KiCad's open 272 → 276, eCad's 62 → 62: the 4 are ground pads KiCad's pour leaves
+  cut off, on the two boards whose vias grew.
 - KiCad's DRC can count a few faults differently from one run to the next.
 
 ## Splits and tuning (E3)
@@ -392,10 +397,13 @@ price and cost for `--hours` and asks before launching.
 
 ## Left for later
 
-- **Two rules KiCad has and the gate doesn't**: how near copper may come to a
-  plated hole, and the least ring of a board's own vias. New vias are 0.6 mm
-  with a 0.3 mm hole even where a board asks for a wider ring (`sizif128`,
-  both RKD boards, `Bad-Thing`).
+- **A pad's own clearance** is most of what's left of KiCad's `hole_clearance`
+  on `core`: 166 of Route's 181 faults are tracks by a bare hole whose pad asks
+  for more than the board does (`ghoul` 144, `ESP-Hiro` 21, `carrier` 1; see the
+  importer, below). The other 15 are custom rules (12), vias on
+  net ties' copper (2) and one odd pad's hole (`BLDCM-MCU`).
+- **Design Check doesn't measure rings:** new vias have the board's least, but one
+  narrower that's drawn, or came with the board, isn't called out.
 - **eCad's judge brought into line with KiCad's DRC**: see Beside Freerouting.
   The 22 boards with custom rules are judged without them, and flagged (`custom_rules`).
 - **PCBench** as more boards and more baselines.

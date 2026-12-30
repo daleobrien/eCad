@@ -305,3 +305,84 @@ fn spacing_keeps_copper_off_a_bare_hole_by_its_own_limit() {
     assert_eq!(found(Some(0.25), 1.3, -1.5), 2);
     assert_eq!(found(Some(0.25), 1.36, -1.56), 0);
 }
+
+/// A via 0.6 mm across at (`x`, `y`) with a hole `drill` across.
+fn drilled_via(x: f64, y: f64, drill: f64) -> Via {
+    Via {
+        id: Uuid::new_v4(),
+        at: Pt::new(x, y),
+        diameter: 0.6,
+        drill,
+        span: None,
+        net: None,
+    }
+}
+
+/// What's too near on a board that keeps copper 0.1 mm from copper and
+/// `plated_hole` from a plated hole.
+fn by_the_hole(c: &BoardCopper, plated_hole: Option<f64>) -> Vec<String> {
+    let fab = FabLimits {
+        gap: 0.1,
+        hole_gap: 0.1,
+        pad_gap: 0.1,
+        via_gap: 0.1,
+        hole_track: 0.1,
+        plated_hole,
+        ..FabLimits::default()
+    };
+    let found = too_close(c, &NetLimits::uniform(0.1, fab));
+    found.into_iter().map(|p| p.message).collect()
+}
+
+#[test]
+fn spacing_keeps_other_nets_copper_from_a_plated_hole_past_a_thin_ring() {
+    // Every pair is 0.15 mm apart, copper to copper, and 0.2 mm from a hole
+    // with a 0.05 mm ring.
+    let mut drilled = pad("J1", 0.0, 0.0, 0);
+    drilled.drill = Some(0.9);
+    let passing = (track(&[(-5.0, 0.75), (5.0, 0.75)]), None);
+    let by_track = copper(vec![drilled.clone()], vec![passing.clone()], Vec::new());
+    let by_pad = copper(
+        vec![drilled.clone(), pad("R1", 1.15, 0.0, 1)],
+        Vec::new(),
+        Vec::new(),
+    );
+    let by_via = copper(
+        vec![drilled.clone()],
+        Vec::new(),
+        vec![drilled_via(0.95, 0.0, 0.3)],
+    );
+    let via_by_pad = copper(
+        vec![pad("R1", 0.0, 0.0, 0)],
+        Vec::new(),
+        vec![drilled_via(0.95, 0.0, 0.5)],
+    );
+    let via_by_track = copper(Vec::new(), vec![passing], vec![drilled_via(0.0, 0.2, 0.5)]);
+    let two_vias = copper(
+        Vec::new(),
+        Vec::new(),
+        vec![drilled_via(0.0, 0.0, 0.5), drilled_via(0.75, 0.0, 0.3)],
+    );
+    for (c, says) in [
+        (&by_track, "a top track and the hole of J1 pad 1"),
+        (&by_pad, "the hole of J1 pad 1 and R1 pad 1"),
+        (&by_via, "a via and the hole of J1 pad 1"),
+        (&via_by_pad, "a via's hole and R1 pad 1"),
+        (&via_by_track, "a track and the hole of a via"),
+        (&two_vias, "a via and the hole of another"),
+    ] {
+        let found = by_the_hole(c, Some(0.25));
+        assert_eq!(found.len(), 1, "{says}: {found:?}");
+        let whole = format!("Too close: {says} are 0.20 mm apart (0.25 mm needed)");
+        assert_eq!(found[0], whole);
+        assert_eq!(by_the_hole(c, Some(0.2)), Vec::<String>::new());
+        assert_eq!(by_the_hole(c, None), Vec::<String>::new());
+    }
+    // Its own net's copper may be as near as it likes.
+    let own = copper(
+        vec![drilled],
+        vec![(track(&[(-5.0, 0.75), (5.0, 0.75)]), Some(0))],
+        Vec::new(),
+    );
+    assert_eq!(by_the_hole(&own, Some(0.25)), Vec::<String>::new());
+}

@@ -71,12 +71,17 @@ pub(super) fn fill_zone(
             continue;
         }
         let other = net_at(p);
-        if !ours(other) && !near.pad(pad, gap_to(other).max(limits.fab.hole_track)) {
+        // Its own pads' holes may be as near as their rings let them.
+        let hole = match pad.ring() {
+            Some(ring) if !ours(other) => limits.fab.past_ring(ring),
+            _ => 0.0,
+        };
+        if !ours(other) && !near.pad(pad, gap_to(other).max(limits.fab.hole_track).max(hole)) {
             continue;
         }
         let mut gap = gap_to(other);
         if pad.drill.is_some() {
-            gap = gap.max(limits.fab.hole_track);
+            gap = gap.max(limits.fab.hole_track).max(hole);
         }
         if ours(other) {
             rings.extend(grown_pad(pad, gap));
@@ -104,7 +109,8 @@ pub(super) fn fill_zone(
         if ours(other) || !via.on(layer) {
             continue;
         }
-        let radius = via.diameter / 2.0 + gap_to(other).max(limits.fab.via_gap);
+        let gap = gap_to(other).max(limits.fab.via_gap);
+        let radius = via.diameter / 2.0 + gap.max(limits.fab.past_ring(via.ring()));
         if near.line(via.at, via.at, radius) {
             others.push(circle_cut(via.at, radius));
         }

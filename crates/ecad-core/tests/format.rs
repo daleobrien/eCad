@@ -670,6 +670,22 @@ fn drawing_version_three_revision_seven_keeps_the_gap_to_a_bare_hole() {
 }
 
 #[test]
+fn drawing_version_three_revision_eight_keeps_the_gap_to_a_plated_hole() {
+    let limits = |drawing: &Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.as_ref().unwrap().fab_limits
+    };
+    let now = limits(&round_trips("drawing-v3-r8.json"));
+    assert_eq!(now.plated_hole, Some(0.25));
+    // Not given, there's none, and it's left out of the file.
+    let before = limits(&read_drawing(&fixture("drawing-v3-r7.json")).unwrap());
+    assert_eq!(before.plated_hole, None);
+    assert!(!serde_json::to_string(&before)
+        .unwrap()
+        .contains("plated_hole"));
+}
+
+#[test]
 fn a_view_from_before_the_routing_options_has_them_open() {
     use ecad_core::model::Cards;
     let cards: Cards = serde_json::from_str(r#"{"connections": false}"#).unwrap();

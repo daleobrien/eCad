@@ -70,16 +70,17 @@ const SEVERITIES: [(&str, Rule); 3] = [
     ("track_width", Rule::NarrowForFab),
 ];
 
+/// Whether `severities` sets KiCad's check `name` below an error.
+fn below_error(severities: &Value, name: &str) -> bool {
+    let severity = severities.get(name).and_then(Value::as_str);
+    severity.is_some_and(|s| s != "error")
+}
+
 /// The eCad rules whose KiCad checks `severities` sets below an error.
 fn relaxed(severities: &Value) -> Vec<Rule> {
     SEVERITIES
         .iter()
-        .filter(|(name, _)| {
-            severities
-                .get(*name)
-                .and_then(Value::as_str)
-                .is_some_and(|s| s != "error")
-        })
+        .filter(|(name, _)| below_error(severities, name))
         .map(|(_, rule)| *rule)
         .collect()
 }
@@ -120,9 +121,9 @@ fn fab_limits(rules: &Value) -> (FabLimits, Vec<&'static str>) {
         pad_gap: gap,
         via_gap: gap,
         hole_track: gap,
-        // KiCad's is for every hole; a plated one's ring and gap mostly
-        // cover it.
+        // KiCad's is for every hole.
         bare_hole: rules.get("min_hole_clearance").and_then(mm),
+        plated_hole: rules.get("min_hole_clearance").and_then(mm),
         edge: get(&["min_copper_edge_clearance"], 0.0),
     };
     (limits, missing)
@@ -309,7 +310,13 @@ fn apply(drawing: &mut Drawing, json: &Value, source: &str, notes: &mut Vec<Stri
     };
     let rules = &json["board"]["design_settings"]["rules"];
     let net_settings = &json["net_settings"];
-    let (limits, missing) = fab_limits(rules);
+    let (mut limits, missing) = fab_limits(rules);
+    if below_error(
+        &json["board"]["design_settings"]["rule_severities"],
+        "hole_clearance",
+    ) {
+        limits.plated_hole = None;
+    }
     if !missing.is_empty() {
         notes.push(format!(
             "{source} has no {}; KiCad's default came in.",
@@ -478,9 +485,32 @@ mod tests {
             (0.127, 0.127, 0.127)
         );
         assert_eq!((limits.drill, limits.via_diameter), (0.3, 0.5));
-        assert_eq!(limits.bare_hole, Some(0.25));
+        assert_eq!(
+            (limits.bare_hole, limits.plated_hole),
+            (Some(0.25), Some(0.25))
+        );
         assert!(missing.contains(&"min_through_hole_diameter"));
         assert!(!missing.contains(&"min_via_annular_width"));
+    }
+
+    #[test]
+    fn a_plated_holes_gap_comes_in_only_where_kicad_calls_it_an_error() {
+        let gap = |severity: &str| {
+            let project = serde_json::json!({ "board": { "design_settings": {
+                "rules": { "min_hole_clearance": 0.25 },
+                "rule_severities": { "hole_clearance": severity },
+            } } });
+            let mut drawing = Drawing::new_drawing();
+            drawing.pages.push(crate::model::Page {
+                board: Some(crate::Board::default()),
+                ..crate::model::Page::new("Board")
+            });
+            apply(&mut drawing, &project, "The project", &mut Vec::new());
+            let limits = drawing.pages[1].board.as_ref().unwrap().fab_limits;
+            (limits.plated_hole, limits.bare_hole)
+        };
+        assert_eq!(gap("error"), (Some(0.25), Some(0.25)));
+        assert_eq!(gap("warning"), (None, Some(0.25)));
     }
 
     #[test]

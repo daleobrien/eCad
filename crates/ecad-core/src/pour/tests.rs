@@ -88,6 +88,34 @@ fn other_nets_get_their_gap() {
 }
 
 #[test]
+fn a_pour_keeps_from_a_plated_hole_past_a_thin_ring() {
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let mut drilled = pad("J1", 10.0, 10.0, 1);
+    drilled.drill = Some(0.9);
+    let c = BoardCopper {
+        zone_nets: vec![Some(0)],
+        ..copper(
+            vec![pad("R1", 3.0, 3.0, 0), drilled],
+            Vec::new(),
+            Vec::new(),
+        )
+    };
+    let from_edge = |plated_hole: Option<f64>, off: f64| {
+        let fab = FabLimits {
+            hole_track: GAP,
+            plated_hole,
+            ..FabLimits::default()
+        };
+        let fills = fill_zones(&b, &c, &NetLimits::uniform(GAP, fab), &[0]);
+        filled_at(&fills[0], 10.0, 10.5 + off)
+    };
+    // The ring is 0.05 mm, so the pour stops that much short of the gap.
+    let hole = Some(GAP + 0.25);
+    assert!(from_edge(None, GAP + 0.1) && !from_edge(hole, GAP + 0.1));
+    assert!(!from_edge(hole, GAP + 0.18) && from_edge(hole, GAP + 0.22));
+}
+
+#[test]
 fn own_pads_join_by_four_spokes() {
     let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
     let c = copper(vec![pad("R1", 5.0, 5.0, 0)], Vec::new(), Vec::new());

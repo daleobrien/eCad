@@ -616,7 +616,8 @@ impl Router {
     }
 
     /// The gap a new via `radius` round, of a route started on `start`, needs
-    /// from `shape`: from other nets' copper, and from the vias of its own
+    /// from `shape`: from other nets' copper (the hole of each by the fab's
+    /// `plated_hole` too), and from the vias of its own
     /// (and to be clear of its pads, where vias aren't to go in pads).
     /// `None` when it needs none; keep-outs aren't counted
     /// ([`Router::via_in_the_way`]).
@@ -628,7 +629,12 @@ impl Router {
             Item::Pad(_) if start.owns(shape) && !self.copper.vias_in_pads => 0.0,
             _ if start.owns(shape) => return None,
             _ if self.squeezes(shape) => self.needs(start, shape),
-            _ => self.needs(start, shape).max(via_gap * self.share_of(shape)),
+            Item::Pad(p) if self.copper.pads[p].unplated => self.needs(start, shape).max(via_gap),
+            // Other nets' copper keeps from the via's hole as well as its ring.
+            _ => {
+                let own = via_gap.max(self.limits.past_new_via(radius));
+                self.needs(start, shape).max(own * self.share_of(shape))
+            }
         };
         Some(needs.max(self.hole_needs(shape, radius)))
     }
@@ -757,7 +763,8 @@ impl Router {
     }
 
     /// The gap the route needs from `shape`: the larger of the two nets'
-    /// gaps, or more by a plated hole or a via; a hair from copper it
+    /// gaps, or more by a plated hole or a via, or where its ring is too
+    /// narrow to keep the route from its hole; a hair from copper it
     /// squeezes up against.
     pub(crate) fn needs(&self, start: Start, shape: &Shape) -> f64 {
         if self.squeezes(shape) {
@@ -767,15 +774,33 @@ impl Router {
         let gap = match shape.item {
             Item::Pad(p) if self.copper.pads[p].unplated => gap.max(self.limits.fab.to_bare_hole()),
             Item::Pad(p) if self.copper.pads[p].drill.is_some() => {
-                gap.max(self.limits.fab.hole_track)
+                let hole = self.past_ring(shape, gap);
+                gap.max(self.limits.fab.hole_track).max(hole)
             }
-            Item::Via(_) => gap.max(self.limits.fab.via_gap),
+            Item::Via(_) => gap
+                .max(self.limits.fab.via_gap)
+                .max(self.past_ring(shape, gap)),
             // A track may run up to a keep-out's edge (a hair's room, so
             // that touching it counts as a clash).
             Item::Keepout(_) => return KEEPOUT_ROOM,
             _ => gap,
         };
         gap * self.share_of(shape)
+    }
+
+    /// The gap from `shape`, a via or a drilled pad, that keeps a route the
+    /// fab's `plated_hole` from its hole; 0 where `gap` sees to that.
+    fn past_ring(&self, shape: &Shape, gap: f64) -> f64 {
+        let fab = &self.limits.fab;
+        if fab.plated_hole.is_none_or(|hole| hole <= gap) {
+            return 0.0;
+        }
+        let ring = match shape.item {
+            Item::Pad(p) => self.copper.pads[p].ring(),
+            Item::Via(v) => Some(self.copper.vias[v].ring()),
+            Item::Track { .. } | Item::Keepout(_) => None,
+        };
+        ring.map_or(0.0, |ring| fab.past_ring(ring))
     }
 
     /// Why `clash` refuses a step.

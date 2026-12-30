@@ -10,7 +10,7 @@
 
 use super::neck::may_narrow;
 use crate::request::Setup;
-use crate::rules::{smallest_via, NetLimits, NEW_VIA};
+use crate::rules::{smallest_via, NetLimits};
 
 /// `setup` with the board's smallest via, if that's smaller than its own
 /// and net `net` may have it.
@@ -30,8 +30,7 @@ pub(crate) fn small(limits: &NetLimits, setup: &Setup, net: usize) -> Option<Set
 pub(crate) fn may_give(limits: &NetLimits, net: usize) -> bool {
     let smaller = || {
         let fab = &limits.fab;
-        let usual = (NEW_VIA.0.max(fab.via_diameter), NEW_VIA.1.max(fab.drill));
-        limits.small_vias(net) && smallest_via(fab, limits.gap(Some(net)), usual).is_some()
+        limits.small_vias(net) && smallest_via(fab, limits.gap(Some(net)), limits.new_via).is_some()
     };
     may_narrow(limits, net) || smaller()
 }

@@ -571,3 +571,58 @@ fn a_via_keeps_its_hole_from_any_pads_and_its_copper_from_a_bare_hole() {
     };
     assert!(!passes(41.65) && passes(41.75));
 }
+
+#[test]
+fn a_route_keeps_from_plated_holes_with_thin_rings() {
+    // A pad and a via with a 0.05 mm ring on +3V3, a plain pad beside them.
+    let own = pad("J1", 0.0, 0.0, 0);
+    let mut thin = pad("J2", 0.0, 20.0, 1);
+    thin.drill = Some(0.9);
+    let via = Via {
+        id: Uuid::new_v4(),
+        at: Pt::new(0.0, 40.0),
+        diameter: 1.0,
+        drill: 0.9,
+        span: None,
+        net: None,
+    };
+    let c = copper(
+        vec![own, thin, pad("J3", 0.0, 60.0, 1)],
+        Vec::new(),
+        vec![via],
+    );
+    let router = |plated_hole: Option<f64>| {
+        let fab = FabLimits {
+            hole_gap: 0.1,
+            via_gap: 0.1,
+            hole_track: 0.1,
+            plated_hole,
+            ..FabLimits::default()
+        };
+        let limits = NetLimits::uniform(0.1, fab);
+        Router::from_parts(c.clone(), limits, vec!["GND".into(), "+3V3".into()])
+    };
+    let (with, without) = (router(Some(0.3)), router(None));
+    // A 0.2 mm track clears copper at 0.7 mm, those holes at 0.85 mm.
+    let passes = |r: &Router, y: f64| {
+        let (from, to) = (Pt::new(-5.0, y), Pt::new(5.0, y));
+        r.in_the_way(r.start_of(0), CopperLayer::Top, 0.1, from, &[to], to)
+            .is_none()
+    };
+    for y in [20.0, 40.0] {
+        assert!(passes(&without, y + 0.71) && !passes(&with, y + 0.71));
+        assert!(!passes(&with, y + 0.84) && passes(&with, y + 0.86));
+    }
+    assert!(passes(&with, 60.71));
+    // A 0.6 mm via with a 0.3 mm hole clears copper at 0.9 mm; its hole is
+    // 0.3 mm from the plain pad at 0.95 mm.
+    let fits = |r: &Router, y: f64| {
+        let at = Pt::new(0.0, y);
+        let clear = r.via_clear(r.start_of(0), at, 0.3);
+        assert_eq!(r.via_in_the_way(r.start_of(0), at, 0.3).is_none(), clear);
+        clear
+    };
+    assert!(fits(&without, 60.91) && !fits(&with, 60.91) && fits(&with, 60.96));
+    // By the thin ring its copper has farther to go: 1.05 mm.
+    assert!(!fits(&with, 21.04) && fits(&with, 21.06));
+}

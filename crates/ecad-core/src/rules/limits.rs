@@ -2,7 +2,9 @@
 
 use crate::fast_hash::{FastMap, FastSet};
 
-use super::{class_narrow_ends, guessed_base, net_rules, FabLimits, NarrowEnds};
+use super::{
+    class_narrow_ends, guessed_base, net_rules, new_via, via_drill, FabLimits, NarrowEnds,
+};
 use crate::board::Board;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
@@ -29,6 +31,8 @@ pub struct NetLimits {
     fallback_gap: f64,
     /// The fab's minimums.
     pub fab: FabLimits,
+    /// A new via's diameter and drill ([`Board::new_via`]).
+    pub(crate) new_via: (f64, f64),
 }
 
 impl NetLimits {
@@ -38,6 +42,7 @@ impl NetLimits {
             fallback_gap: board.clearance.max(fab.gap),
             small_vias: board.small_vias || tuning::current().small_via.on,
             fab,
+            new_via: board.new_via(),
             ..NetLimits::default()
         };
         for (index, net) in netlist.nets.iter().enumerate() {
@@ -77,6 +82,7 @@ impl NetLimits {
         NetLimits {
             fallback_gap: gap,
             fab,
+            new_via: new_via(&fab, 0.0),
             ..NetLimits::default()
         }
     }
@@ -126,8 +132,19 @@ impl NetLimits {
             .fold(self.fallback_gap, f64::max)
             .max(self.fab.hole_track)
             .max(self.fab.to_bare_hole())
+            .max(self.fab.plated_hole.unwrap_or(0.0))
             .max(self.fab.via_gap)
             .max(self.fab.pad_gap)
+    }
+
+    /// The gap a new via `radius` round needs from other nets' copper for its
+    /// hole to be far enough from it ([`FabLimits::plated_hole`]). One
+    /// smaller than usual was sized to need none ([`super::smallest_via`]).
+    pub(crate) fn past_new_via(&self, radius: f64) -> f64 {
+        if radius < self.new_via.0 / 2.0 - 1e-6 {
+            return 0.0;
+        }
+        self.fab.past_ring(radius - via_drill(&self.fab) / 2.0)
     }
 
     /// The track width net `net` wants, if it's a net.

@@ -195,7 +195,9 @@ impl Crowd {
                         .unwrap_or_else(|| key.gap.max(limits.gap(net))),
                     _ => key.gap.max(limits.gap(net)),
                 };
-                let gv = g.max(limits.fab.via_gap);
+                let gv = g
+                    .max(limits.fab.via_gap)
+                    .max(limits.past_new_via(via_radius));
                 let holes = limits.fab.hole_gap + via_drill(&limits.fab);
                 let (mut states, mut vias) = (Vec::new(), Vec::new());
                 for &(layer, a, b, own) in pieces {

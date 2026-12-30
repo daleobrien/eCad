@@ -31,7 +31,7 @@ use crate::routers::Routed;
 pub const GATE: [(Rule, &str); 6] = [
     (
         Rule::TooClose,
-        "copper of two nets closer than their gap, or holes closer than the fab's hole gap: a short or a failed DRC",
+        "copper of two nets closer than their gap, copper too near a hole, or holes closer than the fab's hole gap: a short or a failed DRC",
     ),
     (
         Rule::NarrowForFab,

@@ -226,6 +226,11 @@ impl Via {
         self.layers() & (1 << layer.depth()) != 0
     }
 
+    /// How wide the copper round its hole is.
+    pub fn ring(&self) -> f64 {
+        (self.diameter - self.drill) / 2.0
+    }
+
     /// Whether it reaches neither face (buried), or only one (blind).
     pub fn kind(&self) -> ViaKind {
         let outer = |l: CopperLayer| matches!(l, CopperLayer::Top | CopperLayer::Bottom);

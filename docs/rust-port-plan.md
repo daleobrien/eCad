@@ -1628,3 +1628,15 @@ Entries up to 2026-12-19 are in
 - A run routes a copy of the drawing that says it may (`Board::small_vias`, `board::allowing_small_vias`), so every stage and thread goes by it with nothing passed along. It's never saved, and a board kept doesn't have it (`Improved::onto`). `tuning.small_via.on` still turns it on for the eval.
 - Not for Shorten, which finishes no connections, or the server, which has no argument for it yet.
 - No saved field. Tests: `tests/small_vias.rs`, `route_button/tests.rs`, `route_choice.rs`.
+
+### 2026-12-30 — Vias keep the board's least ring, and copper its gap from plated holes
+
+- New vias were 0.6 mm with a 0.3 mm hole, or the board's least via and hole, never its least ring. `Board::new_via` counts a Custom board's ring too, for routing, the Via tool, stitching and the smaller vias' idea of usual. JLCPCB's and PCBWay's rings aren't counted: JLCPCB lists its ring for parts' holes, and asks a via to be only 0.1 mm wider than its hole, so their boards keep 0.6 mm.
+- `FabLimits::plated_hole`: how near other nets' copper may come to the edge of a plated hole, a pad's or a via's, whatever its ring. It's a field of its own, not `bare_hole`, so a mounting hole's gap someone typed isn't suddenly every pad's. A KiCad board brings its `min_hole_clearance`, unless its project makes that check a warning or less. The Custom fab's card has it as Hole edge to copper.
+- Design Check measures it exactly, for tracks, vias and pads of other nets (`copper_index/spacing.rs`), and as Too close it's in the eval's gate. Routing (`Router::needs`, `via_needs`), PathFinder's marks and pours take a hole's room past its narrowest ring (`PadSite::ring`, `FabLimits::past_ring`), so may keep a hair farther off an off-centre hole. None of the 77 boards KiCad has clean breaks it.
+- `core`, Route, 5,000 steps, judged by KiCad: `annular_width` 313 → 0, and the 42 short by a hair too; `hole_clearance` 191 → 181. Only 10 of those were this rule, all on `oasis`'s `pcb`: 166 are a bare hole's pad asking for a clearance of its own, and the rest custom rules, net ties and one odd pad (`docs/evals.md`, Left for later).
+- Open, by eCad's judge, 62 → 62; by KiCad's 272 → 276, all four ground pads cut off from KiCad's pour, two each on `STM32H7_GuitarPedal` and `sizif128`. Of the 52 boards the copper differs on those and `pcb`. CPU 3,151 → 3,127 s. `sizif128` has 262 → 417 vias and took 469 → 759 s.
+- Chance rather than cost: Thorough, 1,000 steps, three seeds on `STM32H7_GuitarPedal`, `sizif128` and `sizif128_0b0235` leaves 90 → 89 open by KiCad.
+- Outside `core`, Route: no `annular_width` left on `RKD` (174 before), `Bad_Thing` (39) or `sizif128_0b0235` (199). `RKD` has 155 of 156 → 153 routed, for bigger vias in the same room. `RKD_943d37` wasn't seen: it took 1,004 s before, and was stopped at 1,500 s with other work on the machine.
+- Not written again: `baseline.json`.
+- Drawing version 3, revision 8. Tests: `rules/fab.rs`, `copper_index/tests.rs`, `route/tests.rs`, `engine/tests.rs`, `pour/tests.rs`, `board_copper.rs`, `kicad/board/rules.rs`, `tests/small_vias.rs`, `tests/format.rs`.

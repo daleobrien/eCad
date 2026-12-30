@@ -96,6 +96,12 @@ fn a_smaller_via_only_where_the_usual_has_no_room_and_the_rules_allow() {
     let (drawing, footprints) = strip(1.2);
     assert_eq!(vias(&drawing, &footprints), [(0.6, 0.3)]);
 
+    // The usual one is bigger where the board's least ring is.
+    let (mut wide, footprints) = strip(1.2);
+    board_mut(&mut wide).fab_limits.ring = 0.2;
+    let got = vias(&wide, &footprints);
+    assert!((got[0].0 - 0.7).abs() < 1e-9 && got[0].1 == 0.3, "{got:?}");
+
     // Too tight for it: the board's least.
     let (mut drawing, footprints) = strip(0.9);
     assert_eq!(vias(&drawing, &footprints), [(0.4, 0.2)]);
@@ -109,10 +115,10 @@ fn a_smaller_via_only_where_the_usual_has_no_room_and_the_rules_allow() {
     board_mut(&mut drawing).fab_limits.ring = 0.1;
 
     // The hole's own clearance widens the ring where the gap falls short.
-    board_mut(&mut drawing).fab_limits.bare_hole = Some(0.34);
+    board_mut(&mut drawing).fab_limits.plated_hole = Some(0.34);
     let got = vias(&drawing, &footprints);
     assert!((got[0].0 - 0.48).abs() < 1e-9 && (got[0].1 - 0.2).abs() < 1e-9);
-    board_mut(&mut drawing).fab_limits.bare_hole = None;
+    board_mut(&mut drawing).fab_limits.plated_hole = None;
 
     // No minimums to go by, a net kept at its full size, or one with a
     // current: none.

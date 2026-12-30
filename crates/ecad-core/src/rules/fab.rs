@@ -46,6 +46,7 @@ impl Fab {
                 via_gap: 0.1,
                 hole_track: 0.1,
                 bare_hole: None,
+                plated_hole: None,
                 edge: 0.25,
             }),
             Fab::Custom => None,
@@ -95,13 +96,22 @@ fn jlcpcb(layers: u32, ounces: f64) -> FabLimits {
         via_gap: 0.2,
         hole_track: 0.28,
         bare_hole: None,
+        plated_hole: None,
         edge: 0.2,
     }
 }
 
-/// The vias the new router adds (diameter and drill, millimetres), unless
-/// the fab's least are bigger.
-pub(crate) const NEW_VIA: (f64, f64) = (0.6, 0.3);
+/// The vias eCad adds (diameter and drill, millimetres), unless the board's
+/// least are bigger ([`Board::new_via`]).
+const NEW_VIA: (f64, f64) = (0.6, 0.3);
+
+/// A new via's diameter and drill by the minimums `fab`, with no less than
+/// `ring` of copper round its hole.
+pub(crate) fn new_via(fab: &FabLimits, ring: f64) -> (f64, f64) {
+    let drill = via_drill(fab);
+    let least = fab.via_diameter.max(drill + 2.0 * ring);
+    (NEW_VIA.0.max(least), drill)
+}
 
 /// The hole of a new route's via, on a board with the fab's limits `fab`.
 pub(crate) fn via_drill(fab: &FabLimits) -> f64 {
@@ -112,12 +122,12 @@ pub(crate) fn via_drill(fab: &FabLimits) -> f64 {
 /// that's smaller than `usual`: its hole as big as that leaves room for.
 /// Other copper is `gap` from it, so where that and the least ring leave the
 /// hole nearer than the board keeps copper from holes
-/// ([`FabLimits::bare_hole`]), its ring is wider. `None` too where the board has no minimums to go by.
+/// ([`FabLimits::plated_hole`]), its ring is wider. `None` too where the board has no minimums to go by.
 pub(crate) fn smallest_via(fab: &FabLimits, gap: f64, usual: (f64, f64)) -> Option<(f64, f64)> {
     if fab.via_diameter <= 0.0 || fab.drill <= 0.0 {
         return None;
     }
-    let to_hole = fab.bare_hole.unwrap_or(0.0) - gap.max(fab.via_gap);
+    let to_hole = fab.plated_hole.unwrap_or(0.0) - gap.max(fab.via_gap);
     let ring = fab.ring.max(to_hole);
     let diameter = fab.via_diameter.max(fab.drill + 2.0 * ring);
     let drill = usual.1.min(diameter - 2.0 * ring);
@@ -150,6 +160,10 @@ pub struct FabLimits {
     /// `hole_track` where it isn't given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bare_hole: Option<f64>,
+    /// Least gap between a plated hole's edge, a pad's or a via's, and other
+    /// nets' copper, whatever its ring; none where it isn't given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plated_hole: Option<f64>,
     /// Least gap from copper to a routed board edge.
     pub edge: f64,
 }
@@ -158,6 +172,14 @@ impl FabLimits {
     /// The least gap between an unplated hole and any copper.
     pub fn to_bare_hole(&self) -> f64 {
         self.bare_hole.unwrap_or(self.hole_track)
+    }
+
+    /// The gap copper with a plated hole needs from other nets' copper for
+    /// its hole to be [`Self::plated_hole`] from it, with `ring` of copper
+    /// round the hole at its narrowest.
+    pub(crate) fn past_ring(&self, ring: f64) -> f64 {
+        let hole = self.plated_hole.unwrap_or(0.0);
+        (hole - ring.max(0.0)).max(0.0)
     }
 }
 
@@ -181,8 +203,20 @@ impl Board {
     /// `None` when the rules leave none smaller than usual.
     pub fn smaller_via(&self) -> Option<(f64, f64)> {
         let fab = self.limits();
-        let usual = (NEW_VIA.0.max(fab.via_diameter), NEW_VIA.1.max(fab.drill));
-        smallest_via(&fab, self.clearance.max(fab.gap), usual)
+        smallest_via(&fab, self.clearance.max(fab.gap), self.new_via())
+    }
+
+    /// The diameter and drill of a via eCad adds: 0.6 mm with a 0.3 mm
+    /// hole, or bigger where the board's least via, hole or ring is. A fab's
+    /// ring isn't counted: it's for a part's plated holes, and JLCPCB says
+    /// apart what a via needs (0.1 mm more than its hole).
+    pub fn new_via(&self) -> (f64, f64) {
+        let limits = self.limits();
+        let ring = match self.fab {
+            Fab::Custom => limits.ring,
+            Fab::Jlcpcb | Fab::Pcbway => 0.0,
+        };
+        new_via(&limits, ring)
     }
 
     /// The copper weight in ounces, from "1 oz", "2oz"… (1 if unreadable).
@@ -204,6 +238,29 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_via_has_the_boards_own_least_ring() {
+        let mut board = Board::default();
+        // JLCPCB's 0.18 mm ring is for a part's plated holes.
+        assert_eq!(board.new_via(), (0.6, 0.3));
+        board.fab = Fab::Custom;
+        let mut size = |via_diameter: f64, drill: f64, ring: f64| {
+            board.fab_limits = FabLimits {
+                via_diameter,
+                drill,
+                ring,
+                ..FabLimits::default()
+            };
+            let (diameter, drill) = board.new_via();
+            let round = |v: f64| (v * 1e6).round() / 1e6;
+            (round(diameter), round(drill))
+        };
+        assert_eq!(size(0.4, 0.2, 0.1), (0.6, 0.3));
+        assert_eq!(size(0.6, 0.3, 0.2), (0.7, 0.3));
+        assert_eq!(size(0.5, 0.5, 0.5), (1.5, 0.5));
+        assert_eq!(size(0.9, 0.3, 0.2), (0.9, 0.3));
+    }
 
     #[test]
     fn jlcpcb_minimums_follow_layers_and_copper() {

@@ -6,16 +6,19 @@
 //!   (`linux.rs`).
 //! - `ecad-package library LIBRARY OUT`, for `make web`, packs the starter
 //!   library into one file (`library.rs`).
+//! - `ecad-package site BUILD SITE`, for `make site`, makes the website from
+//!   the web build, its files named after their contents (`site.rs`).
 
 mod library;
 mod linux;
+mod site;
 
 use std::path::Path;
 
 use anyhow::{bail, Result};
 
 const USAGE: &str = "usage: ecad-package linux BINARY LIBRARY OUT.tar.gz | \
-    library LIBRARY OUT";
+    library LIBRARY OUT | site BUILD SITE";
 
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -26,6 +29,7 @@ fn main() -> Result<()> {
             println!("Built {out}");
         }
         ["library", library, out] => library::pack(Path::new(library), Path::new(out))?,
+        ["site", build, site] => site::make(Path::new(build), Path::new(site))?,
         _ => bail!(USAGE),
     }
     Ok(())

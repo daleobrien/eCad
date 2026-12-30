@@ -1449,6 +1449,7 @@ dependencies = [
  "ecad-core",
  "flate2",
  "serde_json",
+ "sha2",
  "tar",
 ]
 

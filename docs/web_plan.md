@@ -238,7 +238,7 @@ Two ways. Try the first for no more than a day or two, then judge.
 
 Maze's way, with its scripts copied:
 
-- [x] `web/fingerprint.py` makes `build/site` from `build/web`: everything but
+- [x] `ecad-package site` makes `build/site` from `build/web`: everything but
   the page goes in `assets/`, named by its contents. `web/_headers` caches those
   for a year, and sets COOP and COEP, which W4 needs.
 - [x] `web/wrangler.jsonc`: a Worker that only serves `build/site`, at

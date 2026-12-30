@@ -9,6 +9,7 @@ description = "Packs a build of eCad for people to install or open in a browser.
 anyhow.workspace = true
 flate2.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tar.workspace = true
 
 [dev-dependencies]

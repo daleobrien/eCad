@@ -31,6 +31,8 @@ uuid = { version = "1", features = ["v4", "serde", "js"] }
 flate2 = "1"
 # Archives, for packing the Linux app (ecad-package).
 tar = { version = "0.4", default-features = false }
+# What the website's files are named by (ecad-package).
+sha2 = "0.11"
 # `std::time` with a clock that works in a browser, where `std`'s panics; it is
 # `std::time` itself everywhere else. Already in the build through GPUI.
 web-time = "1"

@@ -4,7 +4,7 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
   X-Content-Type-Options: nosniff
-# These are named after their contents (web/fingerprint.py), so are kept for a
+# These are named after their contents (ecad-package site), so are kept for a
 # year. index.html isn't, and browsers check it every time.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

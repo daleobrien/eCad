@@ -129,7 +129,7 @@ serve-web: web ## Build eCad for the browser and serve it at localhost:8000 (WEB
 
 # What Cloudflare serves: build/web with files named after their contents.
 site: web ## Build the website into build/site
-	python3 web/fingerprint.py $(WEB) build/site
+	$(RUSTUP_CARGO) run -q -p ecad-package -- site $(WEB) build/site
 
 # Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 deploy-web: site ## Build the website and publish it at ecad.do.id.au

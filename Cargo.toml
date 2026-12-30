@@ -8,6 +8,7 @@ members = [
     "crates/ecad-examples",
     "crates/ecad-api",
     "crates/ecad-server",
+    "crates/ecad-package",
 ]
 
 [workspace.package]
@@ -28,6 +29,8 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 # `js` is where the web build gets its random bytes; nothing elsewhere.
 uuid = { version = "1", features = ["v4", "serde", "js"] }
 flate2 = "1"
+# Archives, for packing the Linux app (ecad-package).
+tar = { version = "0.4", default-features = false }
 # `std::time` with a clock that works in a browser, where `std`'s panics; it is
 # `std::time` itself everywhere else. Already in the build through GPUI.
 web-time = "1"

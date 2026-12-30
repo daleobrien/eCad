@@ -64,10 +64,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Clippy
-        run: cargo clippy --locked -p ecad-app --all-targets -- -D warnings
+        run: cargo clippy --locked -p ecad-app -p ecad-package --all-targets -- -D warnings
 
       - name: Test
-        run: cargo test --locked -p ecad-app
+        run: cargo test --locked -p ecad-app -p ecad-package
 
       - name: Package
         run: make linux

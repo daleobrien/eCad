@@ -61,7 +61,7 @@ open: app ## Build the OSX app and open
 linux: ## Build eCad for Linux into build/ecad-linux-<arch>.tar.gz (on Linux)
 	@test "$$(uname -s)" = Linux || { echo "make linux: run this on Linux"; exit 2; }
 	cargo build --release --locked -p ecad-app
-	python3 scripts/linux_package.py "$(BIN)" "$(LIBRARY)" "build/ecad-linux-$$(uname -m).tar.gz"
+	cargo run --release --locked -p ecad-package -- linux "$(BIN)" "$(LIBRARY)" "build/ecad-linux-$$(uname -m).tar.gz"
 
 cover: ## Redraw docs/cover.png from the library
 	python3 docs/cover.py $(LIBRARY) docs/cover.png

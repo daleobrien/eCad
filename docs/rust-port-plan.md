@@ -1757,3 +1757,9 @@ Entries up to 2026-12-19 are in
 - The Linux `.desktop` file now claims `.ecadpart` as well.
 - Tried on macOS in a scratch app bundle, with `open -a`: at launch, and while running.
 - No saved field. Tests: `library_edit.rs`.
+
+### 2026-12-31 — The Linux packer in Rust
+
+- `scripts/linux_package.py` is now `ecad-package linux` (`crates/ecad-package/`, with the `tar` crate), which `make linux` runs; CI lints and tests it. New tools here are written in Rust.
+- Its archive unpacks to the same files, with the same modes, as the Python one's.
+- No saved field. Tests: `linux.rs`.

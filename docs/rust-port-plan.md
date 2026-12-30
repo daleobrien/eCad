@@ -1727,3 +1727,9 @@ Entries up to 2026-12-19 are in
 - It isn't a full verdict: the 33 boards not run could move the averages. The worse boards' pictures weren't looked at, and `held-out` wasn't.
 - Why a gain on single choices goes away in whole runs wasn't measured. A likely reason is that always working from the best board uses up its easy gains; T2's logs only ever show one step.
 - Nothing changed in the app or the eval. The rule, the log of every child drawn and the scripts are on the branch `try-ranking`; the logging is 760 lines, too much to keep for this. Results: `evals/tries-t1`, `evals/tries-ours`, `evals/choose*`.
+
+### 2026-12-30 — A press on a question stops there
+
+- In a browser and on Linux, where eCad draws its own questions (`prompt.rs`), a press on one also reached the drawing under it. The release didn't, so Delete All could pick up a footprint, which then followed the pointer. The question now takes every press (`occlude`), as the app's other overlays do. macOS and Windows ask with dialogs of their own.
+- Tried in Chrome with the press that used to pick up SW6 on 36Keys: it stays, and nothing is selected. Not tried on Linux, which has the same code.
+- No saved field. Tests: `prompt.rs`.

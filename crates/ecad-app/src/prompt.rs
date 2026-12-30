@@ -12,6 +12,10 @@ pub(crate) fn set_up(cx: &mut App) {
     if cfg!(any(target_os = "macos", windows)) {
         return;
     }
+    ask_with_ours(cx);
+}
+
+fn ask_with_ours(cx: &mut App) {
     cx.set_prompt_builder(|_, message, detail, answers, handle, window, cx| {
         let question = cx.new(|cx| Question {
             message: message.to_string().into(),
@@ -58,6 +62,8 @@ impl Render for Question {
         });
         div()
             .size_full()
+            // The drawing under it isn't to be pressed.
+            .occlude()
             .flex()
             .items_center()
             .justify_center()
@@ -82,5 +88,50 @@ impl Render for Question {
                     .children(self.detail.clone().map(|detail| div().child(detail)))
                     .child(div().flex().justify_end().gap(px(8.0)).children(answers)),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ask_with_ours;
+    use gpui::prelude::*;
+    use gpui::{
+        div, point, px, Context, Modifiers, MouseButton, PromptLevel, TestAppContext,
+        VisualTestContext, Window,
+    };
+
+    /// What's under the question: it counts the presses that reach it.
+    struct Under(usize);
+
+    impl Render for Under {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, _| this.0 += 1))
+        }
+    }
+
+    #[gpui::test]
+    fn a_press_stops_at_the_question(cx: &mut TestAppContext) {
+        cx.update(ask_with_ours);
+        let (under, cx) = cx.add_window_view(|_, _| Under(0));
+        let press = |cx: &mut VisualTestContext| {
+            let size = cx.update(|window, _| window.viewport_size());
+            // On the question, and beside it.
+            for at in [
+                point(size.width / 2.0, size.height / 2.0),
+                point(px(5.0), px(5.0)),
+            ] {
+                cx.simulate_click(at, Modifiers::default());
+            }
+            under.read_with(cx, |under, _| under.0)
+        };
+        assert_eq!(press(cx), 2);
+
+        let _answer = cx.update(|window, cx| {
+            window.prompt(PromptLevel::Warning, "Sure?", None, &["Yes", "No"], cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(press(cx), 2);
     }
 }

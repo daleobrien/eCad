@@ -1173,6 +1173,15 @@ the same control: a grey strip with the chosen option raised in white.
   footprint) and it's drawn properly.
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.
+- **Parts on top of each other**, such as one on each side of the board: the
+  first click picks the one on the side you're looking at, or on the active
+  layer's side when the other layers are dimmed, grey or hidden. On one side,
+  the smaller part goes first, unless you click on the other's pad.
+  Click again in the same place for the next one underneath, and so on round
+  to the first; a click elsewhere on the selected part keeps it, so you can
+  pick its pads in turn. The outline under the pointer shows which one a click picks.
+  Dragging moves the selected part, even when it's underneath, and
+  **shift/⌘-click** adds the top one to it.
 - Clicking on a pad also picks the pad. Its net lights up: a cyan ring round
   every pad on the net (bolder on the one picked) and a glow along the tracks
   and vias joined to them on the board, and the net's wires, labels and pins
@@ -1190,7 +1199,7 @@ the same control: a grey strip with the chosen option raised in white.
   — and **Delete** removes the selected copper. A track or via running over
   a footprint is picked before the footprint, unless you click on one of
   the footprint's pads. For a via in a pad, click it once for the
-  footprint and again for the via. A via at the end of the selected track
+  footprint and again for the via (after any other parts there). A via at the end of the selected track
   is picked itself, not the track's corner there.
 - **Drag a via** to move it: the tracks ending on it (on the layers it
   reaches) come along, their ends kept on the via, and are tidied when you

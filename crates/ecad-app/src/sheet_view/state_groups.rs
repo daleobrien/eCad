@@ -42,9 +42,12 @@ pub(crate) struct BoardView {
     pub(super) track_drag_from: Vec<Pt>,
     /// The track ends (track, corner) on the via being dragged.
     pub(super) via_drag_ends: Vec<(Uuid, usize)>,
-    /// The via in a pad of the footprint pressed, already selected alone:
-    /// letting go without a drag picks it.
-    pub(super) via_in_pad: Option<Uuid>,
+    /// What's under the footprint pressed, already selected alone: another
+    /// footprint, or the via in its pad. Letting go without a drag picks it.
+    pub(super) next_under: Option<Uuid>,
+    /// Where the board was last pressed: only a click there again picks
+    /// what's under the footprint selected.
+    pub(super) last_press: Option<Pt>,
     pub(super) hover: Option<Uuid>,
     /// The board's outline is selected (its corners can be dragged), or the
     /// pointer is over its edge.

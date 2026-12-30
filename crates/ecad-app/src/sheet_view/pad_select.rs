@@ -15,17 +15,30 @@ impl SheetView {
     /// Bare holes aren't pads to pick.
     pub(crate) fn board_pad_at(&self, bp: Pt) -> Option<PadRef> {
         let board = self.board_ref()?;
-        board.placements.iter().rev().find_map(|placement| {
-            let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) else {
-                return None;
-            };
-            let local = placement.local(bp);
-            footprint
-                .pads
-                .iter()
-                .position(|pad| !pad.unplated && pad.contains(local))
-                .map(|index| (placement.id, index))
-        })
+        board
+            .placements
+            .iter()
+            .rev()
+            .find_map(|placement| self.pad_of(placement, bp))
+    }
+
+    /// The pad of footprint `id` under `bp`.
+    pub(crate) fn board_pad_of(&self, id: Uuid, bp: Pt) -> Option<PadRef> {
+        let placements = &self.board_ref()?.placements;
+        self.pad_of(placements.iter().find(|p| p.id == id)?, bp)
+    }
+
+    /// The pad of `placement` under `bp`.
+    pub(crate) fn pad_of(&self, placement: &ecad_core::BoardPlacement, bp: Pt) -> Option<PadRef> {
+        let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) else {
+            return None;
+        };
+        let local = placement.local(bp);
+        footprint
+            .pads
+            .iter()
+            .position(|pad| !pad.unplated && pad.contains(local))
+            .map(|index| (placement.id, index))
     }
 
     /// The wire, net label or pin of part `part` nearest `p`, within picking

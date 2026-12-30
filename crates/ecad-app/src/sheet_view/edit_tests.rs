@@ -685,6 +685,81 @@ fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
 }
 
 /// Route from `points[0]` on the top, its corners as given.
+/// [`crossed`] with R2 moved onto R1, on the bottom, and their ids.
+fn stacked() -> (Drawing, Uuid, Uuid) {
+    let mut drawing = crossed();
+    let board = board_in(&mut drawing);
+    board.placements[R2].offset = board.placements[R1].offset;
+    board.placements[R2].side = Some(CopperLayer::Bottom);
+    let ids = (board.placements[R1].id, board.placements[R2].id);
+    (drawing, ids.0, ids.1)
+}
+
+#[gpui::test]
+fn clicking_again_picks_the_part_on_the_other_side(cx: &mut TestAppContext) {
+    let (before, top, bottom) = stacked();
+    let view = view(before.clone(), cx);
+    let at = board_of(&before).placements[R1].offset;
+    drag_to(&view, cx, at);
+    view.update(cx, |view, _| assert_eq!(view.pcb.hover, Some(top)));
+    assert_eq!(click(&view, cx, at), HashSet::from([top]));
+    // The next click's is outlined.
+    view.update(cx, |view, _| assert_eq!(view.pcb.hover, Some(bottom)));
+    assert_eq!(click(&view, cx, at), HashSet::from([bottom]));
+    // Dragged, it's the one selected that moves, though it's underneath.
+    view.update(cx, |view, cx| {
+        let sheet = on_sheet(view, at);
+        view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
+    });
+    drag_to(&view, cx, at + Pt::new(2.0, 0.0));
+    view.update(cx, |view, cx| {
+        view.board_mouse_up(cx);
+        assert_eq!(view.pcb.selection, HashSet::from([bottom]));
+        let placements = &view.board_ref().unwrap().placements;
+        assert_eq!(placements[R1].offset, at);
+        assert!(placements[R2].offset.x > at.x);
+        view.undo();
+        view.pcb.selection = HashSet::from([bottom]);
+    });
+    assert_eq!(click(&view, cx, at), HashSet::from([top]));
+    // A click elsewhere on the one selected keeps it.
+    let aside = at + Pt::new(0.0, 0.6);
+    assert_eq!(click(&view, cx, aside), HashSet::from([top]));
+    assert_eq!(click(&view, cx, aside), HashSet::from([bottom]));
+    assert_eq!(click(&view, cx, at), HashSet::from([bottom]));
+    // Shift adds the one on top to the one underneath.
+    view.update(cx, |view, cx| {
+        view.pcb.selection = HashSet::from([bottom]);
+        let shift = MouseDownEvent {
+            modifiers: gpui::Modifiers::shift(),
+            ..Default::default()
+        };
+        view.board_mouse_down(on_sheet(view, at), &shift, cx);
+        view.board_mouse_up(cx);
+        assert_eq!(view.pcb.selection, HashSet::from([top, bottom]));
+    });
+}
+
+#[gpui::test]
+fn the_side_that_stands_out_is_picked_first(cx: &mut TestAppContext) {
+    use ecad_core::{BoardLayer, LayerMode};
+    let (before, top, bottom) = stacked();
+    let view = view(before.clone(), cx);
+    let at = board_of(&before).placements[R1].offset;
+    view.update(cx, |view, _| {
+        let order = |view: &SheetView| view.board_placements_at(at);
+        view.set_active_layer(BoardLayer::Copper(CopperLayer::Bottom));
+        assert_eq!(order(view), [top, bottom]);
+        for mode in [LayerMode::Dim, LayerMode::Grey, LayerMode::Hide] {
+            view.pcb.layers.mode = mode;
+            assert_eq!(order(view), [bottom, top]);
+        }
+        view.pcb.layers.mode = LayerMode::Show;
+        view.pcb.from_below = true;
+        assert_eq!(order(view), [bottom, top]);
+    });
+}
+
 fn begin(view: &mut SheetView, points: &[Pt]) {
     view.take_up(Tool::Route(Stroke::default()));
     view.routing.layer = CopperLayer::Top;

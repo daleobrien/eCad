@@ -28,7 +28,9 @@ impl SheetView {
         let toggling = ev.modifiers.shift || ev.modifiers.secondary(cx);
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.pcb.pad = None;
-        self.pcb.via_in_pad = None;
+        self.pcb.next_under = None;
+        let again = self.pressed_there(bp);
+        self.pcb.last_press = Some(bp);
         self.routing.picked_connections.clear();
         self.net_pick = None;
         self.selection.clear();
@@ -111,17 +113,25 @@ impl SheetView {
         } else {
             None
         };
-        if let Some(id) = self
-            .board_placement_at(bp)
-            .filter(|_| copper_first.is_none())
-        {
-            // Clicked again, a footprint gives way to the via in its pad,
-            // once the button is let go without a drag.
-            if !toggling && self.pcb.selection == HashSet::from([id]) {
-                self.pcb.via_in_pad = self.board_via_at(bp);
+        let under = if copper_first.is_none() {
+            self.board_placements_at(bp)
+        } else {
+            Vec::new()
+        };
+        // One already selected is the one pressed, even with others over it,
+        // so it can be dragged. Shift adds the first instead.
+        let pressed = under
+            .iter()
+            .find(|id| !toggling && self.pcb.selection.contains(id))
+            .or(under.first());
+        if let Some(&id) = pressed {
+            // Clicked again there, a footprint gives way to what's under it, or to
+            // the via in its pad, once the button is let go without a drag.
+            if again && !toggling && self.pcb.selection == HashSet::from([id]) {
+                self.pcb.next_under = self.board_next_under(id, bp);
             }
             // A click on a pad picks the pad too, lighting up its net.
-            self.pcb.pad = self.board_pad_at(bp).filter(|pad| pad.0 == id);
+            self.pcb.pad = self.board_pad_of(id, bp);
             if ev.click_count >= 2 && !toggling {
                 // Double-clicking a footprint picks it alone.
                 self.pcb.selection = HashSet::from([id]);
@@ -223,7 +233,7 @@ impl SheetView {
             // Handled above.
             BoardDrag::Nudge { .. } => {}
             BoardDrag::Idle => {
-                let hot = self.board_placement_at(bp);
+                let hot = self.board_hover_at(bp);
                 let edge = hot.is_none() && !self.board_is_endless() && self.board_edge_at(bp);
                 if self.pcb.hover != hot || self.pcb.outline_hover != edge {
                     self.pcb.hover = hot;
@@ -402,19 +412,21 @@ impl SheetView {
                 }
             }
         }
-        // A second click on a footprint, on the via in its pad: the via.
-        if let Some(via) = self.pcb.via_in_pad.take() {
-            if matches!(
-                self.pcb.drag,
-                BoardDrag::Move {
-                    recorded: false,
-                    ..
-                }
-            ) {
-                self.pcb.selection = HashSet::from([via]);
-                self.pcb.pad = None;
+        // A second click on a footprint: what's under it, or the via in its
+        // pad.
+        let next = self.pcb.next_under.take();
+        if let BoardDrag::Move {
+            start,
+            recorded: false,
+            ..
+        } = self.pcb.drag
+        {
+            if let Some(next) = next {
+                self.pcb.selection = HashSet::from([next]);
+                self.pcb.pad = self.board_pad_of(next, start);
                 self.show_properties();
             }
+            self.pcb.hover = self.board_hover_at(start);
         }
         // Footprints moved: the routes they carry follow.
         if matches!(self.pcb.drag, BoardDrag::Move { recorded: true, .. }) {

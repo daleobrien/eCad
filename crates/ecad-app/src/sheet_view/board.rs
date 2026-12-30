@@ -128,19 +128,105 @@ impl SheetView {
         ecad_core::footprints::refresh(&mut self.footprint_cache, &self.drawing, root.as_deref());
     }
 
-    pub(crate) fn board_placement_at(&self, bp: Pt) -> Option<Uuid> {
-        let board = self.board_ref()?;
-        for placement in board.placements.iter().rev() {
-            // One whose footprint can't be found stands in a small box.
-            let area = match self.footprint_cache.get(&placement.footprint) {
-                Some(Some(footprint)) => footprint.placed_bounds(placement),
-                _ => placement.world_rect(Footprint::MISSING),
-            };
-            if area.inset(0.5).contains(bp) {
-                return Some(placement.id);
-            }
-        }
-        None
+    /// The footprints under `bp`, the one a click picks first: those on the
+    /// face that stands out ([`Self::face_strength`]; the one looked at, when
+    /// neither does), and on a face those with a pad there, then the
+    /// smallest. One `bp` is only just outside counts when it's inside none.
+    pub(crate) fn board_placements_at(&self, bp: Pt) -> Vec<Uuid> {
+        let Some(board) = self.board_ref() else {
+            return Vec::new();
+        };
+        let near = self.pcb.from_below;
+        let first_face = if self.face_strength(!near) > self.face_strength(near) {
+            !near
+        } else {
+            near
+        };
+        let areas: Vec<(&ecad_core::BoardPlacement, Rect)> = board
+            .placements
+            .iter()
+            .rev()
+            .map(|placement| {
+                // One whose footprint can't be found stands in a small box.
+                let area = match self.footprint_cache.get(&placement.footprint) {
+                    Some(Some(footprint)) => footprint.placed_bounds(placement),
+                    _ => placement.world_rect(Footprint::MISSING),
+                };
+                (placement, area)
+            })
+            .filter(|(_, area)| area.inset(0.5).contains(bp))
+            .collect();
+        let inside = areas.iter().any(|(_, area)| area.contains(bp));
+        let mut found: Vec<(bool, bool, f64, Uuid)> = areas
+            .into_iter()
+            .filter(|(_, area)| !inside || area.contains(bp))
+            .map(|(placement, area)| {
+                (
+                    placement.is_bottom() != first_face,
+                    self.pad_of(placement, bp).is_none(),
+                    area.w * area.h,
+                    placement.id,
+                )
+            })
+            .collect();
+        found.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2)));
+        found.into_iter().map(|(.., id)| id).collect()
+    }
+
+    /// How strongly the bottom face (or the top) is drawn, by its copper and
+    /// silkscreen: nothing when both are hidden, less in grey.
+    fn face_strength(&self, bottom: bool) -> f32 {
+        use ecad_core::{BoardLayer, FootprintLayer};
+        let copper = if bottom {
+            CopperLayer::Bottom
+        } else {
+            CopperLayer::Top
+        };
+        let layers = self.shown_layers();
+        [
+            BoardLayer::Copper(copper),
+            BoardLayer::of_drawing(FootprintLayer::Silk, bottom),
+        ]
+        .into_iter()
+        .filter_map(|layer| {
+            let grey = if layers.greys(layer) { 0.5 } else { 1.0 };
+            Some(layers.alpha(layer)? * grey)
+        })
+        .fold(0.0, f32::max)
+    }
+
+    /// What a click at `bp` picks in place of footprint `id`, already
+    /// selected alone: the next footprint under it, then the via there, then
+    /// the first again. `None` when there's nothing else.
+    pub(crate) fn board_next_under(&self, id: Uuid, bp: Pt) -> Option<Uuid> {
+        let mut stack = self.board_placements_at(bp);
+        stack.extend(self.board_via_at(bp));
+        let at = stack.iter().position(|&other| other == id)?;
+        Some(stack[(at + 1) % stack.len()]).filter(|&next| next != id)
+    }
+
+    /// Whether the board was last pressed at `bp`, within a few pixels.
+    pub(crate) fn pressed_there(&self, bp: Pt) -> bool {
+        self.pcb
+            .last_press
+            .is_some_and(|at| at.distance(bp) <= self.board_reach(4.0))
+    }
+
+    /// The footprint to outline with the pointer at `bp`: the one a click
+    /// picks.
+    pub(crate) fn board_hover_at(&self, bp: Pt) -> Option<Uuid> {
+        let stack = self.board_placements_at(bp);
+        stack
+            .iter()
+            .find(|&&id| self.pcb.selection == HashSet::from([id]))
+            .and_then(|&id| {
+                self.pressed_there(bp)
+                    .then(|| self.board_next_under(id, bp))
+                    .flatten()
+                    .filter(|next| stack.contains(next))
+                    .or(Some(id))
+            })
+            .or_else(|| stack.first().copied())
     }
 
     /// Whether `bp` (board millimetres) is on the outline's edge, within a

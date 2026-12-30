@@ -1734,6 +1734,13 @@ Entries up to 2026-12-19 are in
 - Tried in Chrome with the press that used to pick up SW6 on 36Keys: it stays, and nothing is selected. Not tried on Linux, which has the same code.
 - No saved field. Tests: `prompt.rs`.
 
+### 2026-12-30 — Picking parts on top of each other
+
+- A click on the board took the last footprint in the file under the pointer, whichever side it was on, and the others there couldn't be reached. Now `SheetView::board_placements_at` lists them all: first the side looked at (or the one that stands out, when the other layers are dimmed, grey or hidden), then one with a pad there, then the smallest. One the pointer is only just outside counts when it's inside none.
+- Clicking again in the same place (`pressed_there`) picks the next one, then a via in the pad, then the first (`board_next_under`, taken when the button is let go without a drag, as the via in a pad was). The hover outline shows which a click picks (`board_hover_at`). A press on the selected part drags it even with another over it. A track still wins over parts, but on a pad, and clicking it again doesn't reach them.
+- Tried on a copy of 36Keys, whose U1 and U2 are back to back.
+- No saved field. Tests: `edit_tests.rs`.
+
 ### 2026-12-31 — A Linux app, built and packed
 
 - GPUI's `x11` and `wayland` are on (`Cargo.toml`); without them a Linux build had no windows to open. Windows carry the name of the `.desktop` file (`APP_ID` in `main.rs`), so a desktop gives them eCad's icon.

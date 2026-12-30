@@ -1,5 +1,5 @@
 //! The inspector's shared building blocks: white rounded cards, folding
-//! headings, eyes that show or hide something on the sheet, small icon
+//! headings, eyes that show or hide something on the sheet or board, small icon
 //! buttons, rows of choices, and the quiet summary text on a folded card's
 //! heading. How to use them: `docs/panel-design.md`.
 
@@ -216,9 +216,9 @@ pub(crate) fn eye(
     act: impl Fn(&mut SheetView, &mut Context<SheetView>) + 'static,
 ) -> Stateful<Div> {
     let (icon, color, tip) = if shown {
-        (Icon::Eye, rgb(ACCENT), "Shown on the sheet")
+        (Icon::Eye, rgb(ACCENT), "Shown: click to hide")
     } else {
-        (Icon::EyeOff, rgb(EYE_OFF), "Hidden on the sheet")
+        (Icon::EyeOff, rgb(EYE_OFF), "Hidden: click to show")
     };
     div()
         .id(id)

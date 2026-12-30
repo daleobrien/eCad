@@ -90,6 +90,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 7 | The board's `fab_limits`' `bare_hole`. An app from before keeps it, but holds an unplated hole to `hole_track`. |
 | Drawing (version 3) | 8 | The board's `fab_limits`' `plated_hole`. An app from before keeps it, but lets copper as near a plated hole as its ring does. |
 | Drawing (version 3) | 9 | Pads' `clearance`, in `footprints` and the board's loose pads. An app from before keeps it, but holds copper to the nets' gaps. |
+| Drawing (version 3) | 10 | Placements' `hide_reference` and `hide_value`. An app from before keeps them, but shows and prints both. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -280,7 +281,7 @@ board point *p* is drawn at `origin + p × scale`.
 | Key | Meaning |
 | --- | ------- |
 | `outline` | The board's shape, a polygon's corners in order. |
-| `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, its `side` (`"bottom"`, or missing for the top), and `locked: true` when it's kept where it is (missing when free). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
+| `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, its `side` (`"bottom"`, or missing for the top), and `locked: true` when it's kept where it is (missing when free). `hide_reference: true` and `hide_value: true` leave that label off the board and out of the Gerbers (missing when shown). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
 | `tracks` | Copper tracks: a layer, a width and the corners. |
 | `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. A blind or buried via has a `span`, the two layers it joins (`["top", "inner1"]`), joining those between too; missing for one through the whole board. `net` (a net's name) is the net it's on when no pad's copper reaches it, such as a stitching via that only a pour reaches; where a pad's copper does reach it, that pad's net wins. Missing for none. |
 | `routes` | Routes the new router laid, so they can follow their parts: each with its `id`, `style`, track `width`, `from` and `to` points (with `from_pad` and `to_pad`, `{"placement": …, "pad": 0}`, when on a pad), its `legs` (one per layer, each a `layer` and the `wraps` it bends round in order: `{"around": {"kind": "pad", "placement": …, "pad": 1}, "offset": [0.8, 0]}`, or `"via"`/`"track"` with an `id`, or `"board"` for a fixed point), the ids of its `tracks` and `vias`, and a `fingerprint` of that copper as laid. A route whose copper no longer matches its fingerprint was changed by hand and is just tracks. Written only when there are some. |

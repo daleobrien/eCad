@@ -1,14 +1,18 @@
 //! The details of several footprints selected on the PCB at once, as
 //! several parts' are on the schematic: which side they're on (none raised
 //! when they differ), their rotation (or *Mixed*), typed to set it for all,
-//! their footprint, chosen for all in the library sidebar, and Arrange.
+//! their footprint, chosen for all in the library sidebar, and Arrange. Also
+//! the Labels row, which one footprint's card has too: eyes that show or hide
+//! the reference and value on the board.
 
+use super::cards::{eye, eye_chip};
 use super::details_card::{detail_row, NUMBER_W};
 use super::multi_details::shared;
 use super::net_edit::number;
 use super::rules_panel::quiet;
 use super::segmented::{chooser, Choice};
 use super::*;
+use ecad_core::BoardPlacement;
 
 const QUIET: u32 = palette::TEXT_SUBTLE;
 
@@ -19,7 +23,86 @@ pub(super) fn degrees(radians: f64) -> String {
     number(tenths / 10.0 % 360.0)
 }
 
+/// A label of a part's that its footprint can show on the board.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BoardLabel {
+    Reference,
+    Value,
+}
+
+impl BoardLabel {
+    fn hidden(self, placement: &mut BoardPlacement) -> &mut bool {
+        match self {
+            Self::Reference => &mut placement.hide_reference,
+            Self::Value => &mut placement.hide_value,
+        }
+    }
+}
+
 impl SheetView {
+    /// Show `label` of the placements `ids` on the board, or hide it.
+    pub(crate) fn set_placements_label(
+        &mut self,
+        ids: &[Uuid],
+        label: BoardLabel,
+        shown: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit(|this| {
+            let mut changed = false;
+            if let Some(board) = this.board_mut() {
+                for p in board.placements.iter_mut().filter(|p| ids.contains(&p.id)) {
+                    let hidden = label.hidden(p);
+                    changed |= *hidden == shown;
+                    *hidden = !shown;
+                }
+            }
+            changed
+        });
+        cx.notify();
+    }
+
+    /// The Labels row for `placements`: an eye for their references, and one
+    /// for their values if any of their footprints has a place for it. An eye
+    /// is open while all of them show it; clicking a shut one shows it on all.
+    pub(super) fn board_labels_row(
+        &self,
+        placements: &[&BoardPlacement],
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let ids: Vec<Uuid> = placements.iter().map(|p| p.id).collect();
+        let has_value = placements.iter().any(|p| {
+            let footprint = self.footprint_cache.get(&p.footprint);
+            footprint.and_then(Option::as_ref).is_some_and(|footprint| {
+                let mut texts = footprint.texts.iter();
+                texts.any(|text| text.is_value() && !text.hidden)
+            })
+        });
+        let chip = |label, word, key: &'static str, shown: bool| {
+            let ids = ids.clone();
+            let act = move |this: &mut Self, cx: &mut Context<Self>| {
+                this.set_placements_label(&ids, label, !shown, cx);
+            };
+            eye_chip(word, eye(key, shown, word, cx, act))
+        };
+        let reference = chip(
+            BoardLabel::Reference,
+            "Reference",
+            "board-reference-eye",
+            placements.iter().all(|p| !p.hide_reference),
+        );
+        let value = has_value.then(|| {
+            chip(
+                BoardLabel::Value,
+                "Value",
+                "board-value-eye",
+                placements.iter().all(|p| !p.hide_value),
+            )
+        });
+        let eyes = div().flex().items_center().gap(px(10.0));
+        detail_row("Labels", eyes.child(reference).children(value))
+    }
+
     /// Lock the placements `ids` where they are, or free them.
     pub(crate) fn set_placements_locked(
         &mut self,
@@ -171,6 +254,8 @@ impl SheetView {
         let rotation = shared(placements.iter().map(|(p, _)| degrees(p.rotation)));
         let footprint = shared(placements.iter().map(|(p, _)| p.footprint.clone()));
         let part_ids: Vec<Uuid> = placements.iter().map(|(p, _)| p.part).collect();
+        let picked: Vec<&BoardPlacement> = placements.iter().map(|(p, _)| p).collect();
+        let labels = self.board_labels_row(&picked, cx);
         let (card, open) = self.details_card("footprints-card", title, None, None, cx);
         let card = match open {
             false => card,
@@ -181,7 +266,8 @@ impl SheetView {
                     detail_row("Rotation", self.placements_rotation(rotation, cx))
                         .child(quiet("°".into())),
                 )
-                .child(detail_row("Moving", lock)),
+                .child(detail_row("Moving", lock))
+                .child(labels),
         };
         Some(
             div()

@@ -163,18 +163,26 @@ pub struct FootprintText {
 }
 
 impl FootprintText {
+    /// Whether it stands for the part's reference.
+    pub fn is_reference(&self) -> bool {
+        self.kind == FootprintTextKind::Reference
+            || matches!(self.text.trim(), "%R" | "${REFERENCE}")
+    }
+
+    /// Whether it stands for the part's value.
+    pub fn is_value(&self) -> bool {
+        self.kind == FootprintTextKind::Value || matches!(self.text.trim(), "%V" | "${VALUE}")
+    }
+
     /// What it shows: the part's reference or value (`labels`) for the
     /// reference and value texts and for KiCad's `%R`, `${REFERENCE}`, `%V`
     /// and `${VALUE}`; any other text as written. `None` when it's the
     /// reference or value and there's no part to take them from.
     pub fn shown(&self, labels: Option<(&str, &str)>) -> Option<String> {
         let words = self.text.trim();
-        let reference =
-            self.kind == FootprintTextKind::Reference || matches!(words, "%R" | "${REFERENCE}");
-        let value = self.kind == FootprintTextKind::Value || matches!(words, "%V" | "${VALUE}");
-        if reference {
+        if self.is_reference() {
             labels.map(|l| l.0.to_string())
-        } else if value {
+        } else if self.is_value() {
             labels.map(|l| l.1.to_string())
         } else if words.is_empty() {
             None

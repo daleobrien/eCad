@@ -1,6 +1,6 @@
 //! The PCB details of one selected footprint, laid out by
 //! `docs/panel-design.md`: a card named by its reference, with its footprint,
-//! side, position, rotation and whether it's locked; its pads that come near
+//! side, position, rotation, whether it's locked and its labels shown; its pads that come near
 //! holes ([`super::pad_notch`]); the pad picked and what can be done with it
 //! ([`super::pad_select`], [`super::track_routing`]). Last, while any
 //! footprints are selected, how routable the whole board is.
@@ -93,6 +93,7 @@ impl SheetView {
             .child(pair_row("Position", x, ",", y))
             .child(detail_row("Rotation", rotation).child(quiet("°".into())))
             .child(detail_row("Moving", lock))
+            .child(self.board_labels_row(&[placement], cx))
     }
 
     /// The box `field` of footprint `id` is typed in, showing `value`.

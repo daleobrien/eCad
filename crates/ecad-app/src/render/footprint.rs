@@ -70,7 +70,7 @@ pub(crate) fn draw_footprint_texts(
         let Some(alpha) = shown.alpha(landed).filter(|_| !text.hidden) else {
             continue;
         };
-        let Some(words) = shown_text(text, labels) else {
+        let Some(words) = shown_text(placement, text, labels) else {
             continue;
         };
         let near = on_near_face(placement, text.back, bs.seen_from_below());
@@ -131,12 +131,13 @@ pub(crate) fn draw_missing_footprint(
 /// What a footprint text shows: the part's reference or value, for the
 /// reference and value texts and for KiCad's `%R`, `${REFERENCE}`, `%V` and
 /// `${VALUE}`; any other text as written. `None` when it's the reference or
-/// value and there's no part to take them from.
+/// value and it's hidden on `placement`, or there's no part to take them from.
 pub(crate) fn shown_text(
+    placement: &BoardPlacement,
     text: &FootprintText,
     labels: Option<&(String, String)>,
 ) -> Option<String> {
-    text.shown(labels.map(|l| (l.0.as_str(), l.1.as_str())))
+    placement.shown_text(text, labels.map(|l| (l.0.as_str(), l.1.as_str())))
 }
 
 /// One line, shape or curve of a footprint, in `color`.
@@ -332,7 +333,7 @@ mod tests {
             back: false,
             hidden: false,
         };
-        let shown = |t: FootprintText| shown_text(&t, Some(&labels));
+        let shown = |t: FootprintText| shown_text(&placement(false), &t, Some(&labels));
         assert_eq!(
             shown(text(FootprintTextKind::Reference, "REF**")).as_deref(),
             Some("R12")
@@ -354,7 +355,11 @@ mod tests {
             Some("Pin 1")
         );
         assert_eq!(
-            shown_text(&text(FootprintTextKind::Reference, "REF**"), None),
+            shown_text(
+                &placement(false),
+                &text(FootprintTextKind::Reference, "REF**"),
+                None
+            ),
             None
         );
     }

@@ -697,6 +697,18 @@ fn drawing_version_three_revision_nine_keeps_a_pads_own_clearance() {
 }
 
 #[test]
+fn version_three_revision_ten_keeps_a_parts_hidden_labels() {
+    let hidden = |drawing: &Drawing| {
+        let board = drawing.pages[0].board.as_ref().unwrap();
+        let placement = board.placements.last().unwrap();
+        (placement.hide_reference, placement.hide_value)
+    };
+    assert_eq!(hidden(&round_trips("drawing-v3-r10.json")), (true, true));
+    let older = read_drawing(&fixture("drawing-v3-r9.json")).unwrap();
+    assert_eq!(hidden(&older), (false, false));
+}
+
+#[test]
 fn footprint_revision_three_keeps_a_pads_own_clearance() {
     use ecad_core::document::{read_footprint, write_footprint};
     let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();

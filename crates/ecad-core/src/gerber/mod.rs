@@ -253,6 +253,54 @@ mod tests {
     }
 
     #[test]
+    fn hidden_labels_are_left_off_the_silkscreen() {
+        use crate::FootprintTextKind::{Reference, User, Value};
+        // Strokes drawn with these texts in the footprint, and labels hidden.
+        let draws = |kinds: &[crate::FootprintTextKind], reference: bool, value: bool| {
+            let mut drawing = sample_drawing();
+            drawing.pages[0].parts.push(Part {
+                id: Uuid::nil(),
+                info: Some(crate::model::PartInfo {
+                    prefix: "R".into(),
+                    index: Some(1),
+                    value: "10k".into(),
+                    ..Default::default()
+                }),
+                ..Part::default()
+            });
+            let placement = &mut drawing.pages[0].board.as_mut().expect("board").placements[0];
+            placement.hide_reference = reference;
+            placement.hide_value = value;
+            let mut footprint = sample_footprint();
+            for (i, kind) in kinds.iter().enumerate() {
+                footprint.texts.push(crate::FootprintText {
+                    kind: *kind,
+                    text: "AB".into(),
+                    at: Pt::new(0.0, -4.0 - 2.0 * i as f64),
+                    rotation: 0.0,
+                    size: 1.0,
+                    layer: FootprintLayer::Silk,
+                    back: false,
+                    hidden: false,
+                });
+            }
+            let footprints = HashMap::from([("TEST".to_string(), footprint)]);
+            let output = manufacturing(&drawing, &footprints, "test").expect("output");
+            let silk = output.files.iter().find(|(n, _)| n == "test-F_SilkS.gbr");
+            silk.map_or(0, |(_, t)| t.matches("D01*").count())
+        };
+        // The reference printed where the footprint places none goes too.
+        let bare = draws(&[], true, false);
+        assert!(bare < draws(&[], false, false));
+        // One the footprint places isn't printed elsewhere instead.
+        assert_eq!(draws(&[Reference], true, false), bare);
+        assert!(draws(&[Value], true, false) > bare);
+        assert_eq!(draws(&[Value], true, true), bare);
+        // The footprint's own words stay.
+        assert!(draws(&[User], true, true) > bare);
+    }
+
+    #[test]
     fn silk_strokes_read_upright_and_mirror_about_their_centre() {
         let c = Pt::new(10.0, 20.0);
         let plain = super::silk_strokes("L", 2.0, c, false);

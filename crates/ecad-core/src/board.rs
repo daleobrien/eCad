@@ -372,6 +372,12 @@ pub struct BoardPlacement {
     /// placement nudges don't suggest moving it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub locked: bool,
+    /// Its reference isn't printed on the board, or shown there.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hide_reference: bool,
+    /// Its value isn't, where its footprint has a place for one.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub hide_value: bool,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -389,6 +395,8 @@ impl Default for BoardPlacement {
             rotation: 0.0,
             side: None,
             locked: false,
+            hide_reference: false,
+            hide_value: false,
             extra: Default::default(),
         }
     }
@@ -397,6 +405,17 @@ impl Default for BoardPlacement {
 impl BoardPlacement {
     pub fn is_bottom(&self) -> bool {
         self.side == Some(CopperLayer::Bottom)
+    }
+
+    /// What its footprint's `text` shows here ([`FootprintText::shown`]), or
+    /// `None` if it's the reference or value and that's hidden.
+    pub fn shown_text(&self, text: &FootprintText, labels: Option<(&str, &str)>) -> Option<String> {
+        let hidden = if text.is_reference() {
+            self.hide_reference
+        } else {
+            self.hide_value && text.is_value()
+        };
+        text.shown(labels).filter(|_| !hidden)
     }
 }
 

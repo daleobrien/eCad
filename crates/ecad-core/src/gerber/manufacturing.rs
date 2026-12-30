@@ -182,7 +182,7 @@ pub fn manufacturing(
             if text.layer != FootprintLayer::Silk || text.hidden {
                 continue;
             }
-            let Some(words) = text.shown(labels) else {
+            let Some(words) = placement.shown_text(text, labels) else {
                 continue;
             };
             let bottom = placement.is_bottom() != text.back;

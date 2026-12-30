@@ -356,6 +356,22 @@ fn turn_over(placement: &mut BoardPlacement) {
 
 /// As today: a flipped part's routes stay on the layer they were laid on.
 #[gpui::test]
+fn hiding_labels_on_the_board_is_one_undo_for_all(cx: &mut TestAppContext) {
+    use super::board_multi::BoardLabel;
+    let before = routed();
+    let view = view(before.clone(), cx);
+    let ids: Vec<Uuid> = pick(&view, cx, &[R1, R2], &[]).into_iter().collect();
+    view.update(cx, |view, cx| {
+        view.set_placements_label(&ids, BoardLabel::Reference, false, cx);
+    });
+    let mut expected = before.clone();
+    for p in [R1, R2] {
+        board_in(&mut expected).placements[p].hide_reference = true;
+    }
+    check(&view, cx, &before, &expected, false);
+}
+
+#[gpui::test]
 fn flipping_turns_locked_parts_over_too(cx: &mut TestAppContext) {
     let (before, draft) = locked_and_draft();
     let view = view(before.clone(), cx);

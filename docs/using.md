@@ -487,18 +487,22 @@ Properties:
   together ("4 footprints · SW1–SW4"): their **Footprint**, chosen for all in the
   Library activity, their **Side** (neither raised when they differ; pick one
   for all), their **Rotation** (or *Mixed*; type a number of degrees for all),
-  whether they're locked (**Moving**), and **Arrange**, as above, which starts at a 19.05 mm
+  whether they're locked (**Moving**), which **Labels** show, and **Arrange**, as above, which starts at a 19.05 mm
   pitch for key switches. Tracks don't follow footprints that move.
 - **PCB** — shown when you click on the board. Clicking the board itself shows
   the same counts (its settings are in the Layers activity); clicking a
   footprint, track or via shows cards for that item. A footprint's is named by
   its reference (**U2**) and has its footprint, **Side**, **Position** (X, then
-  Y, in millimetres), **Rotation** and **Moving**. Click a card's heading to
+  Y, in millimetres), **Rotation**, **Moving** and **Labels**. Click a card's heading to
   fold it away. **Moving** is **Free** or **Locked**: a locked one stays where it is when dragged,
   turned or moved with the arrow keys (with others selected, they move
   and it stays), placement nudges never suggest moving it, and a
   suggested fix won't move it. Typing its X, Y or rotation still moves
   it. Several footprints can be locked or freed together.
+  **Labels** has an eye for the part's **Reference** and, if its footprint has
+  a place for it, its **Value**: shut one to leave that label off the board, on
+  screen and in the Gerbers. The schematic's labels have eyes of their own.
+  With several footprints selected, an eye shows or hides the label on all.
 
 The **Check Connections** button, in a group of its own in the toolbar, opens the **Check** activity in the left panel, which lists the design check's problems (see below).
 

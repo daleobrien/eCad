@@ -105,7 +105,7 @@ pub fn draw(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Resul
             if text.hidden || text.back || text.layer != FootprintLayer::Silk {
                 continue;
             }
-            let Some(words) = text.shown(Some((&reference, &value))) else {
+            let Some(words) = placed.shown_text(text, Some((&reference, &value))) else {
                 continue;
             };
             write(&words, text.size, placed.world(text.at));

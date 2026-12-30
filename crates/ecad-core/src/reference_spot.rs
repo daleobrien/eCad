@@ -1,6 +1,6 @@
 //! Where a part's reference is printed when its footprint places none: in
 //! the part's middle if no bare pad or hole there would cut it, or else
-//! beside the part. Worked out for the whole board at once, so the board
+//! beside the part. A part whose reference is hidden has none. Worked out for the whole board at once, so the board
 //! view, the Gerbers and the examples' pictures agree; never saved.
 
 use std::collections::HashMap;
@@ -135,7 +135,7 @@ pub fn reference_spots<'a>(
             if text.layer != FootprintLayer::Silk || text.hidden {
                 continue;
             }
-            let Some(words) = text.shown(labels) else {
+            let Some(words) = part.placement.shown_text(text, labels) else {
                 continue;
             };
             named |= labels.is_some_and(|l| l.0 == words);
@@ -143,7 +143,8 @@ pub fn reference_spots<'a>(
             let room = words_room(&words, text.size);
             printed[usize::from(bottom)].push(around(part.placement.world(text.at), room));
         }
-        let Some((reference, _)) = labels.filter(|l| !named && !l.0.is_empty()) else {
+        let wanted = !named && !part.placement.hide_reference;
+        let Some((reference, _)) = labels.filter(|l| wanted && !l.0.is_empty()) else {
             continue;
         };
         let bottom = part.placement.is_bottom();

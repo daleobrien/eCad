@@ -1684,3 +1684,10 @@ Entries up to 2026-12-19 are in
 - Worked out for the whole board at once, so that references keep off each other. The board view, the Gerbers and the examples' pictures all use it, in place of a copy of the sum each. The view works it out as it paints: 2.3 ms for the macro pad's 26 parts in a debug build.
 - `Samples/` has its four pictures built again; the examples repo's own need `ecad-examples build`.
 - No saved field. Tests: `reference_spot.rs`.
+
+### 2026-12-30 — Hide a part's reference or value on the board
+
+- A footprint's card, and the card for several, has a **Labels** row: an eye for the reference, and one for the value where a footprint places it (`board_multi::board_labels_row`). Before, only the schematic's labels could be hidden.
+- `BoardPlacement::shown_text` says what a footprint's text shows on a part, for the board view, the Gerbers and the examples' pictures. `reference_spots` gives a part with its reference hidden no spot.
+- Saved as placements' `hide_reference` and `hide_value`: drawing revision 10.
+- Tests: `gerber/mod.rs`, `edit_tests.rs`, `tests/format.rs`.

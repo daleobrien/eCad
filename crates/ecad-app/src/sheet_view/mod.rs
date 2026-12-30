@@ -58,7 +58,7 @@ mod leaving;
 mod lengths_view;
 mod library;
 mod library_behind;
-mod library_edit;
+pub(crate) mod library_edit;
 mod library_folder;
 mod library_import;
 mod library_rows;

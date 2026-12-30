@@ -1749,3 +1749,11 @@ Entries up to 2026-12-19 are in
 - CI's new `linux` job (`build.yml`) lints, tests and packs the app on Ubuntu 22.04 and tries the installer. Written, not run yet.
 - From the Mac, the app and its tests pass clippy for x86 Linux; it can't be linked there, without Linux's `xcb`, `xkbcommon` and `fontconfig`. The packer and installer were tried with a stand-in program. eCad hasn't been started on Linux.
 - No saved field.
+
+### 2026-12-31 — A part's file opens
+
+- `Info.plist` says eCad opens `.ecadpart` files, but one sent by Finder, or named on the command line or in File ▸ Open, was read as a drawing and refused. It now opens in the part editor: `Opened::Part` in `main.rs`, in a window of its own over a new drawing, and `SheetView::load_path` over the drawing showing. Both go to `edit_part_file` (`library_edit.rs`).
+- A part outside the library saves to its own file and is known by its whole path, so no copy in a drawing is redrawn from it (`path_in`). Parts don't join the recent list. Not in a browser, where the saved part would be out of sight.
+- The Linux `.desktop` file now claims `.ecadpart` as well.
+- Tried on macOS in a scratch app bundle, with `open -a`: at launch, and while running.
+- No saved field. Tests: `library_edit.rs`.

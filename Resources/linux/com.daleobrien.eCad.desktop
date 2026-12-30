@@ -9,5 +9,5 @@ Icon=com.daleobrien.eCad
 Terminal=false
 Categories=Development;Electronics;Engineering;
 Keywords=schematic;pcb;circuit;board;electronics;eda;
-MimeType=application/x-ecad-drawing;
+MimeType=application/x-ecad-drawing;application/x-ecad-part;
 StartupWMClass=com.daleobrien.eCad

@@ -530,6 +530,17 @@ impl SheetView {
 
     pub(crate) fn load_path(&mut self, path: &Path, cx: &mut Context<Self>) {
         self.put_away(cx);
+        // Not in a browser, which would save the part where nothing sees it.
+        if super::library_edit::is_part_file(path) && !cfg!(target_family = "wasm") {
+            match ecad_core::document::load_part(path) {
+                Ok(part) => self.edit_part_file(&part, path.to_path_buf(), cx),
+                Err(error) => {
+                    self.problem(format!("Could not open {}: {error:#}", path.display()));
+                    cx.notify();
+                }
+            }
+            return;
+        }
         // Marked before it's read, so a save landing in between shows.
         let mark = ecad_core::file_mark::FileMark::read(path).unwrap_or_default();
         match ecad_core::document::load_drawing_noted(path) {

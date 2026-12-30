@@ -50,10 +50,10 @@ mod workspace;
 
 use std::path::PathBuf;
 
-use ecad_core::Drawing;
+use ecad_core::{Drawing, Part};
 use gpui::prelude::*;
 use gpui::*;
-use sheet_view::SheetView;
+use sheet_view::{library_edit::is_part_file, SheetView};
 
 gpui::actions!(
     ecad,
@@ -331,8 +331,7 @@ fn main() {
 
         let mut opened: Vec<PathBuf> = std::iter::from_fn(|| opened_rx.try_recv().ok()).collect();
         let first = (!opened.is_empty()).then(|| opened.remove(0));
-        let (drawing, name, path) = load_initial(first);
-        open_window(cx, drawing, name, path);
+        show(cx, load_initial(first));
         for path in opened {
             open_file_window(cx, &path);
         }
@@ -413,13 +412,45 @@ fn with_sheet(
     }
 }
 
-/// The drawing to show at launch: the file the system asked to open, else
+/// A file read, for a window to show.
+enum Opened {
+    /// A drawing, its name, and its file if it has one.
+    Drawing(Box<Drawing>, String, Option<PathBuf>),
+    /// A library part, edited over a new drawing (`library_edit.rs`).
+    Part(Box<Part>, PathBuf),
+}
+
+impl Opened {
+    fn new_drawing() -> Self {
+        let drawing = Box::new(Drawing::new_drawing());
+        Self::Drawing(drawing, "Untitled".to_string(), None)
+    }
+}
+
+/// Show what was opened in a window of its own.
+fn show(cx: &mut App, opened: Opened) {
+    match opened {
+        Opened::Drawing(drawing, name, path) => open_window(cx, *drawing, name, path),
+        Opened::Part(part, file) => {
+            let untitled = "Untitled".to_string();
+            open_window_with(
+                cx,
+                Drawing::new_drawing(),
+                untitled,
+                None,
+                move |view, cx| view.edit_part_file(&part, file, cx),
+            );
+        }
+    }
+}
+
+/// The drawing (or part) to show at launch: the file the system asked to open, else
 /// the one named on the command line, else the most recently used drawing
 /// that still opens, else a new one.
-fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
+fn load_initial(opened: Option<PathBuf>) -> Opened {
     #[cfg(target_family = "wasm")]
     if web_page::wants_new() {
-        return (Drawing::new_drawing(), "Untitled".to_string(), None);
+        return Opened::new_drawing();
     }
     let candidates = opened
         .or_else(|| std::env::args().nth(1).map(PathBuf::from))
@@ -431,16 +462,16 @@ fn load_initial(opened: Option<PathBuf>) -> (Drawing, String, Option<PathBuf>) {
         );
     for path in candidates {
         match load_file(&path) {
-            Ok((drawing, name)) => return (drawing, name, Some(path)),
+            Ok(opened) => return opened,
             Err(error) => problems::tell(format!("Could not open {}: {error:#}", path.display())),
         }
     }
     #[cfg(target_family = "wasm")]
     match ecad_core::document::read_drawing(include_bytes!("../assets/sample.ecad")) {
-        Ok(drawing) => return (drawing, "Sample".to_string(), None),
+        Ok(drawing) => return Opened::Drawing(Box::new(drawing), "Sample".to_string(), None),
         Err(error) => eprintln!("could not open the sample: {error:#}"),
     }
-    (Drawing::new_drawing(), "Untitled".to_string(), None)
+    Opened::new_drawing()
 }
 
 /// Save every drawing that has changed and has a file (in a browser, every
@@ -456,8 +487,12 @@ pub(crate) fn autosave_all(cx: &mut App) {
     }
 }
 
-/// Load a drawing for a window and put it at the head of the recent list.
-fn load_file(path: &std::path::Path) -> anyhow::Result<(Drawing, String)> {
+/// Load a file for a window. A drawing goes at the head of the recent list.
+fn load_file(path: &std::path::Path) -> anyhow::Result<Opened> {
+    if is_part_file(path) {
+        let part = ecad_core::document::load_part(path)?;
+        return Ok(Opened::Part(Box::new(part), path.to_path_buf()));
+    }
     let (drawing, note) = ecad_core::document::load_drawing_noted(path)?;
     if let Some(note) = note {
         problems::tell(format!("{}: {note}", path.display()));
@@ -468,14 +503,18 @@ fn load_file(path: &std::path::Path) -> anyhow::Result<(Drawing, String)> {
         .unwrap_or("Untitled")
         .to_string();
     recent::add(path);
-    Ok((drawing, name))
+    Ok(Opened::Drawing(
+        Box::new(drawing),
+        name,
+        Some(path.to_path_buf()),
+    ))
 }
 
 /// Open `path` in a new window (a file sent by Finder or `open -a`).
 fn open_file_window(cx: &mut App, path: &std::path::Path) {
     match load_file(path) {
-        Ok((drawing, name)) => {
-            open_window(cx, drawing, name, Some(path.to_path_buf()));
+        Ok(opened) => {
+            show(cx, opened);
             refresh_menus(cx);
         }
         Err(error) => {
@@ -490,6 +529,17 @@ fn open_file_window(cx: &mut App, path: &std::path::Path) {
 const APP_ID: &str = "com.daleobrien.eCad";
 
 fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBuf>) {
+    open_window_with(cx, drawing, name, path, |_, _| {});
+}
+
+/// Open a window on `drawing`, and do `first` to it before it's shown.
+fn open_window_with(
+    cx: &mut App,
+    drawing: Drawing,
+    name: String,
+    path: Option<PathBuf>,
+    first: impl FnOnce(&mut SheetView, &mut Context<SheetView>) + 'static,
+) {
     let bounds = WindowBounds::Windowed(load_window_bounds(cx));
     let options = WindowOptions {
         window_bounds: Some(bounds),
@@ -507,6 +557,7 @@ fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBu
         let view = cx.new(move |cx| {
             let mut view = SheetView::new(drawing, name, path, cx);
             view.watch_file(cx);
+            first(&mut view, cx);
             view
         });
         let closing = view.downgrade();

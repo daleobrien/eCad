@@ -2008,6 +2008,10 @@ of your drawing:
   footprint tools. Zoom to Fit with nothing picked shows the footprint's area,
   whose middle is the footprint's origin.
 
+A part's file (`.ecadpart`) opened from Finder or the command line is edited
+in a window of its own, over a new drawing, whether or not it's in your
+library; **File ▸ Open…** edits it over the drawing you have open.
+
 It opens zoomed in to fill the view, without the sheet's border and title
 block, and the panel never shows the sheet's details: with nothing picked it
 shows the part's own details, or the footprint's name and pad count. A bar along the bottom says what's being edited. Once something has
@@ -2086,7 +2090,7 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 
 Unpack `ecad-linux-x86_64.tar.gz` (from `make linux`) where you want to keep
 it, and run `./install.sh` in its folder. That adds eCad to your apps, for you
-alone, makes it what opens `.ecad` files, and puts `ecad` in `~/.local/bin`.
+alone, makes it what opens `.ecad` and `.ecadpart` files, and puts `ecad` in `~/.local/bin`.
 The program stays in the folder you unpacked. For a newer eCad, unpack it and
 run its `install.sh`; your drawings and your library stay as they are.
 

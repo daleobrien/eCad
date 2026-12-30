@@ -10,8 +10,11 @@
 //! footprint. Close puts your drawing back as it was, asking first if there
 //! are changes not saved. Your drawing is saved before an edit starts, and
 //! isn't autosaved or touched while it's put aside.
+//!
+//! A part file opened by its path (from Finder, the command line or File ▸
+//! Open) is edited the same way, in the library or not.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::segmented::action_button;
 use super::*;
@@ -24,7 +27,8 @@ use ecad_core::{Board, Size};
 /// What is being edited, and where it saves to.
 pub(crate) enum EditKind {
     /// A library part: its file, and its path in the library (as copies
-    /// link to it).
+    /// link to it), or its whole path when it isn't in the library, which no
+    /// copy links to.
     Part { file: PathBuf, rel: String },
     /// A library footprint: its file, the footprint as last saved (for what
     /// isn't drawn: its text, attributes and description), and where its
@@ -49,6 +53,22 @@ pub(crate) struct LibraryEdit {
     view: ViewState,
 }
 
+/// Whether `path` is a part's file, by its name.
+pub(crate) fn is_part_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|kind| kind.eq_ignore_ascii_case("ecadpart"))
+}
+
+/// `file`'s path in the library at `root`, as copies link to it, or its whole
+/// path when it's somewhere else.
+fn path_in(root: Option<&Path>, file: &Path) -> String {
+    // Either may be named through a link, or from the current folder.
+    let whole = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let file = whole(file);
+    let rel = root.and_then(|root| file.strip_prefix(whole(root)).ok());
+    rel.unwrap_or(&file).to_string_lossy().into_owned()
+}
+
 impl SheetView {
     /// Open library part `rel` (a path in the library) for editing.
     pub(crate) fn edit_library_part(&mut self, rel: &str, cx: &mut Context<Self>) {
@@ -56,18 +76,27 @@ impl SheetView {
             return;
         };
         let file = root.join(rel);
-        let part = match ecad_core::document::load_part(&file) {
-            Ok(part) => part,
+        match ecad_core::document::load_part(&file) {
+            Ok(part) => self.edit_part(&part, file, rel, cx),
             Err(error) => {
                 self.problem(format!("Could not open {}: {error:#}", file.display()));
                 cx.notify();
-                return;
             }
-        };
+        }
+    }
+
+    /// Edit `part`, read from `file`, which may be anywhere.
+    pub(crate) fn edit_part_file(&mut self, part: &Part, file: PathBuf, cx: &mut Context<Self>) {
+        let rel = path_in(crate::library_location::library_root().as_deref(), &file);
+        self.edit_part(part, file, &rel, cx);
+    }
+
+    /// Edit `part`, saved in `file` and linked to as `rel`.
+    fn edit_part(&mut self, part: &Part, file: PathBuf, rel: &str, cx: &mut Context<Self>) {
         let mut drawing = Drawing::new_drawing();
         let Size(w, h) = drawing.sheet_size;
         let at = Pt::new(w / 2.0, h / 2.0).snapped(GRID_PITCH);
-        let placed = for_editing_units(&part, at);
+        let placed = for_editing_units(part, at);
         let area = placed
             .iter()
             .map(|part| part.bounds())
@@ -401,5 +430,95 @@ impl SheetView {
             ));
         }
         Some(bar.into_any_element())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // `gpui::test` writes `#[test]`, which `super::*` would make itself.
+    use std::prelude::v1::test;
+
+    use ecad_core::document::{load_part, save_part};
+    use gpui::TestAppContext;
+
+    use super::*;
+
+    /// A folder of the test's own.
+    fn folder(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ecad_part_{}_{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A part from the starter library, in a file of its own at `path`.
+    fn put_part(path: &Path) -> Part {
+        let from = "../../Library/Battery/CR2032 Holder.ecadpart";
+        let part = load_part(Path::new(env!("CARGO_MANIFEST_DIR")).join(from)).unwrap();
+        save_part(&part, path).unwrap();
+        part
+    }
+
+    #[test]
+    fn part_files_are_told_by_their_names() {
+        assert!(is_part_file(Path::new("/a/R.ecadpart")));
+        assert!(is_part_file(Path::new("R.ECADPART")));
+        assert!(!is_part_file(Path::new("/a/R.ecad")));
+        assert!(!is_part_file(Path::new("ecadpart")));
+    }
+
+    /// Only a file in the library is one that copies link to.
+    #[test]
+    fn a_part_is_known_by_its_place_in_the_library() {
+        let root = folder("place");
+        std::fs::create_dir_all(root.join("Resistors")).unwrap();
+        let file = root.join("Resistors/10k.ecadpart");
+        put_part(&file);
+        assert_eq!(path_in(Some(&root), &file), "Resistors/10k.ecadpart");
+        let whole = file.canonicalize().unwrap();
+        for elsewhere in [None, Some(root.join("Resistors/none"))] {
+            let rel = path_in(elsewhere.as_deref(), &file);
+            assert_eq!(rel, whole.to_string_lossy());
+        }
+    }
+
+    /// Opened by its path, a part is edited over the drawing, saved to its
+    /// own file, and the drawing comes back.
+    #[gpui::test]
+    fn a_part_file_opens_for_editing(cx: &mut TestAppContext) {
+        let file = folder("open").join("Holder.ecadpart");
+        put_part(&file);
+        let view = cx.new(|cx| SheetView::new(Drawing::new_drawing(), "Mine".into(), None, cx));
+        view.update(cx, |view, cx| {
+            view.load_path(&file, cx);
+            assert_eq!(view.display_name, "Editing part Holder");
+            assert_eq!(view.file.path, None);
+
+            let id = view.edited_part().expect("the part is on the sheet");
+            view.push_undo();
+            let parts = &mut Arc::make_mut(&mut view.drawing).pages[0].parts;
+            let part = parts.iter_mut().find(|part| part.id == id).unwrap();
+            part.info.as_mut().unwrap().value = "changed".into();
+            view.save_library_edit(cx);
+            assert!(!view.file.dirty);
+            let saved = load_part(&file).unwrap();
+            assert_eq!(saved.info.unwrap().value, "changed");
+
+            view.close_library_edit(cx);
+            assert_eq!(view.display_name, "Mine");
+            assert!(view.library_edit.is_none());
+        });
+    }
+
+    /// One that isn't a part says so, and leaves the drawing showing.
+    #[gpui::test]
+    fn a_broken_part_file_is_a_problem(cx: &mut TestAppContext) {
+        let file = folder("broken").join("Broken.ecadpart");
+        std::fs::write(&file, "not a part").unwrap();
+        let view = cx.new(|cx| SheetView::new(Drawing::new_drawing(), "Mine".into(), None, cx));
+        view.update(cx, |view, cx| {
+            view.load_path(&file, cx);
+            assert_eq!(view.display_name, "Mine");
+            assert!(view.library_edit.is_none());
+        });
     }
 }

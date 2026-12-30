@@ -1648,3 +1648,9 @@ Entries up to 2026-12-19 are in
 - PCBWay and Custom go by their ring as they did. The tooltip says it can cost more only where the hole is smaller than usual.
 - The eval doesn't show it: its boards all have their own minimums.
 - No saved field. Tests: `rules/fab.rs`, `tests/small_vias.rs`.
+
+### 2026-12-30 — Design Check sees a via too close to another net's pad
+
+- A via's copper was measured against tracks, other vias and holes, never against another net's pads: one 0.02 mm away passed. Routing kept the gap, so it was vias put in by hand or that came with a board. `via_pad_too_close` (`copper_index/spacing.rs`) now asks what routing does: the larger of the nets' gaps and the fab's for a via, or for a drilled pad.
+- It's Too close, so in the eval's gate. `core`, Route and PathFinder, 1,000 steps: none on any board. None of the 77 boards KiCad has clean breaks it.
+- No saved field. Test: `copper_index/tests.rs`, `spacing_keeps_a_vias_copper_from_other_nets_pads`.

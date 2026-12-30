@@ -386,3 +386,32 @@ fn spacing_keeps_other_nets_copper_from_a_plated_hole_past_a_thin_ring() {
     );
     assert_eq!(by_the_hole(&own, Some(0.25)), Vec::<String>::new());
 }
+
+#[test]
+fn spacing_keeps_a_vias_copper_from_other_nets_pads() {
+    let found = |pad: PadSite, x: f64, own: bool| {
+        let mut c = copper(vec![pad], Vec::new(), vec![drilled_via(x, 0.0, 0.3)]);
+        if own {
+            c.group[1] = c.group[0];
+        }
+        let fab = FabLimits {
+            hole_gap: 0.1,
+            via_gap: 0.15,
+            hole_track: 0.3,
+            ..FabLimits::default()
+        };
+        let found = too_close(&c, &NetLimits::uniform(0.2, fab));
+        found.into_iter().map(|p| p.message).collect::<Vec<_>>()
+    };
+    // Their copper is 0.8 mm less than their middles apart.
+    let plain = || pad("R1", 0.0, 0.0, 0);
+    let says = "Too close: a via and R1 pad 1 are 0.10 mm apart (0.20 mm needed)";
+    assert_eq!(found(plain(), 0.9, false), [says]);
+    assert!(found(plain(), 1.0, false).is_empty());
+    assert!(found(plain(), 0.9, true).is_empty());
+    // A drilled pad wants the fab's gap to its copper.
+    let mut drilled = plain();
+    drilled.drill = Some(0.5);
+    assert_eq!(found(drilled.clone(), 1.0, false).len(), 1);
+    assert!(found(drilled, 1.1, false).is_empty());
+}

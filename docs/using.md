@@ -644,7 +644,7 @@ On the PCB, the **Check** activity's **Rules** card:
 
 New tracks start at the width of the net they start on. **Check Connections**
 checks each pair of nets at the larger of their gaps, and at least the fab's
-gaps between pads, between vias and tracks, and between plated holes and
+gaps between pads, between vias and tracks or pads, and between plated holes and
 tracks; it warns about tracks narrower than their net wants and calls
 tracks under the fab's minimum an error.
 

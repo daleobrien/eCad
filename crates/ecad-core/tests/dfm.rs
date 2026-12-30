@@ -98,7 +98,7 @@ fn found(
     fills: Option<&[Fill]>,
 ) -> Vec<(Rule, String)> {
     let copper = BoardCopper::new(d, f);
-    ecad_core::dfm::problems(board(d), &copper, f, fills)
+    ecad_core::dfm::problems(board(d), &copper, f, &[], fills)
         .into_iter()
         .map(|p| (p.rule, p.message))
         .collect()
@@ -159,6 +159,88 @@ fn a_bend_doubling_sharply_in_one_track_is_a_trap() {
     );
     let (d, f) = drawing(m, vec![], vec![track], vec![]);
     assert_eq!(of(Rule::AcidTrap, &found(&d, &f, None)).len(), 1);
+}
+
+#[test]
+fn a_branch_part_way_along_a_track_is_a_trap() {
+    let m = middle();
+    let p = |x: f64, y: f64| Pt::new(m.x + x, m.y + y);
+    let tracks = vec![
+        Track::new(CopperLayer::Top, 0.25, vec![p(5.0, 5.0), p(15.0, 5.0)]),
+        Track::new(CopperLayer::Top, 0.25, vec![p(10.0, 5.0), p(13.0, 8.0)]),
+    ];
+    let (d, f) = drawing(m, vec![], tracks, vec![]);
+    let traps = of(Rule::AcidTrap, &found(&d, &f, None));
+    assert_eq!(traps, ["Tracks on the top layer meet at 45°, an acid trap"]);
+}
+
+#[test]
+fn a_wedge_under_a_pad_or_via_or_filled_is_no_trap() {
+    let m = middle();
+    let p = |x: f64, y: f64| Pt::new(m.x + x, m.y + y);
+    let fork = |x: f64, y: f64| {
+        vec![
+            Track::new(CopperLayer::Top, 0.25, vec![p(x, y), p(x + 9.0, y)]),
+            Track::new(CopperLayer::Top, 0.25, vec![p(x, y), p(x + 5.0, y + 5.0)]),
+        ]
+    };
+    // Out of the part's 1.2 mm pad, then out of a via.
+    let (d, f) = drawing(m, vec![], fork(0.0, 0.0), vec![]);
+    assert!(of(Rule::AcidTrap, &found(&d, &f, None)).is_empty());
+    let via = Via {
+        id: Uuid::new_v4(),
+        at: p(5.0, 5.0),
+        diameter: 0.8,
+        drill: 0.3,
+        span: None,
+        net: None,
+    };
+    let (d, f) = drawing(m, vec![], fork(5.0, 5.0), vec![via]);
+    assert!(of(Rule::AcidTrap, &found(&d, &f, None)).is_empty());
+    // In the open it's one, until the board's teardrops fill it.
+    let (mut d, f) = drawing(m, vec![], fork(5.0, 5.0), vec![]);
+    let traps = |d: &Drawing| {
+        let report = ecad_core::checks::run(d, &f, None);
+        let all = report.open.iter();
+        all.filter(|i| i.rule == Rule::AcidTrap).count()
+    };
+    assert_eq!(traps(&d), 1);
+    let page = d.board_page_index().unwrap();
+    d.pages[page].board.as_mut().unwrap().teardrops = true;
+    assert_eq!(traps(&d), 0);
+}
+
+#[test]
+fn a_track_past_a_pads_or_vias_edge_is_a_trap() {
+    let m = middle();
+    let p = |x: f64, y: f64| Pt::new(m.x + x, m.y + y);
+    let past = |x: f64, y: f64| {
+        let points = vec![p(x - 3.0, y - 3.0), p(x, y), p(x + 3.0, y - 3.0)];
+        vec![Track::new(CopperLayer::Top, 0.25, points)]
+    };
+    // Into the corner of the part's 1.2 mm pad: one warning for the pad.
+    let (d, f) = drawing(m, vec![], past(0.0, -0.5), vec![]);
+    let traps = of(Rule::AcidTrap, &found(&d, &f, None));
+    assert_eq!(traps.len(), 1, "{traps:?}");
+    assert!(traps[0].starts_with("A track on the top layer meets R1 pad 1 at 45°"));
+    // Straight into it, there's none.
+    let straight = Track::new(CopperLayer::Top, 0.25, vec![p(0.0, 0.0), p(5.0, 0.0)]);
+    let (d, f) = drawing(m, vec![], vec![straight], vec![]);
+    assert!(of(Rule::AcidTrap, &found(&d, &f, None)).is_empty());
+
+    let via = Via {
+        id: Uuid::new_v4(),
+        at: p(8.0, 8.0),
+        diameter: 0.8,
+        drill: 0.3,
+        span: None,
+        net: None,
+    };
+    let track = Track::new(CopperLayer::Top, 0.25, vec![p(5.0, 8.4), p(11.0, 8.4)]);
+    let (d, f) = drawing(m, vec![], vec![track], vec![via]);
+    let traps = of(Rule::AcidTrap, &found(&d, &f, None));
+    assert_eq!(traps.len(), 1, "{traps:?}");
+    assert!(traps[0].starts_with("A track on the top layer meets a via at"));
 }
 
 #[test]

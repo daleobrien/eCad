@@ -2,8 +2,10 @@
 //! by the board's fab profile ([`crate::rules::FabLimits`]). Each is a
 //! warning in Design Check:
 //!
-//! - **Acid trap:** two pieces of track on one layer meeting at less than a
-//!   right angle. Etchant pools in the narrow wedge and eats it away.
+//! - **Acid trap:** a track meeting another, or a pad or via, on one layer at
+//!   less than a right angle, at its end or part way along. Etchant pools in the
+//!   narrow wedge and eats it away. One under another pad or via, or filled by a
+//!   teardrop or a pour, is no gap.
 //! - **Sliver:** a piece of a pour thinner than the fab's narrowest track
 //!   (judged by twice its area over its perimeter, its width when long and
 //!   thin): it may peel off or not etch at all.
@@ -13,7 +15,8 @@
 //! - **Copper near the edge:** a track, pad or via closer to the board's
 //!   outline than the fab's edge clearance: routing the edge can cut it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::board::Board;
 use crate::board_copper::{BoardCopper, PadSite, Problem};
@@ -22,39 +25,25 @@ use crate::footprint::{Footprint, FootprintLayer};
 use crate::geometry::{polygon_contains, Geometry, Pt};
 use crate::gerber::styled_polylines;
 use crate::pour::Fill;
+use crate::teardrop::Teardrop;
+use crate::wedge::{wedges, Kind, Wedge};
 
-/// Angles this much short of a right angle still pass.
-const ANGLE_SLACK: f64 = 0.5;
-
-/// The board's manufacturing problems.
+/// The board's manufacturing problems, with its teardrops (`drops`).
 pub fn problems(
     board: &Board,
     copper: &BoardCopper,
     footprints: &HashMap<String, Footprint>,
+    drops: &[Teardrop],
     fills: Option<&[Fill]>,
 ) -> Vec<Problem> {
     let limits = board.limits();
-    let mut out = acid_traps(copper);
+    let mut out = acid_traps(copper, drops, fills.unwrap_or_default());
     out.extend(near_edge(board, copper, limits.edge));
     out.extend(silk_on_pads(board, copper, footprints));
     if let Some(fills) = fills {
         out.extend(slivers(fills, limits.track));
     }
     out
-}
-
-/// The angle in degrees between the directions from `at` to `a` and to `b`.
-fn angle(at: Pt, a: Pt, b: Pt) -> Option<f64> {
-    let (u, v) = (
-        Pt::new(a.x - at.x, a.y - at.y),
-        Pt::new(b.x - at.x, b.y - at.y),
-    );
-    let (lu, lv) = (u.x.hypot(u.y), v.x.hypot(v.y));
-    if lu < 1e-9 || lv < 1e-9 {
-        return None;
-    }
-    let cos = ((u.x * v.x + u.y * v.y) / (lu * lv)).clamp(-1.0, 1.0);
-    Some(cos.acos().to_degrees())
 }
 
 /// A layer as a number, top first.
@@ -67,68 +56,93 @@ fn rank(layer: crate::board::CopperLayer) -> u8 {
     }
 }
 
-/// A point rounded to a micron, to find tracks meeting there.
+/// A point rounded to a micron, which a problem is known by.
 fn spot(p: Pt) -> (i64, i64) {
     ((p.x * 1000.0).round() as i64, (p.y * 1000.0).round() as i64)
 }
 
-/// Where tracks meet: the point, and each track there with the point its
-/// copper heads off to.
-type Joint = (Pt, Vec<(usize, Pt)>);
-
-fn acid_traps(copper: &BoardCopper) -> Vec<Problem> {
-    // Each joint: the track ends and bends there, as (track, the point the
-    // copper heads off to).
-    let mut joints: HashMap<(u8, (i64, i64)), Joint> = HashMap::new();
-    for (i, track) in copper.tracks.iter().enumerate() {
-        let layer = rank(track.layer);
-        let pts = &track.points;
-        for (k, &p) in pts.iter().enumerate() {
-            let entry = joints
-                .entry((layer, spot(p)))
-                .or_insert_with(|| (p, Vec::new()));
-            if k > 0 {
-                entry.1.push((i, pts[k - 1]));
+/// The wedges between tracks, or a track and a pad or via, that nothing
+/// covers: no other pad or via, teardrop or pour of their net's. The sharpest
+/// at each joint of tracks, and at each pad and via on a layer.
+fn acid_traps(copper: &BoardCopper, drops: &[Teardrop], fills: &[Fill]) -> Vec<Problem> {
+    let nets = copper.net_of_group();
+    // By layer and what it's known by.
+    let mut worst: BTreeMap<(u8, String), (Pt, String, Wedge)> = BTreeMap::new();
+    for wedge in wedges(copper, Vec::new()) {
+        let net = nets.get(&wedge.group).copied();
+        let filled = drops.iter().any(|drop| {
+            drop.layer == wedge.layer
+                && drop.net == net
+                && polygon_contains(&drop.outline, wedge.mouth)
+        }) || fills.iter().any(|fill| {
+            // In its outline and none of its holes.
+            let inside = |piece: &Vec<Vec<Pt>>| {
+                piece
+                    .iter()
+                    .filter(|c| polygon_contains(c, wedge.mouth))
+                    .count()
+                    % 2
+                    == 1
+            };
+            net.is_some()
+                && fill.layer == wedge.layer
+                && fill.net == net
+                && fill.shapes.iter().any(inside)
+        });
+        if filled {
+            continue;
+        }
+        let layer = wedge.layer.title().to_lowercase();
+        let known = |p: Pt| {
+            let (x, y) = spot(p);
+            format!("{x}:{y}")
+        };
+        let [a, b] = wedge.kinds();
+        let (at, about, met) = match (a, b) {
+            (Kind::Pad(p), _) | (_, Kind::Pad(p)) => {
+                let pad = &copper.pads[p];
+                (
+                    wedge.tip,
+                    format!("pad:{}:{}", pad.placement, pad.index),
+                    format!(
+                        "A track on the {layer} layer meets {} pad {}",
+                        pad.reference, pad.number
+                    ),
+                )
             }
-            if k + 1 < pts.len() {
-                entry.1.push((i, pts[k + 1]));
+            (Kind::Via(v), _) | (_, Kind::Via(v)) => (
+                wedge.tip,
+                format!("via:{}", known(copper.vias[v].at)),
+                format!("A track on the {layer} layer meets a via"),
+            ),
+            _ => {
+                let at = wedge.joint();
+                (at, known(at), format!("Tracks on the {layer} layer meet"))
+            }
+        };
+        match worst.entry((rank(wedge.layer), about)) {
+            Entry::Vacant(free) => {
+                free.insert((at, met, wedge));
+            }
+            Entry::Occupied(mut has) => {
+                if wedge.angle < has.get().2.angle {
+                    has.insert((at, met, wedge));
+                }
             }
         }
     }
-    let mut out = Vec::new();
-    let mut keys: Vec<_> = joints.keys().copied().collect();
-    keys.sort_unstable();
-    for key in keys {
-        let (at, arms) = &joints[&key];
-        let sharpest = arms
-            .iter()
-            .enumerate()
-            .flat_map(|(x, a)| arms[x + 1..].iter().map(move |b| (a, b)))
-            .filter_map(|(a, b)| Some((angle(*at, a.1, b.1)?, a.0)))
-            // Doubling back along itself isn't a wedge.
-            .filter(|&(deg, _)| deg > 1.0)
-            .min_by(|a, b| a.0.total_cmp(&b.0));
-        let Some((deg, track)) = sharpest else {
-            continue;
-        };
-        if deg >= 90.0 - ANGLE_SLACK {
-            continue;
-        }
-        let t = &copper.tracks[track];
-        out.push(Problem {
+    let worst = worst.into_iter();
+    worst
+        .map(|((layer, about), (at, met, wedge))| Problem {
             tracks: Vec::new(),
             error: false,
-            message: format!(
-                "Tracks on the {} layer meet at {deg:.0}°, an acid trap",
-                t.layer.title().to_lowercase()
-            ),
-            at: *at,
+            message: format!("{met} at {:.0}°, an acid trap", wedge.angle),
+            at,
             rule: Rule::AcidTrap,
             fix: None,
-            key: Rule::AcidTrap.key(format!("{}:{}:{}", key.0, key.1 .0, key.1 .1)),
-        });
-    }
-    out
+            key: Rule::AcidTrap.key(format!("{layer}:{about}")),
+        })
+        .collect()
 }
 
 /// The outline's edges.

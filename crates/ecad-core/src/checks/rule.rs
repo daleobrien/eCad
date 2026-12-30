@@ -182,8 +182,9 @@ impl Rule {
                  that current the long way round: the signal rings and radiates."
             }
             Self::AcidTrap => {
-                "Tracks meeting at a sharp angle leave a narrow wedge where \
-                 etchant pools and eats into the copper."
+                "A track meeting another, or a pad or via, at a sharp angle \
+                 leaves a narrow wedge where etchant pools and eats into the \
+                 copper. The board's Teardrops fill it."
             }
             Self::Sliver => {
                 "A piece of pour thinner than the fab's narrowest track may \

@@ -97,7 +97,7 @@ fn round(copper: &BoardCopper, limits: &NetLimits, outline: &[Pt], teardrops: bo
 }
 
 /// Whether `points` stay `least` from the board's edge.
-fn clear_of_edge(outline: &[Pt], points: &[Pt], least: f64) -> bool {
+pub(crate) fn clear_of_edge(outline: &[Pt], points: &[Pt], least: f64) -> bool {
     let n = outline.len();
     (0..n).all(|i| {
         let (p, q) = (outline[i], outline[(i + 1) % n]);

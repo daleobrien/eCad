@@ -1685,6 +1685,16 @@ Entries up to 2026-12-19 are in
 - `Samples/` has its four pictures built again; the examples repo's own need `ecad-examples build`.
 - No saved field. Tests: `reference_spot.rs`.
 
+### 2026-12-30 — Acid traps judged by the gap, and filled with an arc
+
+- An acid trap was any two tracks meeting at under 90°, by their points. Two leaving one pad 45° apart were reported though the pad covers the wedge between them (all five on the 36Keys boards), and a track joining another part way along was missed.
+- `wedge.rs` finds the gap itself: where the edges of two pieces of a net's copper cross with none of its other copper over it, and the angle there. Check (`dfm::acid_traps`) reports those between tracks, and between a track and a pad or via, that no other pad or via, teardrop or pour of the net covers. A gap that opens past a right angle within half the track's width isn't one. A waiver of two tracks' joint still holds; a pad's or via's is known by the pad or via, the sharpest on each layer.
+- With the board's `teardrops` on, `teardrop::teardrops` also fills each wedge out to an arc touching both sides, a track running past a pad's edge included. Its radius is the track's width, or a half or quarter of it where that would come too near other copper or the board's edge.
+- The copper's own wedges are filled first, then those the teardrops leave: a teardrop can end over a wedge's tip with the gap still open.
+- On five 36Keys boards: 5 false alarms gone, 15 real ones found (7, 6, 2, 0, 0). With teardrops on one is left, a 0.09 mm slot beside a pad that no arc fits. Most example boards have 1 to 5, and none with teardrops on. About 10 ms a board (release).
+- `ecad-examples draw` turns teardrops on where that leaves less for Check to say, and so have the built-in `xiao-weather` and `breadboard-supply`. The examples' own repo needs the same.
+- No saved field. Tests: `wedge.rs`, `teardrop.rs`, `tests/dfm.rs`.
+
 ### 2026-12-30 — Hide a part's reference or value on the board
 
 - A footprint's card, and the card for several, has a **Labels** row: an eye for the reference, and one for the value where a footprint places it (`board_multi::board_labels_row`). Before, only the schematic's labels could be hidden.

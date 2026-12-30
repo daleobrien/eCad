@@ -294,7 +294,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
 | `vias_in_pads` | Written only as `false`: the router keeps its vias out of pads of their own net. Vias already there, or put there by hand, stay. |
-| `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. |
+| `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, and sharp corners between a net's copper filled, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. |
 | `round_corners` | Written only as `true`: each bend in a track is made as an arc, in the Gerbers and on screen (worked out from the copper; the tracks' `points` stay the sharp corners). |
 
 **Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`

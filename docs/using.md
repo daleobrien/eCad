@@ -530,8 +530,12 @@ pad is measured to its rounded copper, not to the square round it.
 It also warns of things the fab can make, but badly (judged by the board's
 fab profile):
 
-- **Acid traps:** two pieces of track on one layer meeting at less than a
-  right angle, where etchant pools in the wedge.
+- **Acid traps:** a track meeting another track, or running past the edge of a
+  pad or via, on one layer at less than a right angle, where etchant pools in
+  the wedge (one warning for each joint, pad or via). A wedge covered by
+  another pad, a via or a pour of the same net isn't one, nor is a gap that
+  opens out within half the track's width, as beside a small round pad.
+  Turning **Teardrops** on fills those there's room to fill.
 - **Slivers:** a piece of a pour thinner than the fab's narrowest track.
 - **Silkscreen on pads:** a footprint's silkscreen running over pads on its
   face, its own or another part's (one warning per part whose pads it
@@ -1252,7 +1256,9 @@ the same control: a grey strip with the chosen option raised in white.
   track and they follow), drawn on the board, written to the Gerbers, and
   pours keep their gap from them. One that would come too near another
   net's copper is left out, as is one where the track is nearly as wide as
-  the pad.
+  the pad. They also fill sharp corners with an arc: where a track runs past
+  a pad's or via's edge, or joins another track, at less than a right angle.
+  The arc's radius is the track's width, or less where that's too tight.
 - **Rounded corners.** **Corners** in the Board card, under Layers, makes each
   bend in a track an arc instead of a point. The arc's radius is three times the
   track's width, less where the pieces either side are short. An arc cuts

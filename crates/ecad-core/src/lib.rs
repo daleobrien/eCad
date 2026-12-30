@@ -110,6 +110,7 @@ pub mod tune;
 pub mod tuning;
 pub mod units;
 pub mod variants;
+pub(crate) mod wedge;
 pub mod wire_route;
 pub mod wiretidy;
 pub mod zip;

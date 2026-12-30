@@ -35,7 +35,7 @@
       "file": "xiao-weather/xiao-weather.ecad",
       "picture": "xiao-weather/xiao-weather.svg",
       "version": 3,
-      "revision": 5
+      "revision": 9
     },
     {
       "id": "macro-pad",
@@ -72,7 +72,7 @@
       "file": "breadboard-supply/breadboard-supply.ecad",
       "picture": "breadboard-supply/breadboard-supply.svg",
       "version": 3,
-      "revision": 5
+      "revision": 9
     }
   ]
 }

@@ -3,11 +3,12 @@
 One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
 evals (K, E), the part store (L), the server (A), the demand map (D),
-breeding boards (G), the web (W), the starter library (M) and neat
-tracks (N).
+breeding boards (G), the web (W), the starter library (M), neat
+tracks (N) and choosing tries (T).
 Stages 1 to 13 are done and their plans deleted (they are in git history, up
 to 2026-12-22); [`demand_map_plan.md`](demand_map_plan.md) (stopped at D1)
-and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open, and what's left over is under [Later](#later). What each step
+and [`breeding_plan.md`](breeding_plan.md) (G5: a new baseline) are open, as is
+[`try_ranking_plan.md`](try_ranking_plan.md) (not started), and what's left over is under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
 other, so this order followed the dependencies and reached a usable board
@@ -210,6 +211,14 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   N4's tie-break missed their gates and are left out; N5, routes laid again in
   bundles, is a choice, off to begin with.) The plan is
   [`neat_plan.md`](neat_plan.md).
+
+## Stage 19: choosing tries (an experiment)
+
+- [ ] **T1–T5:** Improve and Combine choosing better what to try next, by a
+  simple rule or a small random forest, as most tries are thrown away. Each
+  step has a gate and stops the work if it fails; T1 only logs tries, and asks
+  whether even a perfect choice would save enough. (Not started.) The plan is
+  [`try_ranking_plan.md`](try_ranking_plan.md).
 
 ## Later
 

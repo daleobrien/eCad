@@ -33,6 +33,9 @@ flate2 = "1"
 tar = { version = "0.4", default-features = false }
 # What the website's files are named by (ecad-package).
 sha2 = "0.11"
+# Draws an SVG as a PNG, for the README's cover (ecad-examples); already in the
+# build through GPUI.
+resvg = { version = "0.49", default-features = false, features = ["text"] }
 # `std::time` with a clock that works in a browser, where `std`'s panics; it is
 # `std::time` itself everywhere else. Already in the build through GPUI.
 web-time = "1"

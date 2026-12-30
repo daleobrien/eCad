@@ -8,7 +8,10 @@
 //!   its picture and writes the list the app reads.
 //! - `ecad-examples check FOLDER` does the same but changes nothing, and
 //!   fails when a file isn't as `build` would write it.
+//! - `ecad-examples cover LIBRARY OUT.png`, for `make cover`, draws the
+//!   README's picture from the library's parts (`cover.rs`).
 
+mod cover;
 mod draw;
 mod joints;
 mod list;
@@ -58,7 +61,11 @@ fn main() -> Result<()> {
             }
             println!("every example is good");
         }
-        _ => bail!("usage: ecad-examples draw|place FOLDER [ID…] | build FOLDER | check FOLDER"),
+        ["cover", library, out] => std::fs::write(out, cover::draw(Path::new(library))?)?,
+        _ => bail!(
+            "usage: ecad-examples draw|place FOLDER [ID…] | build FOLDER | check FOLDER | \
+             cover LIBRARY OUT.png"
+        ),
     }
     Ok(())
 }

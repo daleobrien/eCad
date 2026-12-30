@@ -64,7 +64,7 @@ linux: ## Build eCad for Linux into build/ecad-linux-<arch>.tar.gz (on Linux)
 	cargo run --release --locked -p ecad-package -- linux "$(BIN)" "$(LIBRARY)" "build/ecad-linux-$$(uname -m).tar.gz"
 
 cover: ## Redraw docs/cover.png from the library
-	python3 docs/cover.py $(LIBRARY) docs/cover.png
+	cargo run -q -p ecad-examples -- cover $(LIBRARY) docs/cover.png
 
 # The routing eval on an EC2 spot box (scripts/aws/eval_ec2.sh; E1c of
 # docs/evals.md). NAME is the run's folder under evals/

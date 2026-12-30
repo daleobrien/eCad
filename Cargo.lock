@@ -1427,6 +1427,7 @@ dependencies = [
  "ecad-api",
  "ecad-core",
  "ecad-library",
+ "resvg",
  "serde",
  "serde_json",
  "uuid",

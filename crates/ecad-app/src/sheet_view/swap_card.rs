@@ -4,11 +4,10 @@
 //! each made with one click as one undo, deleting the tracks a routed
 //! pin's swap would leave on the wrong net (or deleting them and laying
 //! the routes it was checked with), or with **Swap all**, in the Actions
-//! card, made over and
-//! over, routing again what they open, while the board is better for it; a part's **Pin
-//! swaps** card says which of its pins can trade places; and **Swaps to
-//! review** lists the swaps made, whose pins show on the sheet until
-//! they're marked reviewed. See [`ecad_core::swaps`].
+//! card, made over and over, routing again what they open, while the board
+//! is better for it; and **Swaps to review** lists the swaps made, whose
+//! pins show on the sheet until they're marked reviewed. Which pins can
+//! swap is chosen in the Pins card (`swap_column`). See [`ecad_core::swaps`].
 
 use std::rc::Rc;
 
@@ -55,16 +54,25 @@ impl SheetView {
     }
 
     /// Parts back to back on the board (worked out once per change).
+    pub(crate) fn back_to_back(&self) -> Rc<swaps::Twins> {
+        let derived = self.derived();
+        let mut cached = derived.back_to_back.borrow_mut();
+        cached
+            .get_or_insert_with(|| {
+                Rc::new(match derived.copper.as_ref() {
+                    Some(copper) => swaps::back_to_back(&self.drawing, copper),
+                    None => swaps::Twins::new(),
+                })
+            })
+            .clone()
+    }
+
+    /// Those of them whose pins swap together (worked out once per change).
     pub(crate) fn twins(&self) -> Rc<swaps::Twins> {
         let derived = self.derived();
         let mut cached = derived.twins.borrow_mut();
         cached
-            .get_or_insert_with(|| {
-                Rc::new(match derived.copper.as_ref() {
-                    Some(copper) => swaps::twins(&self.drawing, copper),
-                    None => swaps::Twins::new(),
-                })
-            })
+            .get_or_insert_with(|| Rc::new(swaps::paired(&self.drawing, &self.back_to_back())))
             .clone()
     }
 
@@ -84,7 +92,7 @@ impl SheetView {
             };
             let at = part.items.iter().find(|i| {
                 i.kind == PrimitiveKind::Pin
-                    && pins.contains(&i.number)
+                    && pins.contains_key(&i.number)
                     && i.points.first().is_some_and(|q| q.distance(p) <= NEAR)
             });
             if let Some(item) = at {
@@ -268,68 +276,6 @@ impl SheetView {
         out.children((more > 0).then(|| quiet(format!("{more} more"))))
     }
 
-    /// A part's Pin swaps card: its swappable pins, typed as "1 2; 5 6 7".
-    pub(crate) fn part_swaps_card(&self, part: &Part, cx: &mut Context<Self>) -> Option<Div> {
-        part.info.as_ref()?;
-        let drawing = &self.drawing;
-        let group = ecad_core::units::group_id(part);
-        let own = swaps::has_own_sets(drawing, group);
-        let sets = swaps::swap_sets(drawing, group);
-        let target = EditTarget::PinSwaps { group };
-        let note = if own {
-            "Sets of pins that can trade places on the board, apart by \";\"."
-        } else if !sets.is_empty() {
-            "Its two ends trade places anyway."
-        } else {
-            "Pins that can trade places on the board, e.g. \"1 2; 5-8\"."
-        };
-        let gates: Vec<String> = ecad_core::units::members(drawing, group)
-            .into_iter()
-            .filter(|other| swaps::gate_pairs(part, other).is_some())
-            .filter_map(|other| other.unit.as_ref())
-            .map(|u| {
-                if u.name.is_empty() {
-                    ecad_core::model::unit_letter(u.number)
-                } else {
-                    u.name.clone()
-                }
-            })
-            .collect();
-        Some(
-            card()
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child("Pin swaps"),
-                )
-                .child(self.edit_box(
-                    "pin-swaps",
-                    target,
-                    swaps::format_sets(&part.info.as_ref()?.swaps),
-                    cx,
-                    move |this, cx| this.start_pin_swaps_edit(group, cx),
-                ))
-                .child(quiet(note.into()))
-                .children((!gates.is_empty()).then(|| {
-                    quiet(format!(
-                        "Trades places with unit {} (the same pins).",
-                        gates.join(", ")
-                    ))
-                }))
-                .children(self.twins().get(&group).map(|(twin, _)| {
-                    let name = ecad_core::units::members(drawing, *twin)
-                        .first()
-                        .and_then(|p| p.info.as_ref())
-                        .map(|i| i.reference())
-                        .unwrap_or_else(|| "?".into());
-                    quiet(format!(
-                        "Back to back with {name}: its pins under these swap with them, and get these sets too."
-                    ))
-                })),
-        )
-    }
-
     /// The Swaps to review card, when any swaps are waiting. Only a list
     /// while Improve has a board to keep or is looking for one: marking one
     /// reviewed changes the drawing, which would drop it.
@@ -470,39 +416,6 @@ impl SheetView {
         self.commit_edit(cx);
         self.edit(|this| swaps::reviewed(Arc::make_mut(&mut this.drawing), index));
         cx.notify();
-    }
-
-    fn start_pin_swaps_edit(&mut self, group: Uuid, cx: &mut Context<Self>) {
-        let own = ecad_core::units::members(&self.drawing, group)
-            .into_iter()
-            .filter_map(|p| p.info.as_ref())
-            .map(|i| swaps::format_sets(&i.swaps))
-            .find(|s| !s.is_empty())
-            .unwrap_or_default();
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::PinSwaps { group },
-            buffer: TextEdit::new(own),
-        });
-        cx.notify();
-    }
-
-    /// Write typed swappable pins. Returns whether anything changed.
-    pub(crate) fn commit_pin_swaps(&mut self, group: Uuid, text: &str) -> bool {
-        let Some(sets) = swaps::parse_sets(text) else {
-            return false;
-        };
-        // A twin's pins under these get the same sets.
-        let twin = self
-            .twins()
-            .get(&group)
-            .map(|(twin, map)| (*twin, swaps::twin_sets(&sets, map)));
-        let drawing = Arc::make_mut(&mut self.drawing);
-        let mut changed = swaps::set_sets(drawing, group, sets);
-        if let Some((twin, sets)) = twin {
-            changed |= swaps::set_sets(drawing, twin, sets);
-        }
-        changed
     }
 }
 

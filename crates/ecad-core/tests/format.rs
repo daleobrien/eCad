@@ -709,6 +709,16 @@ fn version_three_revision_ten_keeps_a_parts_hidden_labels() {
 }
 
 #[test]
+fn version_three_revision_eleven_keeps_parts_not_to_pair() {
+    use ecad_core::swaps;
+    let drawing = round_trips("drawing-v3-r11.json");
+    let [a, b] = drawing.unpaired[0];
+    assert!(!swaps::is_paired(&drawing, b, a));
+    let older = read_drawing(&fixture("drawing-v3-r10.json")).unwrap();
+    assert!(older.unpaired.is_empty());
+}
+
+#[test]
 fn footprint_revision_three_keeps_a_pads_own_clearance() {
     use ecad_core::document::{read_footprint, write_footprint};
     let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();

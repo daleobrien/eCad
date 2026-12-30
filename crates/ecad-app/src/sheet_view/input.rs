@@ -132,7 +132,7 @@ impl SheetView {
                     self.show_properties();
                     // A free pin end: type the net to join it to.
                     if let Some((part, item)) = self.free_pin_at(p) {
-                        self.start_pin_net(part, item, true, cx);
+                        self.start_pin_net(part, item, cx);
                         return;
                     }
                     if let Some((part, item)) = self.hit_editable(p) {

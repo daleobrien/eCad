@@ -374,10 +374,6 @@ pub(crate) enum EditTarget {
     VariantValue {
         group: Uuid,
     },
-    /// Physical part `group`'s swappable pins, in its Pin swaps card.
-    PinSwaps {
-        group: Uuid,
-    },
     /// The name of setting `setting` of block `block`, in its Block card.
     BlockSetting {
         block: Uuid,
@@ -397,12 +393,10 @@ pub(crate) enum EditTarget {
     },
     /// A keep-out's name, in its card.
     KeepoutName(Uuid),
-    /// The net name for pin `item` of `part`: typed at its end on the sheet
-    /// (`on_sheet`), or in its Pins card.
+    /// The net name for pin `item` of `part`, typed at its end on the sheet.
     PinNet {
         part: Uuid,
         item: usize,
-        on_sheet: bool,
     },
 }
 

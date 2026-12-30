@@ -219,9 +219,7 @@ there; nets with names like it are listed underneath to pick. **Return**
 adds a short wire out of the pin and a label with that name, so the pin
 joins every other place on that net with no wire across the sheet. The
 label looks like the net's others (a ground or power symbol), or a ground
-symbol for a name like GND. The part's **Pins** card has a **Net** box for
-each pin too: a free pin is joined the same way, and typing a new name for
-a pin already on a net renames that net.
+symbol for a name like GND.
 
 - A plain **net label** is a dot where the wire ends with the name after it,
   on the same line, reading away from the wire (labels pointing left or down
@@ -447,7 +445,7 @@ Properties:
   eye at the right of each shows or hides that label on the sheet.
   **Placement**, **Parameters** and **Pins** start folded, with a summary
   on each heading (where the part is and which way it faces; the
-  manufacturer; the pin count). Placement has X and Y to type (the part's
+  manufacturer; the pin count, and how many can swap). Placement has X and Y to type (the part's
   wires follow), an arrow and angle for which way it faces, and buttons to
   turn it left or right 90° or flip it (lit when flipped). Parameters holds
   the manufacturer, description and datasheet, with a button to open a
@@ -803,18 +801,25 @@ hover tip, worked out from the values as you change them:
 ## Pin and gate swaps
 
 Pins that do the same job (an MCU's GPIOs, a connector's spare pins) can
-trade places so the board's connections cross less. Pick a part and type
-its swappable pins in its **Pin swaps** card: sets apart by `;`, pins by
-spaces, a run as `5-8` (`1 2; 5-8`). A two-pin resistor, capacitor or
-inductor needs none: its ends trade anyway (unless they're named `+` and
-`−`, or `A` and `K`). The units of a multi-unit part whose pins have the
+trade places so the board's connections cross less. Pick a part and open its
+**Pins** card: the box under **Swap** on each pin has the letter of its set,
+or – if it stays put, and pins with the same letter can trade. Click a box to
+choose a set or **Stays put**, or **New set** to start another. Then
+shift-click another pin's box to put it, and the pins between, in the same
+set; power, ground and unconnected pins between are passed over. A grey
+letter is a pin that can't trade after all: hover it to see why (it's alone
+in its set, or the pin under it on a twin stays put). A two-pin resistor,
+capacitor or inductor has no Swap boxes: its ends trade anyway (unless
+they're named `+` and `−`, or `A` and `K`). The units of a multi-unit part whose pins have the
 same names (the gates of a quad op amp) trade places too.
 
-On the sheet, a pin that can swap has an orange ring; a pin swapped
-and not yet reviewed has a filled orange dot. Only a part's own sets are
-ringed (not a resistor's ends), and a twin's pin only when the pin under
-it can swap too. Point at a ringed pin and it is lit with a bold ring,
-and with it the pin under it on its twin.
+On the sheet, a pin that can swap is drawn in its set's colour (its line,
+number and name), the same as the set's letter in the **Pins** card, also
+while its part is picked. There are four colours, used over again from the
+fifth set. Only a part's own sets are coloured (not a resistor's ends), and a
+twin's pin only when the pin under it can swap too. Point at the end of a
+coloured pin and it is lit with a bold ring, and with it the pin under it on
+its twin. A pin swapped and not yet reviewed has a filled orange dot.
 
 With nothing picked on the board, the Connections card lists under
 **Swaps** the swaps that would leave fewer connections crossing, or as
@@ -888,12 +893,16 @@ switch wired to a pin of one and the pin of the other under it), are
 twins. A twin's pins swap only together with the twin's pins under them,
 so the two stay lined up: a swap reads "U1: swap pins 4 (D3) and 15
 (D11), U2: swap pins 11 (D10) and 22 (D18)", and each part's swap is
-listed in Swaps to review. Typing a twin's **Pin swaps** gives its twin
-the pins under them too (the card says which part is its twin), leaving
-out any pin whose pin underneath isn't in the set: type all of a
-module's GPIOs as one set (`1-11 15-31`) and a GPIO lying on a power pin
-never swaps. Vias
-joining a twin's pads to the pads under them don't stop a swap.
+listed in Swaps to review. eCad works twins out from the board: two parts on
+opposite faces with two or more surface pads lying on one another, each on
+one pad of the other. The top of the **Pins** card then has a check box,
+**Swap together with U2**, once either has pins that swap. It starts ticked;
+clear it and each part's pins swap on their own. Ticked again, a part with no
+sets is given ones matching its twin's. While it's ticked, choosing a pin's
+set there gives the twin the pins under that set too, leaving out any whose
+pin underneath isn't in the set: put all of a module's GPIOs in one set and a
+GPIO lying on a power pin never swaps. Vias joining a twin's pads to the pads
+under them don't stop a swap.
 
 ## Numbering parts
 

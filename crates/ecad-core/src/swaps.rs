@@ -267,39 +267,29 @@ pub fn has_own_sets(drawing: &Drawing, group: Uuid) -> bool {
         .any(|i| !i.swaps.is_empty())
 }
 
-/// Swappable pin sets as text: "1 2; 5 6 7".
-pub fn format_sets(sets: &[Vec<i32>]) -> String {
-    sets.iter()
-        .map(|set| set.iter().map(i32::to_string).collect::<Vec<_>>().join(" "))
-        .collect::<Vec<_>>()
-        .join("; ")
+/// Which of `sets` pin `pin` is in.
+pub fn set_of(sets: &[Vec<i32>], pin: i32) -> Option<usize> {
+    sets.iter().position(|set| set.contains(&pin))
 }
 
-/// Swappable pin sets from text: sets apart by ";", pins in a set by
-/// spaces or commas, a run as "3-7". Sets of fewer than two pins are
-/// dropped; `None` if anything isn't a number.
-pub fn parse_sets(text: &str) -> Option<Vec<Vec<i32>>> {
-    let mut sets = Vec::new();
-    for chunk in text.split(';') {
-        let mut set: Vec<i32> = Vec::new();
-        for word in chunk.split([' ', ',', '\t']).filter(|w| !w.is_empty()) {
-            if let Some((from, to)) = word.split_once('-') {
-                let (from, to) = (from.parse::<i32>().ok()?, to.parse::<i32>().ok()?);
-                if to < from || to - from > 512 {
-                    return None;
-                }
-                set.extend(from..=to);
-            } else {
-                set.push(word.parse().ok()?);
-            }
+/// Move `pins` into set `to` of `sets`: one past the last starts a new set,
+/// `None` takes them out of any. A set left empty goes; one of a single pin
+/// stays, waiting for another to trade with.
+pub fn put_in_set(sets: &mut Vec<Vec<i32>>, pins: &[i32], to: Option<usize>) {
+    for set in sets.iter_mut() {
+        set.retain(|n| !pins.contains(n));
+    }
+    if let Some(to) = to {
+        if to >= sets.len() {
+            sets.push(Vec::new());
         }
-        let mut seen = HashSet::new();
-        set.retain(|n| seen.insert(*n));
-        if set.len() >= 2 {
-            sets.push(set);
+        if let Some(set) = sets.get_mut(to) {
+            set.extend(pins);
+            set.sort_unstable();
+            set.dedup();
         }
     }
-    Some(sets)
+    sets.retain(|set| !set.is_empty());
 }
 
 /// Give physical part `group` these swappable pin sets (every unit).
@@ -632,13 +622,13 @@ pub fn reviewed(drawing: &mut Drawing, index: Option<usize>) -> bool {
     }
 }
 
-/// The pins that can swap, by placed part, for marking on the sheet: the
-/// pins in a part's own sets (not a plain two-pin part's ends). A twin's
+/// The pins that can swap, by placed part, each with which of the part's
+/// sets it's in, for marking on the sheet: the pins in a part's own sets (not a plain two-pin part's ends). A twin's
 /// pin counts only when the pin under it can swap too, with the pin under
 /// another of its set (see [`twins`]).
-pub fn swappable(drawing: &Drawing, twins: &Twins) -> HashMap<Uuid, HashSet<i32>> {
-    let mut out: HashMap<Uuid, HashSet<i32>> = HashMap::new();
-    let mut by_group: HashMap<Uuid, HashSet<i32>> = HashMap::new();
+pub fn swappable(drawing: &Drawing, twins: &Twins) -> HashMap<Uuid, HashMap<i32, usize>> {
+    let mut out: HashMap<Uuid, HashMap<i32, usize>> = HashMap::new();
+    let mut by_group: HashMap<Uuid, HashMap<i32, usize>> = HashMap::new();
     for part in drawing.pages.iter().flat_map(|p| p.parts.iter()) {
         if part.info.is_none() {
             continue;
@@ -646,22 +636,22 @@ pub fn swappable(drawing: &Drawing, twins: &Twins) -> HashMap<Uuid, HashSet<i32>
         let group = group_id(part);
         let pins = by_group.entry(group).or_insert_with(|| {
             if !has_own_sets(drawing, group) {
-                return HashSet::new();
+                return HashMap::new();
             }
             let sets = swap_sets(drawing, group);
+            let mut pins = HashMap::new();
             let Some((twin, map)) = twins.get(&group) else {
-                return sets
-                    .iter()
-                    .filter(|s| s.len() >= 2)
-                    .flatten()
-                    .copied()
-                    .collect();
+                for (i, set) in sets.iter().enumerate().filter(|(_, s)| s.len() >= 2) {
+                    for &n in set {
+                        pins.entry(n).or_insert(i);
+                    }
+                }
+                return pins;
             };
             let twin_sets = swap_sets(drawing, *twin);
             let together =
                 |x: i32, y: i32| twin_sets.iter().any(|s| s.contains(&x) && s.contains(&y));
-            let mut pins = HashSet::new();
-            for set in &sets {
+            for (i, set) in sets.iter().enumerate() {
                 for &n in set {
                     let Some(&tn) = map.get(&n) else { continue };
                     let partner = set
@@ -669,7 +659,7 @@ pub fn swappable(drawing: &Drawing, twins: &Twins) -> HashMap<Uuid, HashSet<i32>
                         .filter(|&&m| m != n)
                         .any(|m| map.get(m).is_some_and(|&tm| together(tn, tm)));
                     if partner {
-                        pins.insert(n);
+                        pins.entry(n).or_insert(i);
                     }
                 }
             }
@@ -745,13 +735,72 @@ fn twin_pad(pad: &crate::board_copper::PadSite) -> bool {
     pad.number != 0 && pad.drill.is_none() && !pad.unplated
 }
 
-/// Twins on the board in `copper`: physical parts back to back, on
+/// The parts back to back on the board in `copper` whose pins swap
+/// together: those [`back_to_back`] but for the pairs told not to.
+pub fn twins(drawing: &Drawing, copper: &BoardCopper) -> Twins {
+    paired(drawing, &back_to_back(drawing, copper))
+}
+
+/// Those of `found` (from [`back_to_back`]) that swap together.
+pub fn paired(drawing: &Drawing, found: &Twins) -> Twins {
+    found
+        .iter()
+        .filter(|(&part, (twin, _))| is_paired(drawing, part, *twin))
+        .map(|(part, twin)| (*part, twin.clone()))
+        .collect()
+}
+
+/// Whether physical parts `a` and `b` swap together when back to back:
+/// yes, unless told not to.
+pub fn is_paired(drawing: &Drawing, a: Uuid, b: Uuid) -> bool {
+    !drawing
+        .unpaired
+        .iter()
+        .any(|pair| *pair == [a, b] || *pair == [b, a])
+}
+
+/// Have physical part `part` and `twin`, back to back with it (its pins
+/// under `part`'s in `map`), swap together or each on its own. Paired, one
+/// with no sets is given those matching the other's. Returns whether
+/// anything changed.
+pub fn set_paired(
+    drawing: &mut Drawing,
+    part: Uuid,
+    (twin, map): &(Uuid, HashMap<i32, i32>),
+    on: bool,
+) -> bool {
+    if is_paired(drawing, part, *twin) == on {
+        return false;
+    }
+    if !on {
+        drawing.unpaired.push([part, *twin]);
+        return true;
+    }
+    drawing
+        .unpaired
+        .retain(|pair| *pair != [part, *twin] && *pair != [*twin, part]);
+    match (has_own_sets(drawing, part), has_own_sets(drawing, *twin)) {
+        (true, false) => {
+            let sets = twin_sets(&swap_sets(drawing, part), map);
+            set_sets(drawing, *twin, sets);
+        }
+        (false, true) => {
+            let over = map.iter().map(|(&n, &under)| (under, n)).collect();
+            let sets = twin_sets(&swap_sets(drawing, *twin), &over);
+            set_sets(drawing, part, sets);
+        }
+        _ => {}
+    }
+    true
+}
+
+/// Parts back to back on the board in `copper`: physical parts on
 /// opposite faces, two or more of their numbered surface pads lying on one
 /// another, and no pin lying on two. Each part maps to its twin and, pin by
 /// pin, the twin's pin under it (U1 on top, U2 flipped beneath it: U1's pin
 /// 4 to U2's pin 11). A part lying on several keeps the one it shares the
 /// most pads with.
-pub fn twins(drawing: &Drawing, copper: &BoardCopper) -> Twins {
+pub fn back_to_back(drawing: &Drawing, copper: &BoardCopper) -> Twins {
     let mut group_of: HashMap<Uuid, Uuid> = HashMap::new();
     for part in drawing.pages.iter().flat_map(|p| p.parts.iter()) {
         group_of.insert(part.id, group_id(part));

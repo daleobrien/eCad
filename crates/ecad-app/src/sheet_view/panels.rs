@@ -170,7 +170,7 @@ impl SheetView {
                 content = content.child(block);
             }
         }
-        // The picked part's variant and pin swaps.
+        // The picked part's variant.
         if self.edited_part().is_none() && selected.len() == 1 {
             let part = self
                 .drawing
@@ -180,9 +180,6 @@ impl SheetView {
                 .cloned();
             if let Some(part) = part {
                 if let Some(card) = self.part_variant_card(&part, cx) {
-                    content = content.child(card);
-                }
-                if let Some(card) = self.part_swaps_card(&part, cx) {
                     content = content.child(card);
                 }
             }

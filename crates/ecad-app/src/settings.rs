@@ -195,13 +195,14 @@ pub(crate) mod canvas {
         b: 0.10,
         a: 1.0,
     };
-    /// Pins that can swap (on the sheet): a ring.
-    pub(crate) const SWAPPABLE: Rgba = Rgba {
-        r: 0.95,
-        g: 0.55,
-        b: 0.10,
-        a: 0.9,
-    };
+    /// Pins that can swap, by set, over again after the last: none is a
+    /// net class's, the selection's or a warning's colour.
+    const SWAP_SETS: [u32; 4] = [0xC2257A, 0x8C8400, 0x7A4A21, 0x5B6B85];
+
+    /// The colour of swap set `index`, on the sheet and in the Pins card.
+    pub(crate) fn swap_set(index: usize) -> Rgba {
+        gpui::rgb(SWAP_SETS[index % SWAP_SETS.len()])
+    }
     /// Pins swapped (on the sheet), until reviewed.
     pub(crate) const SWAPPED: Rgba = Rgba {
         r: 0.95,

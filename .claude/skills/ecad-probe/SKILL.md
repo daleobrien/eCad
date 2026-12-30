@@ -57,7 +57,7 @@ next steps, all in `ecad_core`:
 | Nets and their pins | `Netlist::new(&d)`, `nl.text(&d, title)` |
 | Pads on the board, with nets and layers | `BoardCopper::new(&d, &fps).pads` (`PadSite`: `reference`, `number`, `center`, `net`, `bottom`, `drill`) |
 | Crossings, ratsnest length | `Connections::new(&copper).routability()` |
-| Twins, swaps | `swaps::twins`, `swaps::suggest`, `swaps::apply`, `swaps::swappable`, `swaps::set_sets`, `swaps::parse_sets` |
+| Twins, swaps | `swaps::twins`, `swaps::suggest`, `swaps::apply`, `swaps::swappable`, `swaps::set_sets`, `swaps::put_in_set` |
 | A pin's name | the `Pin` item of the part with that `number`; its `text` |
 
 Changes made by the probe (e.g. `swaps::apply`) live only in memory; they are

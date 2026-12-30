@@ -1,6 +1,7 @@
 //! A pin's electrical type (passive, input, output, I/O, power, ground, open
 //! collector, not connected), chosen in a lone pin's details or in a part's
-//! list of pins from a drop-down that shows each type's icon and name. The
+//! list of pins (its Pins card, whose swap boxes are in `swap_column`) from a
+//! drop-down that shows each type's icon and name. The
 //! design check uses it to find outputs driving each other, power pins with no
 //! supply, ground pins on a power net and so on.
 
@@ -15,6 +16,10 @@ const INK: u32 = palette::INK;
 const QUIET: u32 = palette::TEXT_MUTED;
 const HOVER_BG: u32 = palette::HOVER_BG;
 const PICKED_BG: u32 = palette::ACTIVE_BG;
+
+/// The widths of a row's number and its type's drop-down.
+const NUMBER_W: f32 = 22.0;
+const TYPE_W: f32 = 36.0;
 
 /// What a pin of type `ty` is, and what the design check makes of it.
 pub(crate) fn pin_type_help(ty: PinType) -> &'static str {
@@ -47,6 +52,26 @@ fn pin_type_icon(ty: PinType, size: f32) -> impl IntoElement {
     .flex_none()
     .w(px(size))
     .h(px(size))
+}
+
+/// The white box a pin's drop-down lists its choices in; a click outside it
+/// does `close`.
+pub(super) fn drop_list(cx: &Context<SheetView>, close: impl Fn(&mut SheetView) + 'static) -> Div {
+    div()
+        .w(px(160.0))
+        .py(px(4.0))
+        .flex()
+        .flex_col()
+        .bg(rgb(palette::WHITE))
+        .border_1()
+        .border_color(rgb(EDGE))
+        .rounded(px(6.0))
+        .text_color(rgb(INK))
+        .occlude()
+        .on_mouse_down_out(cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
+            close(this);
+            cx.notify();
+        }))
 }
 
 impl SheetView {
@@ -92,21 +117,7 @@ impl SheetView {
                 }),
             );
         let menu = open.then(|| {
-            let mut list = div()
-                .w(px(160.0))
-                .py(px(4.0))
-                .flex()
-                .flex_col()
-                .bg(rgb(palette::WHITE))
-                .border_1()
-                .border_color(rgb(EDGE))
-                .rounded(px(6.0))
-                .text_color(rgb(INK))
-                .occlude()
-                .on_mouse_down_out(cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
-                    this.pin_menu = None;
-                    cx.notify();
-                }));
+            let mut list = drop_list(cx, |this| this.pin_menu = None);
             for ty in PinType::ALL {
                 let mut row = div()
                     .id(("pin-type-choice", ty as usize))
@@ -155,8 +166,9 @@ impl SheetView {
 
     /// Part `id`'s pins, as a card whose heading folds them away (as they
     /// start; the count shows meanwhile), with eyes showing or hiding the
-    /// pin numbers and names on the sheet; each pin with its number, name and type, the
-    /// type chosen in place. `None` for a part without pins.
+    /// pin numbers and names on the sheet; each pin with its number, name and
+    /// type, and the set it swaps in ([`Self::swap_column`]), both chosen in
+    /// place. `None` for a part without pins.
     pub(crate) fn pin_table(&self, id: Uuid, part: &Part, cx: &mut Context<Self>) -> Option<Div> {
         let pins: Vec<(usize, &Primitive)> = part
             .items
@@ -187,11 +199,17 @@ impl SheetView {
             .child(eye_chip("Numbers", numbers))
             .child(eye_chip("Names", names))
             .into_any_element();
+        let swaps = self.swap_column(part);
+        let swapping = swaps.as_ref().map_or(0, |s| s.count(&pins));
+        let count = match swapping {
+            0 => pins.len().to_string(),
+            n => format!("{}, {n} can swap", pins.len()),
+        };
         let mut table = card().child(fold_heading(
             "pins-heading",
             self.open.pins,
             "Pins",
-            Some(summary(pins.len().to_string())),
+            Some(summary(count)),
             Some(eyes),
             cx,
             |this| this.open.pins = !this.open.pins,
@@ -199,7 +217,19 @@ impl SheetView {
         if !self.open.pins {
             return Some(table);
         }
-        for (index, pin) in pins {
+        table = table.children(self.pair_check(part, cx)).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(6.0))
+                .text_xs()
+                .text_color(rgb(QUIET))
+                .child(div().flex_none().w(px(NUMBER_W)))
+                .child(div().flex_1().child("Name"))
+                .child(div().flex_none().w(px(TYPE_W)).child("Type"))
+                .children(swaps.is_some().then(super::swap_column::heading)),
+        );
+        for &(index, pin) in &pins {
             // Each row has its own id, so its drop-down is its own.
             table = table.child(
                 div()
@@ -208,7 +238,12 @@ impl SheetView {
                     .items_center()
                     .gap(px(6.0))
                     .text_sm()
-                    .child(div().w(px(28.0)).child(pin.number.to_string()))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(NUMBER_W))
+                            .child(pin.number.to_string()),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -216,11 +251,21 @@ impl SheetView {
                             .truncate()
                             .child(pin.text.clone()),
                     )
-                    .child(self.pin_net_box(id, index, cx))
                     .children(self.pin_current_box(id, index, pin, cx))
-                    .child(self.pin_type_menu(id, index, pin, false, cx)),
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(TYPE_W))
+                            .child(self.pin_type_menu(id, index, pin, false, cx)),
+                    )
+                    .children(
+                        swaps
+                            .as_ref()
+                            .map(|swaps| self.swap_box(swaps, id, index, pin, cx)),
+                    ),
             );
         }
+        table = table.children(self.swap_facts(part));
         // The pins as a table, out to a spreadsheet and back.
         let buttons = div()
             .flex()

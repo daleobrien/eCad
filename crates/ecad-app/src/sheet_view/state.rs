@@ -98,6 +98,8 @@ impl SheetView {
             pcb_toolbar: crate::toolbar::Layout::load(crate::toolbar::ToolbarContext::Pcb),
             toolbar_popup: None,
             pin_menu: None,
+            swap_menu: None,
+            swap_from: None,
             in_pcb: false,
             follow: None,
             caret_on: true,

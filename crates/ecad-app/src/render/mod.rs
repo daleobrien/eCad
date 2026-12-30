@@ -190,8 +190,9 @@ pub struct PageContext<'a> {
     /// Pins swapped and not yet reviewed, by part: their numbers, or
     /// `None` for all its pins (see [`ecad_core::swaps::shown`]).
     pub swapped: &'a HashMap<Uuid, Option<HashSet<i32>>>,
-    /// Pins that can swap, by part (see [`ecad_core::swaps::swappable`]).
-    pub swappable: &'a HashMap<Uuid, HashSet<i32>>,
+    /// Pins that can swap, by part, each with its set (see
+    /// [`ecad_core::swaps::swappable`]).
+    pub swappable: &'a HashMap<Uuid, HashMap<i32, usize>>,
     /// Changes marked while comparing with another version.
     pub changes: &'a ChangeMarks,
 }
@@ -268,22 +269,7 @@ pub fn paint_page(
         };
         let unfitted = context.unfitted.contains(&part.id);
         let variant_value = context.values.get(&part.id);
-        // Pins that can swap: a ring.
-        if let Some(pins) = context.swappable.get(&part.id) {
-            for item in &part.items {
-                if item.kind == PrimitiveKind::Pin && pins.contains(&item.number) {
-                    if let Some(&at) = item.points.first() {
-                        primitives::stroke_circle(
-                            view.sp(at),
-                            view.len(4.0),
-                            1.2,
-                            crate::settings::canvas::SWAPPABLE,
-                            window,
-                        );
-                    }
-                }
-            }
-        }
+        let swappable = context.swappable.get(&part.id);
         // A hovered swappable pin and its twin's: a bold ring.
         for &(lit_part, number) in &overlay.pins_lit {
             if lit_part != part.id {
@@ -350,6 +336,18 @@ pub fn paint_page(
                 to_gpui(item.color)
             };
             let (color, extra) = emphasis.unwrap_or((ink, 0.0));
+            // A pin that can swap is its set's colour, a little bolder, also
+            // while its part is picked; only its net lit shows over it.
+            let set = swappable
+                .filter(|_| item.kind == PrimitiveKind::Pin && !lit)
+                .and_then(|pins| pins.get(&item.number));
+            let (color, extra) = match set {
+                Some(&set) => (
+                    crate::settings::canvas::swap_set(set),
+                    f32::max(extra, 0.75),
+                ),
+                None => (color, extra),
+            };
             // Not fitted in the variant chosen: faded.
             let color = if unfitted {
                 crate::render::footprint::faded(color, 0.3)

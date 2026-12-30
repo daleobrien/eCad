@@ -12,7 +12,7 @@ const HELP_WIDTH: f32 = 280.0;
 /// A tooltip with a name and, under it, what it is.
 pub(crate) struct HelpTip {
     title: SharedString,
-    help: &'static str,
+    help: SharedString,
 }
 
 impl Render for HelpTip {
@@ -40,7 +40,7 @@ impl Render for HelpTip {
                 div()
                     .text_xs()
                     .text_color(rgb(palette::HELP_TEXT))
-                    .child(self.help),
+                    .child(self.help.clone()),
             );
         }
         tip
@@ -83,11 +83,11 @@ pub(crate) fn field_label_help(label: &'static str, help: &'static str) -> State
 /// an element's `.tooltip(…)`.
 pub(crate) fn help_tip(
     title: impl Into<SharedString>,
-    help: &'static str,
+    help: impl Into<SharedString>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
-    let title = title.into();
+    let (title, help) = (title.into(), help.into());
     move |_window, cx| {
-        let title = title.clone();
+        let (title, help) = (title.clone(), help.clone());
         cx.new(|_cx| HelpTip { title, help }).into()
     }
 }

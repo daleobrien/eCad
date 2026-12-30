@@ -1770,3 +1770,12 @@ Entries up to 2026-12-19 are in
 - Deleted `docs/breeding_plan.md` (G1 to G5 done but for a new baseline) and `docs/demand_map_plan.md` (stopped at D1, whose gate failed) too.
 - What they left for later is in the roadmap's Later list, and the docs and comments that pointed to them are updated.
 - No saved field.
+
+### 2026-12-31 — Swap sets chosen in the Pins card
+
+- The Pin swaps card, with its sets typed as `1 2; 5-8`, is gone. Each pin in the Pins card has a Swap box with its set's letter, a list to choose from (Stays put, the sets, New set) and shift-click to fill a run (`sheet_view/swap_column.rs`). A letter is grey, with the reason in its tooltip, when its pin can't trade.
+- Pins that can swap are drawn in their set's colour on the sheet, in place of an orange ring much like the design check's, and the letters match (`settings::canvas::swap_set`). `swaps::swappable` now gives each pin's set.
+- A set of one pin is kept, waiting for another: `swaps::put_in_set`. `swaps::set_of` finds a pin's set; `parse_sets` and `format_sets` went with the card.
+- The Pins card's Net boxes are gone, as the sheet shows the nets. Its columns now line up, and names have the room.
+- The units it trades with are said at the card's foot. Parts back to back get a check box, Swap together with U2, ticked as before unless cleared (`swaps::set_paired`): `swaps::back_to_back` finds them, and `twins` leaves out the pairs cleared, so the sheet, suggestions, Swap all and the server all follow.
+- Drawing revision 11: `unpaired`. Tests: `swap_column.rs`, `tests/swaps.rs`, `format.rs`.

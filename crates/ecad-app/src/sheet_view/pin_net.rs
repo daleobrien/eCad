@@ -1,8 +1,7 @@
 //! Connect by name, in the app: double-click a free pin end and type a net
-//! name there (the nets with names like it listed underneath to pick), or
-//! type it in the pin's Net box in the part's Pins card. A free pin gets a
-//! stub and a label ([`ecad_core::pin_net`]); a pin already on a net
-//! renames that net, as the net card does.
+//! name there (the nets with names like it listed underneath to pick). It gets a
+//! stub and a label ([`ecad_core::pin_net`]). If the pin has joined a net
+//! meanwhile, that net is renamed, as the net card does.
 
 use super::*;
 use ecad_core::pin_net::{connect_pin, label_style};
@@ -35,24 +34,13 @@ impl SheetView {
             })
     }
 
-    /// Start typing a net name for pin `item` of `part`, on the sheet or
-    /// in its Pins card.
-    pub(crate) fn start_pin_net(
-        &mut self,
-        part: Uuid,
-        item: usize,
-        on_sheet: bool,
-        cx: &mut Context<Self>,
-    ) {
+    /// Start typing a net name for pin `item` of `part`, on the sheet.
+    pub(crate) fn start_pin_net(&mut self, part: Uuid, item: usize, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         let name = self.pin_net_name(part, item).unwrap_or_default();
         self.drag = Drag::Idle;
         self.editing = Some(EditState {
-            target: EditTarget::PinNet {
-                part,
-                item,
-                on_sheet,
-            },
+            target: EditTarget::PinNet { part, item },
             buffer: TextEdit::new(name),
         });
         cx.notify();
@@ -123,12 +111,7 @@ impl SheetView {
         let Some(state) = self.editing.as_ref() else {
             return none();
         };
-        let EditTarget::PinNet {
-            part,
-            item,
-            on_sheet: true,
-        } = state.target
-        else {
+        let EditTarget::PinNet { part, item } = state.target else {
             return none();
         };
         let Some(overlay) = self.pin_net_overlay(part, item) else {
@@ -186,22 +169,5 @@ impl SheetView {
             );
         }
         list.into_any_element()
-    }
-
-    /// A pin's Net box in its part's Pins card.
-    pub(crate) fn pin_net_box(&self, part: Uuid, item: usize, cx: &mut Context<Self>) -> Div {
-        let target = EditTarget::PinNet {
-            part,
-            item,
-            on_sheet: false,
-        };
-        let name = self.pin_net_name(part, item).unwrap_or_default();
-        div().flex_none().w(px(72.0)).child(self.edit_box(
-            "pin-net",
-            target,
-            name,
-            cx,
-            move |this, cx| this.start_pin_net(part, item, false, cx),
-        ))
     }
 }

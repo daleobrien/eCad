@@ -387,6 +387,10 @@ pub struct Drawing {
     /// [`crate::swaps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub swapped: Vec<crate::swaps::Swapped>,
+    /// Physical parts back to back on the board whose pins swap each on
+    /// their own, not together (see [`crate::swaps::twins`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unpaired: Vec<[Uuid; 2]>,
     /// The footprints the board uses, by the name its placements give, so
     /// the drawing opens whole without the library (see
     /// [`crate::footprints::look_up`]).
@@ -419,6 +423,7 @@ impl Default for Drawing {
             variants: Vec::new(),
             variant: None,
             swapped: Vec::new(),
+            unpaired: Vec::new(),
             footprints: Default::default(),
             extra: Default::default(),
         }

@@ -91,6 +91,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 8 | The board's `fab_limits`' `plated_hole`. An app from before keeps it, but lets copper as near a plated hole as its ring does. |
 | Drawing (version 3) | 9 | Pads' `clearance`, in `footprints` and the board's loose pads. An app from before keeps it, but holds copper to the nets' gaps. |
 | Drawing (version 3) | 10 | Placements' `hide_reference` and `hide_value`. An app from before keeps them, but shows and prints both. |
+| Drawing (version 3) | 11 | `unpaired`. An app from before keeps it, but still swaps the pins of those parts together. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -162,6 +163,7 @@ file.
 | `variants` | Versions of the design: each `{"name": "Lite", "parts": {"<part>": {"fitted": false}, "<part>": {"value": "4k7"}}}`, by physical part (a part's id, or the `group` its units share), what it changes: `fitted` (left out when fitted) and a `value` of its own (left out for the part's own). Missing means none. |
 | `variant` | The name of the variant chosen; missing for the design as drawn. The BOM and placement files follow it. |
 | `swapped` | Pin and gate swaps made and not yet reviewed, each `{"parts": ["<part>", …], "pins": [1, 2], "text": "R3: pins 1 and 2 swapped"}`: the placed parts it changed and the pin numbers to mark on them (`pins` left out for all their pins, a gate swap). Missing means none. |
+| `unpaired` | Pairs of parts whose pins swap each on their own though they're back to back on the board, each `["<part>", "<part>"]` (a multi-unit part by its units' `group`). Missing means none: parts back to back swap together. |
 | `class_rules` | The built-in classes' own track width and gap, where set: `{"power": {"track_width": 0.8}}`, and `style`, how the new router draws them (`"diagonal"`, 45°, if missing, `"square"`, 90° only, or `"anyAngle"`), and `narrow_ends`, whether their tracks may be narrow at a pad too tight for them (`true` if missing). Missing values follow the board's (supply classes at least 0.5 mm wide). Written only when some are set. |
 | `net_classes` | The drawing's own classes: `{"name": "Motor", "base": "power", "track_width": 1.0}`, each based on a built-in class (`signal`, `power`, `ground`, `clock`, `highSpeed`), with `track_width`, `clearance`, `style` and `narrow_ends` replacing the base's (missing keeps them). Written only when there are some. |
 | `footprints` | The footprints the board uses, by the name its placements and parts give (`"0603"`, `"Lib:0603"`), each the same body a `.ecadfoot` file holds (below). The drawing's own copy is used before the library's, so the board opens whole without the library. Saving keeps one for each footprint the board uses that was found, and leaves out the rest. Written only when there are some. |

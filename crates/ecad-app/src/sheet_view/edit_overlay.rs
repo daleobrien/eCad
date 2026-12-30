@@ -64,17 +64,10 @@ impl SheetView {
             EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. } => None,
             // Typed into the Variants cards.
             EditTarget::VariantName | EditTarget::VariantValue { .. } => None,
-            // Typed into a part's Pin swaps card.
-            EditTarget::PinSwaps { .. } => None,
             // Typed into a part's Datasheet card.
             EditTarget::Facts { .. } => None,
-            // Typed at a pin's end, or in its Pins card.
-            EditTarget::PinNet {
-                part,
-                item,
-                on_sheet: true,
-            } => self.pin_net_overlay(*part, *item),
-            EditTarget::PinNet { .. } => None,
+            // Typed at a pin's end.
+            EditTarget::PinNet { part, item } => self.pin_net_overlay(*part, *item),
             EditTarget::BoardField(_)
             | EditTarget::PlacementField { .. }
             | EditTarget::PlacementsField(_)

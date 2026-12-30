@@ -126,6 +126,7 @@ mod state;
 mod state_groups;
 mod suggesting;
 mod swap_card;
+mod swap_column;
 mod swap_trial;
 mod theme_menu;
 mod tidy_panel;
@@ -344,6 +345,11 @@ pub struct SheetView {
     toolbar_popup: Option<ToolbarPopup>,
     /// The pin whose type drop-down is open: its part and item.
     pin_menu: Option<(Uuid, usize)>,
+    /// The pin whose swap set drop-down is open: its part and item.
+    swap_menu: Option<(Uuid, usize)>,
+    /// The pin whose swap set was chosen last, which a shift-click fills
+    /// from: its part and item.
+    swap_from: Option<(Uuid, usize)>,
     /// The last click was in the PCB, so the PCB toolbar is shown.
     in_pcb: bool,
     /// The wiring that follows the parts being dragged.

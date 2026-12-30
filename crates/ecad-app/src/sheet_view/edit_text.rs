@@ -130,10 +130,7 @@ impl SheetView {
                 target @ (EditTarget::VariantName | EditTarget::VariantValue { .. }) => {
                     this.commit_variant_text(target, buffer.trim())
                 }
-                EditTarget::PinNet { part, item, .. } => {
-                    this.commit_pin_net(part, item, buffer.trim())
-                }
-                EditTarget::PinSwaps { group } => this.commit_pin_swaps(group, buffer.trim()),
+                EditTarget::PinNet { part, item } => this.commit_pin_net(part, item, buffer.trim()),
             }
         });
         cx.notify();

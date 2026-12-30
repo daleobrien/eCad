@@ -27,7 +27,7 @@ pub(super) struct CanvasScene {
     unfitted: HashSet<Uuid>,
     values: HashMap<Uuid, String>,
     swapped: HashMap<Uuid, Option<HashSet<i32>>>,
-    swappable: HashMap<Uuid, HashSet<i32>>,
+    swappable: HashMap<Uuid, HashMap<i32, usize>>,
     hops: HashMap<ItemRef, Vec<Pt>>,
     off_page: HashSet<String>,
     tints: HashMap<ItemRef, Rgba>,

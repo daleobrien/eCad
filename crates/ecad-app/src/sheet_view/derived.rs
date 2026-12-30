@@ -28,8 +28,10 @@ pub(crate) struct Derived {
     /// Which of those leave the whole board better, checked away from the
     /// screen (see `swap_trial`).
     pub(crate) swap_trial: RefCell<Option<super::swap_trial::SwapTrial>>,
-    /// Parts back to back on the board (see `ecad_core::swaps::twins`),
-    /// worked out when first asked for.
+    /// Parts back to back on the board (see
+    /// `ecad_core::swaps::back_to_back`), and those of them whose pins swap
+    /// together, each worked out when first asked for.
+    pub(crate) back_to_back: RefCell<Option<Rc<ecad_core::swaps::Twins>>>,
     pub(crate) twins: RefCell<Option<Rc<ecad_core::swaps::Twins>>>,
     /// The placement nudges the board suggests, worked out when first
     /// asked for (see `nudge_card`).
@@ -113,6 +115,7 @@ fn work_out(drawing: &Drawing, cache: &ecad_core::footprints::Cache, fills: &[Fi
         core: ecad_core::derived::Derived::work_out(drawing, footprints, Some(fills)),
         swaps: RefCell::new(None),
         swap_trial: RefCell::new(None),
+        back_to_back: RefCell::new(None),
         twins: RefCell::new(None),
         nudges: RefCell::new(None),
         rematch: RefCell::new(None),

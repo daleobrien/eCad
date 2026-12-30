@@ -294,17 +294,25 @@ fn gates_with_the_same_pins_trade_places() {
 }
 
 #[test]
-fn swappable_pins_read_and_write_as_text() {
-    assert_eq!(
-        swaps::parse_sets("1 2; 5,6, 7 ; 10-12; 9"),
-        Some(vec![vec![1, 2], vec![5, 6, 7], vec![10, 11, 12]])
-    );
-    assert_eq!(swaps::parse_sets("1 x"), None);
-    assert_eq!(swaps::parse_sets(""), Some(vec![]));
-    assert_eq!(
-        swaps::format_sets(&[vec![1, 2], vec![5, 6, 7]]),
-        "1 2; 5 6 7"
-    );
+fn pins_are_put_in_sets_one_by_one_or_together() {
+    let mut sets = Vec::new();
+    // A new set starts with one pin, and waits for more.
+    swaps::put_in_set(&mut sets, &[7], Some(0));
+    assert_eq!(sets, vec![vec![7]]);
+    swaps::put_in_set(&mut sets, &[5, 6, 7], Some(0));
+    assert_eq!(sets, vec![vec![5, 6, 7]]);
+    // Into a second set, out of the first.
+    swaps::put_in_set(&mut sets, &[6, 9], Some(1));
+    assert_eq!(sets, vec![vec![5, 7], vec![6, 9]]);
+    assert_eq!(swaps::set_of(&sets, 9), Some(1));
+    // Taken out; an emptied set goes.
+    swaps::put_in_set(&mut sets, &[5, 7], None);
+    assert_eq!(sets, vec![vec![6, 9]]);
+    assert_eq!(swaps::set_of(&sets, 5), None);
+    // The last pin of a set, moved to a new one.
+    let mut sets = vec![vec![1], vec![2, 3]];
+    swaps::put_in_set(&mut sets, &[1], Some(2));
+    assert_eq!(sets, vec![vec![2, 3], vec![1]]);
 }
 
 #[test]
@@ -511,6 +519,10 @@ fn swappable_pins_are_those_that_can_really_trade() {
     let marked = swaps::swappable(&drawing, &found);
     assert_eq!(marked[&u1].len(), 4);
     assert_eq!(marked[&u2].len(), 4);
+    // Each with its set: U1's are 1 3 and 2 4, U2's 2 4 and 1 3, so pins
+    // under one another have the same.
+    assert_eq!((marked[&u1][&1], marked[&u1][&2]), (0, 1));
+    assert_eq!((marked[&u2][&2], marked[&u2][&1]), (0, 1));
     // A pin and the pin under it, lit together.
     assert_eq!(
         swaps::pin_pair(&drawing, &found, u1, 3),
@@ -520,6 +532,38 @@ fn swappable_pins_are_those_that_can_really_trade() {
     let (drawing, footprints, _, _) = twins(vec![vec![1, 2], vec![3, 4]]);
     let found = swaps::twins(&drawing, &BoardCopper::new(&drawing, &footprints));
     assert!(swaps::swappable(&drawing, &found).is_empty());
+}
+
+#[test]
+fn parts_back_to_back_told_not_to_pair_swap_alone() {
+    let (mut drawing, footprints, u1, u2) = twins(Vec::new());
+    let copper = BoardCopper::new(&drawing, &footprints);
+    let found = swaps::back_to_back(&drawing, &copper);
+    // Paired unless told not to: U2 has no sets, so nothing can swap.
+    assert_eq!(swaps::twins(&drawing, &copper), found);
+    assert!(swaps::swappable(&drawing, &found).is_empty());
+
+    assert!(swaps::set_paired(&mut drawing, u1, &found[&u1], false));
+    assert!(!swaps::set_paired(&mut drawing, u2, &found[&u2], false));
+    let alone = swaps::twins(&drawing, &copper);
+    assert!(alone.is_empty());
+    let marked = swaps::swappable(&drawing, &alone);
+    assert_eq!(marked[&u1].len(), 4);
+    assert!(!marked.contains_key(&u2));
+    for swap in swaps::suggest(&drawing, &copper) {
+        assert!(!matches!(swap.swap, Swap::Linked(_)), "{:?}", swap.swap);
+    }
+
+    // Paired again, from the other part: U2 is given matching sets where
+    // the pins under a set are in it too, which here none are.
+    assert!(swaps::set_paired(&mut drawing, u2, &found[&u2], true));
+    assert!(drawing.unpaired.is_empty());
+    assert!(!swaps::has_own_sets(&drawing, u2));
+    // With all four in one set they are.
+    swaps::set_sets(&mut drawing, u1, vec![vec![1, 2, 3, 4]]);
+    swaps::set_paired(&mut drawing, u1, &found[&u1], false);
+    swaps::set_paired(&mut drawing, u2, &found[&u2], true);
+    assert_eq!(swaps::swap_sets(&drawing, u2)[0].len(), 4);
 }
 
 #[test]

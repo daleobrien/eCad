@@ -17,7 +17,7 @@
 //!
 //! **Threads:** children are made at the same time ([`super::super::crew`])
 //! but judged in the order they were drawn, and each is drawn from the
-//! population as it was `tuning.breed.ahead` children before it's judged.
+//! population as it was so many children (`tuning.breed.ahead`) before it's judged.
 //! So the copper doesn't depend on the threads, and none waits for a batch
 //! to end.
 //!
@@ -223,6 +223,8 @@ pub struct Population {
     idle: usize,
     routings: usize,
     tries: usize,
+    /// How many children are drawn before the first of them is judged.
+    ahead: usize,
 }
 
 /// `ask`'s boards bred (see the module notes); `None` without one. `go_on` is called after each connection routed and each child, and
@@ -248,10 +250,13 @@ pub(super) fn breed_on(
     let whole = Whole::scoped(ask.drawing, ask.footprints, ask.scope)?;
     let mut now = match ask.from {
         Some(from) => from.clone(),
-        None => Population::new(ask.starts, ask.engines, &whole)?,
+        None => {
+            let ahead = tuning::current().breed.ahead;
+            Population::new(ask.starts, ask.engines, &whole, ahead)?
+        }
     };
     let limits = &tuning::current().breed;
-    let ahead = limits.ahead.max(1);
+    let ahead = now.ahead;
     let had = now.before.broken;
     // One for each thread at work, as each keeps its last fills.
     let wholes = Mutex::new(vec![whole]);
@@ -327,10 +332,12 @@ pub(super) fn breed_on(
 impl Population {
     /// The best of `starts`, each unlike the others; first of all, what the
     /// best leaves open is routed by each of `engines`, as Improve does.
+    /// `ahead` children are drawn before the first of them is judged.
     pub(super) fn new(
         starts: &[Start],
         engines: &[&'static dyn RouteEngine],
         whole: &Whole,
+        ahead: usize,
     ) -> Option<Self> {
         let board = |s: &Start| {
             let Start {
@@ -364,6 +371,7 @@ impl Population {
             idle: 0,
             routings: 0,
             tries: 0,
+            ahead: ahead.max(1),
         })
     }
 

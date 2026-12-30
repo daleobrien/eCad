@@ -312,7 +312,7 @@ impl SheetView {
                     "Improve: then change the best a route at a time, until nothing helps. About twice the work",
                 ),
                 Choice::shown(choice_icon(Icon::StopCombine), Until::Combine).tip(
-                    "Combine: then mix the best of all the boards found. Usually routes the most, for about five times the work",
+                    "Combine: then change all the boards found and mix the best of them. Usually routes the most, for about five times the work",
                 ),
             ],
             self.routing.choice.until,
@@ -412,7 +412,7 @@ impl SheetView {
                 "Route what's chosen in Options every way, then change the best a route at a time. Nothing changes until you keep it."
             }
             Until::Combine => {
-                "Route what's chosen in Options every way, improve the best, then combine it with the others. Nothing changes until you keep it."
+                "Route what's chosen in Options every way, then change them and mix the best. Nothing changes until you keep it."
             }
         };
         // Its count is of connections; laying routes again has none.

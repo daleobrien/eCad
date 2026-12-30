@@ -3,7 +3,11 @@
 //! 1. **Route** every engine every way ([`candidates_every_from`]), with
 //!    what the router laid taken up first unless the [`Scope`] says to go
 //!    round it. The best of the ways and the board given goes on.
-//! 2. **Improve** that board, as [`super::improve()`] does.
+//! 2. **Improve** that board, as [`super::improve()`] does. Going on to
+//!    Combine, only if it has more than `tuning.breed.open` connections open:
+//!    breeding makes Improve's moves too, on more threads, but gets fewer of
+//!    many open connections in. With no Improve, breeding draws more
+//!    children ahead (`tuning.breed.ahead_few`).
 //! 3. **Combine** it with the ways, by breeding ([`super::population`]).
 //!
 //! [`Effort::Route`] ends after the first, [`Effort::Routed`] after the
@@ -11,9 +15,9 @@
 //!
 //! The end is never worse than the board given. Every new best board is
 //! told as it's found. After each child, each way's end and each new best of
-//! the second stage, [`Progress`] is handed over: a run stopped anywhere
-//! carries on from the last one. In the second stage it begins again from
-//! the best board; in the others it ends as if it hadn't been stopped.
+//! Improve, [`Progress`] is handed over: a run stopped anywhere carries on
+//! from the last one. Improving, it begins again from the best board; else it
+//! ends as if it hadn't been stopped.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -27,6 +31,7 @@ use crate::engine::{threads, RouteEngine};
 use crate::footprint::Footprint;
 use crate::model::Drawing;
 use crate::suggest::{candidates_every_from, Candidate, Resume};
+use crate::tuning;
 
 /// How hard Improve tries.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -38,7 +43,8 @@ pub enum Effort {
     Route,
     /// Route first, then Improve from the best way ([`thorough`]).
     Routed,
-    /// Those two, then a population of boards bred ([`thorough`]).
+    /// Route first, Improve if that leaves many connections open, then a
+    /// population of the ways bred ([`thorough`]).
     Thorough,
 }
 
@@ -50,7 +56,8 @@ impl Effort {
     }
 
     /// The parts of its steps: about one for Route, one for Improve and,
-    /// when thorough, three for breeding, as the breeding plan's G4 judged.
+    /// when thorough, three for breeding, as the breeding plan's G4 judged:
+    /// four with no Improve.
     fn parts(self) -> usize {
         match self {
             Self::Quick | Self::Route => 1,
@@ -345,15 +352,32 @@ impl Run<'_, '_> {
         if self.stopped {
             return;
         }
-        if self.ask.effort == Effort::Route {
-            self.keep();
-        } else {
-            self.begin(Stage::Improving(Arc::new(ways.into_inner())));
+        let ways = ways.into_inner();
+        let breed = &tuning::current().breed;
+        let few = self.now.best.after.open <= breed.open;
+        match self.ask.effort {
+            Effort::Route => self.keep(),
+            Effort::Thorough if few => self.begin_breeding(whole, &ways, breed.ahead_few),
+            _ => self.begin(Stage::Improving(Arc::new(ways))),
         }
     }
 
-    /// The second, from the best board so far; then the population of it
-    /// and Route's ways.
+    /// On to breeding the best board so far, which may be the one given, and
+    /// Route's `ways`, drawing `ahead` children before the first is judged.
+    fn begin_breeding(&mut self, whole: &Whole, ways: &[Start], ahead: usize) {
+        let best = &self.now.best;
+        let first = Start {
+            drawing: best.drawing.clone(),
+            swaps: best.swaps.clone(),
+            steps: best.steps.clone(),
+        };
+        let starts: Vec<Start> = std::iter::once(first).chain(ways.iter().cloned()).collect();
+        if let Some(population) = Population::new(&starts, self.ask.engines, whole, ahead) {
+            self.begin(Stage::Breeding(population));
+        }
+    }
+
+    /// Improve, from the best board so far; then breeding, if it goes on to.
     fn improve(&mut self, whole: &Whole) {
         let Stage::Improving(ways) = self.now.stage.clone() else {
             return;
@@ -391,23 +415,14 @@ impl Run<'_, '_> {
             return;
         }
         self.now.tries = out.map_or(self.now.tries, |out| out.tries);
-        if self.ask.effort != Effort::Thorough {
+        if self.ask.effort == Effort::Thorough {
+            self.begin_breeding(whole, &ways, tuning::current().breed.ahead);
+        } else {
             self.keep();
-            return;
-        }
-        let best = &self.now.best;
-        let first = Start {
-            drawing: best.drawing.clone(),
-            swaps: best.swaps.clone(),
-            steps: best.steps.clone(),
-        };
-        let starts: Vec<Start> = std::iter::once(first).chain(ways.iter().cloned()).collect();
-        if let Some(population) = Population::new(&starts, self.ask.engines, whole) {
-            self.begin(Stage::Breeding(population));
         }
     }
 
-    /// The last: breeding, until nothing helps or the steps run out.
+    /// Breeding, until nothing helps or the steps run out.
     fn breed(&mut self) {
         let Stage::Breeding(from) = self.now.stage.clone() else {
             return;

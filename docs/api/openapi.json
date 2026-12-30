@@ -1278,7 +1278,7 @@
           },
           {
             "const": "thorough",
-            "description": "Route it afresh every way, change the best a move at a time, and\ncombine the best of the boards. Usually routes more, for several times\nthe work.",
+            "description": "Route it afresh every way, change the best a move at a time if much is\nstill open, and combine the best of the boards. Usually routes more, for several times\nthe work.",
             "type": "string"
           }
         ]

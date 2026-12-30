@@ -495,7 +495,6 @@ fn a_thorough_run_stopped_anywhere_carries_on() {
     assert_eq!(same(&whole), same(&one));
 
     let mut seen = HashSet::new();
-    // Improve's stage can be as short as two steps.
     for most in (1..whole.routings).step_by(2) {
         let (part, kept) = thoroughly(&bare, &footprints, (3, most), None);
         assert!(part.stopped);
@@ -503,14 +502,48 @@ fn a_thorough_run_stopped_anywhere_carries_on() {
         let (rest, _) = thoroughly(&bare, &footprints, (3, usize::MAX), Some(&kept));
         assert!(!beats(&part.after, &rest.after), "stopped at {most}");
         assert_eq!(rest.before, whole.before);
-        // Improve's own stage begins again from its best board; the others
-        // go on as if they hadn't been stopped.
-        if kept.doing() != Doing::Improving {
-            assert_eq!(same(&whole), same(&rest), "stopped at {most}");
-        }
+        // As if it hadn't been stopped.
+        assert_eq!(same(&whole), same(&rest), "stopped at {most}");
         seen.insert(format!("{:?}", kept.doing()));
     }
-    assert_eq!(seen.len(), 3, "stopped in every stage: {seen:?}");
+    assert_eq!(seen.len(), 2, "stopped in both stages: {seen:?}");
+}
+
+#[test]
+fn improve_after_route_stopped_anywhere_carries_on() {
+    let (bare, footprints) = crossed();
+    let run = |most, from: Option<&Progress>| {
+        let how = (Effort::Routed, None);
+        scoped(&bare, &footprints, (3, most), from, how)
+    };
+    let (whole, _) = run(usize::MAX, None);
+    let mut improving = false;
+    for most in 1..whole.routings {
+        let (part, kept) = run(most, None);
+        assert!(part.stopped);
+        improving |= kept.doing() == Doing::Improving;
+        // Improving, it begins again from its best board.
+        let (rest, _) = run(usize::MAX, Some(&kept));
+        assert!(!beats(&part.after, &rest.after), "stopped at {most}");
+        assert_eq!(rest.before, whole.before);
+    }
+    assert!(improving, "never stopped while improving");
+}
+
+#[test]
+fn a_board_improved_first_goes_on_to_breed() {
+    let (bare, footprints) = crossed();
+    // As Combine does when Route leaves many connections open: this board
+    // has too few, so it's begun as Improve and gone on with.
+    let kept = (1..).find_map(|most| {
+        let how = (Effort::Routed, None);
+        let (_, kept) = scoped(&bare, &footprints, (3, most), None, how);
+        (kept.doing() == Doing::Improving).then_some(kept)
+    });
+    let kept = kept.expect("stopped while improving");
+    let (out, end) = thoroughly(&bare, &footprints, (3, usize::MAX), Some(&kept));
+    assert_eq!(end.doing(), Doing::Breeding);
+    assert_eq!((out.after.broken, out.after.open), (0, 0));
 }
 
 #[test]

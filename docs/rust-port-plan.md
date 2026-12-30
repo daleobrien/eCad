@@ -1557,6 +1557,17 @@ Entries up to 2026-12-19 are in
 - Each new best board of Improve, Combine and Route on a copy was tidied to show it (spare copper, turns, neat tracks) on the thread that leads the search, which stood still: 30 s of 53 on `BLDCM-Power`, and 37% of Improve on `tGB-prog`. Most were beaten before anyone could look.
 - Now a thread of its own tidies the newest, letting go of any still waiting when a better one comes (`job/improve/tidier.rs`). The last is always done before the run ends. Route's ways, all of which are shown, are tidied in order in the same way (`job/tidier.rs`).
 - A stop is still at once; a board found just before it may come a moment later, unless the job has been started again (`Run::update_late`).
-- The Route button through to Neater, 12 threads: `BLDCM-Power` 52.9 → 26.8 s, `Cyclometer_v1` 22.0 → 19.4, `tGB-prog` 8.8 → 7.2, `MIDI_4_MiSTer` 4.0 → 3.2, `Slimline_Clock` 4.2 → 2.9. Route alone: `BLDCM-Power` 3.9 → 3.3, `laptop__power` 9.6 → 8.4, others less. The same copper on all.
+- The Route button through to Neater, 12 boards three times each on 12 cores of a `c8g.24xlarge` with nothing else on them: 0.704 of the time, from 0.43 (`BLDCM-Power`, 83.4 → 36.3 s) to 0.97 (`ESC_Carrier`). The same copper on all.
 - The eval doesn't show this: it routes without a job.
 - No saved field. Tests: `job/improve/tidier.rs`, and those there were of stopping and carrying on.
+
+### 2026-12-30 — Combine skips Improve when Route leaves little open
+
+- **Stop after: Combine** ran Route, Improve, then breeding. Breeding makes Improve's moves too, on 12 threads where Improve uses 6, so when Route's best board has 5 connections open or fewer (`tuning.breed.open`) breeding now starts from Route's ways straight away (`improve/thorough.rs`), with the steps Improve had. On the card Improve is ticked as Combine begins.
+- Those boards also have 24 children drawn before the first is judged, not 12 (`tuning.breed.ahead_few`): with as many as there are threads, one slow child left the rest idle.
+- With more open, nothing changes: Improve first, and 12 ahead. Skipping Improve everywhere was tried and lost: `galspanic` ended with 10, 10 and 8 open on three seeds, where it had 4 each time. With Improve back but 24 ahead, the boards with more than 5 open were better on 17 runs of 50, worse on 29, 348 → 364 open.
+- Start to finish with Neater, timed as in the entry before and with it: 0.495 of the time on 12 boards, all with little open after Route, from 0.29 (`ESP-Hiro`, 66.0 → 19.3 s) to 0.73 (`audio_header`). `BLDCM-Power` 83.4 → 25.1 s, `STM32H7_GuitarPedal` 92.8 → 48.7, `Cyclometer_v1` 30.1 → 19.5, `tGB-prog` 12.9 → 6.7.
+- Quality, `train`, one seed, against the commit before, for the 138 boards seen with 5 or fewer open after Route: better on 57, worse on 59, 20 → 22 open in all, the same broken. 20 of the 176 boards weren't compared: most were stopped at 25 minutes, and AWS took the box back before the last.
+- Tried and left out: ending after 200 or 100 children in a row that help nothing, not 400. It saves 2% and 8% of CPU, as the steps mostly run out first.
+- Not run: `held-out`, and a new `baseline.json` (none of its routers combine).
+- No saved field. Tests: `improve/tests.rs`.

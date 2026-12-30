@@ -518,6 +518,11 @@ Improve takes up to 100 s on, `--steps 5000`, one thread, a laptop, two seeds
   more open on both seeds; `tGB-prog` with 1 and 2 fewer.
 - Bigger boards weren't tried, nor stopping after Improve by itself.
 
+**Improve skipped (2026-12-30).** When Route leaves 5 connections open or
+fewer, Combine now follows it directly, and draws 24 children ahead, not 12:
+as good for the same CPU, in less time. With more open it is as it was.
+See the progress log.
+
 ## How long the machine takes
 
 From the baseline's CPU times (EC2, one thread, before the last few speed-ups,

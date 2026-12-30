@@ -1705,11 +1705,12 @@ the same control: a grey strip with the chosen option raised in white.
     board lays again every route the router laid.
   - **Stop after**: **Route** tries every engine every way. **Improve**
     then changes the best board a route at a time until nothing helps,
-    for about twice the work. **Combine** then mixes the best of all the
-    boards found, a few nets at a time: about five times the work, and
-    more memory, but on a hard board it often finishes the last few
-    connections. Where Improve already routes everything there's less to
-    gain.
+    for about twice the work. **Combine** changes all the boards Route
+    found and mixes the best of them, a few nets at a time, with Improve
+    before it only if Route leaves more than 5 connections open: about five
+    times the work, and more memory, but on a hard board it often finishes
+    the last few connections. Where Improve already routes everything
+    there's less to gain.
   - **May change**: **laid routes** (on to begin with), which may be taken
     up and laid again to make room, and **pins** (off to begin with;
     Route alone never swaps them): pins and gates that can swap, as **Swaps** lists, judged by

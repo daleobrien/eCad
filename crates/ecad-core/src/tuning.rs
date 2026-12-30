@@ -411,9 +411,17 @@ pub struct Breed {
     pub share: f64,
     /// How often a board is changed by a swap, when it has any to try.
     pub swaps: f64,
+    /// The most connections Route can leave open for the board not to be
+    /// improved before it's bred.
+    pub open: usize,
     /// How many children are drawn before the first of them is judged: the
     /// most threads it can use.
     pub ahead: usize,
+    /// The same for a board not improved first, with at most `open` open:
+    /// more than there are threads, so that one slow child judged next
+    /// doesn't leave the rest with nothing to make. With many open it gets
+    /// fewer in.
+    pub ahead_few: usize,
     /// Children in a row that took no board's place before it ends.
     pub patience: usize,
     /// Which run of chance.
@@ -430,6 +438,8 @@ impl Default for Breed {
             share: 0.5,
             swaps: 0.25,
             ahead: 12,
+            ahead_few: 24,
+            open: 5,
             patience: 400,
             seed: 1,
         }
@@ -612,7 +622,7 @@ mod tests {
         let b = &t.breed;
         assert_eq!((b.pads, b.reach, b.nets), (100_000, 1.0, 0));
         assert_eq!((b.boards, b.share, b.patience, b.seed), (8, 0.5, 400, 1));
-        assert_eq!((b.swaps, b.ahead), (0.25, 12));
+        assert_eq!((b.swaps, b.ahead, b.ahead_few, b.open), (0.25, 12, 24, 5));
         assert_eq!(t.changes(), None);
     }
 

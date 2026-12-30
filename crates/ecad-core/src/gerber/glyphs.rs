@@ -1,4 +1,4 @@
-//! The stroke font's glyphs, made by `tools/fontobene_to_rust.py` from
+//! The stroke font's glyphs, made by `ecad-font` (`crates/ecad-font`) from
 //! `newstroke.bene`: change that, not this. `font.rs` lays them out.
 //!
 //! Font: NewStroke Bene 1.1 (newstroke)

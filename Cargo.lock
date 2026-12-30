@@ -1434,6 +1434,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-font"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
 name = "ecad-library"
 version = "0.1.0"
 dependencies = [

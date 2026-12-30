@@ -10,13 +10,17 @@
 //! zones and rule areas, `stand_in` makes the schematic, and `rules`
 //! brings in the project file's rules (`BoardImport::add_rules`, K3), and
 //! `rename` names the footprints after the board for the app's import (K4).
+//! `export` puts eCad's routing back in the file.
 
 mod copper;
+mod export;
 mod outline;
 mod placed;
 mod rename;
 mod rules;
 mod stand_in;
+
+pub use self::export::with_copper;
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -48,6 +52,9 @@ pub struct BoardImport {
     /// ignore (see [`BoardImport::add_rules`]): the designer's routing may
     /// break them and still pass KiCad's DRC, which counts only errors.
     pub relaxed: Vec<crate::checks::Rule>,
+    /// How far everything moved to put the outline's lower left corner at
+    /// the origin, once y was flipped ([`with_copper`] moves it back).
+    pub moved: Pt,
 }
 
 /// Read the KiCad board at `path` as eCad's import does: named after the
@@ -170,6 +177,7 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
         notes,
         fills,
         relaxed: Vec::new(),
+        moved: shift,
     })
 }
 

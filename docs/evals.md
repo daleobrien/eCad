@@ -225,6 +225,45 @@ Prices and limits live in `ecad_core::tuning::Tuning`, read through
 `tuning::current()`; a new one goes there with its default. Try a value
 with `--settings` rather than editing the default.
 
+## Beside Freerouting, judged by KiCad
+
+```
+ecad-eval run --name <run> --split core --routers route,thorough --keep --settings <no pin swaps>
+scripts/kicad_judge.py freeroute --out <dir>
+ecad-eval kicad <run> --out <dir>
+scripts/kicad_judge.py judge --out <dir> [--joined]
+```
+
+- **`ecad-eval kicad`** puts the copper of a run's kept boards back in the
+  corpus's own `unrouted.kicad_pcb` (`kicad::with_copper`), nothing else in it
+  changed. Pins swapped are refused, so route with
+  `{"improve":{"swaps":0},"breed":{"swaps":0.0}}`.
+- **`scripts/kicad_judge.py`** (its doc says what it needs) routes with
+  Freerouting by way of KiCad's Specctra export and session import, and judges
+  every board, the designer's too, with KiCad's pours and DRC. What the unrouted
+  board breaks already isn't counted. `--joined` counts a part's pads of one
+  number as joined inside it, as eCad does, for every router.
+- **2026-12-30**, `core`, Freerouting 2.6.0, KiCad 10.0.9, M3 Pro, 6 boards at once
+  on a thread each; eCad at 1,000 steps, Freerouting at its defaults with 20
+  minutes. The 51 boards all routed (Freerouting couldn't read KiCad's export of
+  `trackball_634db4`), with `--joined`:
+
+| | Nothing open | Clean | Open of 6,871 | Boards with a short or spacing fault | Vias | Median time | In all |
+|---|---|---|---|---|---|---|---|
+| Route | 15 | 5 | 381 | 9 | 5,429 | 5 s | 12 min |
+| Thorough | 17 | 5 | 359 | 16 | 4,768 | 44 s | 72 min |
+| Freerouting | 13 | 4 | 742 | 9 | 4,620 | 59 s | 289 min |
+| Designer | 50 | 28 | 1 | 5 | 8,851 | | |
+
+- Without `--joined`: nothing open on 11, 11 and 13; open 594, 576 and 746 of 7,143.
+- **eCad's judge is kinder than KiCad's:** Route has 40 of these 52 boards clean by
+  it. What it misses: pads and pieces of a pour KiCad has cut off; copper
+  too near an unplated hole (23 boards by Route); holes too close on one net (8);
+  gaps up to 5 µm short (15); thermal spokes missing (24). Freerouting has the last too (25).
+- **Not told to either:** a board's custom rules. KiCad's export may leave
+  others out for Freerouting (track widths, the board's edge), so some of its faults are the export's.
+- KiCad's DRC can count a few faults differently from one run to the next.
+
 ## Splits and tuning (E3)
 
 `crates/ecad-eval/splits.json`, made by `ecad-eval split` and committed
@@ -342,9 +381,8 @@ price and cost for `--hours` and asks before launching.
 
 ## Left for later
 
-- **Judging by KiCad's DRC** (`kicad-cli pcb drc` on an exported
-  `.kicad_pcb`): needs a board exporter. Until then the 22 boards with
-  custom rules are judged without them, and flagged (`custom_rules`).
+- **eCad's judge brought into line with KiCad's DRC**: see Beside Freerouting.
+  The 22 boards with custom rules are judged without them, and flagged (`custom_rules`).
 - **PCBench** as more boards and more baselines.
 - **eCad's fill against KiCad's**, starting with the boards slow to fill
   (one with 1,231 pours took 12 minutes).

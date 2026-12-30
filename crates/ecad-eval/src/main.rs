@@ -50,6 +50,8 @@
 //! - `ecad-eval neat <run> [--slide <n>]` measures the boards a run kept
 //!   (`run --keep`) for neatness again (`docs/neat_plan.md`), or writes them
 //!   as run `<n>` with their free pieces slid at random.
+//! - `ecad-eval kicad <run> --out <dir>` writes the boards a run kept as
+//!   KiCad boards, for KiCad's DRC to judge (`scripts/kicad_judge.py`).
 //!
 //! `--settings` is routing's tuning for the run (`ecad_core::tuning`, E3):
 //! a JSON file naming only what it changes; `run` records what it changes
@@ -111,8 +113,12 @@ fn main() -> Result<()> {
         ("split", []) => commands::split::write_splits(&flags),
         ("tune", []) => commands::tune::tune(&flags),
         ("neat", [run]) => commands::neat::neat(run, &flags),
+        ("kicad", [run]) => commands::kicad::kicad(run, &flags),
         ("cases", []) => cases::run::cases(&flags),
-        ("one" | "run" | "compare" | "baseline" | "split" | "tune" | "cases" | "neat", _) => {
+        (
+            "one" | "run" | "compare" | "baseline" | "split" | "tune" | "cases" | "neat" | "kicad",
+            _,
+        ) => {
             bail!("{command}: wrong arguments {positional:?}\n{USAGE}")
         }
         _ => bail!("no command {command:?}\n{USAGE}"),

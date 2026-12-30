@@ -42,6 +42,7 @@ pub const USAGE: &str = "usage:
                 [--train <tune n>] and run's --steps, --jobs, --threads,
                 --boards, --corpus
   ecad-eval neat <run> [--slide <n>] [--settings file.json]
+  ecad-eval kicad <run> --out <dir> [--corpus dir]
   ecad-eval cases [--name <n>] [--only part,…] [--held-out] [--list]
                 [--routers r,…] [--steps N | --seconds S] [--jobs N]
                 [--pictures failed|all] [--settings file.json]

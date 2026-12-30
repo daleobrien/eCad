@@ -40,7 +40,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (`tune.rs`), its looks at held-out in `tuning.md`; `cases` routes small
   boards with known answers (`src/cases/`, E4; drawn in `cases/*.txt`,
   failures known in `cases/known.txt`), no corpus needed; `maps.rs` makes
-  the demand maps the `maze-…` routers give Maze (D1); `designed` lays the designer's own copper, and `neat` measures a run's kept boards again (N1); `cross-trials`,
+  the demand maps the `maze-…` routers give Maze (D1); `designed` lays the designer's own copper, `neat` measures a run's kept boards again (N1), and `kicad` writes them as KiCad boards, for `scripts/kicad_judge.py` to judge beside Freerouting's; `cross-trials`,
   `improve-more`, `clear`, `breed`, `breed-none` and `thorough` are the breeding plan's (G1, G2, G5).
 - `crates/ecad-library/` — makes most of `Library/` from `lists/`: chips and headers from
   `parts.txt` and `packages.txt`, boards and modules from `boards.txt` and `board_packages.txt`, everything else

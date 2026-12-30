@@ -818,3 +818,51 @@ fn a_kicad_5_board_comes_in_with_its_classes_and_routed() {
     );
     has_note(&import, "1 net classes set a via size");
 }
+
+#[test]
+fn copper_laid_since_goes_back_in_the_kicad_board() {
+    use ecad_core::kicad::with_copper;
+    for (name, netted) in [("two_parts.kicad_pcb", false), ("kicad10.kicad_pcb", true)] {
+        let path = format!("{}/tests/fixtures/kicad/{name}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).unwrap();
+        let mut routed = import(name);
+        let copper = BoardCopper::new(&routed.drawing, &routed.footprints);
+        let netlist = Netlist::new(&routed.drawing);
+        let pad = copper.pads.iter().find(|p| p.net.is_some()).unwrap();
+        let net = netlist.nets[pad.net.unwrap()].name.clone();
+        let layer = [CopperLayer::Top, CopperLayer::Bottom]
+            .into_iter()
+            .find(|l| pad.has_layer(*l))
+            .unwrap();
+        let end = Pt::new(pad.center.x + 0.3, pad.center.y + 0.7);
+        let laid = ecad_core::Track::new(layer, 0.21, vec![pad.center, end]);
+        let page = &mut routed.drawing.pages[0];
+        page.board.as_mut().unwrap().tracks.push(laid.clone());
+
+        let out = with_copper(&text, &routed.drawing, &routed.footprints, &[]).unwrap();
+        // Only one line is new, on the pad's net, and it comes back in place.
+        let added: Vec<&str> = out.lines().filter(|l| l.contains("(width 0.21)")).collect();
+        assert_eq!(added.len(), 1, "{name}: {added:?}");
+        assert_eq!(
+            added[0].contains(&format!("(net \"{net}\")")),
+            netted,
+            "{name}: {added:?}"
+        );
+        let back = import_board(&out, name).unwrap();
+        let (was, now) = (board(&routed), board(&back));
+        assert_eq!(was.tracks.len(), now.tracks.len());
+        assert_eq!(was.vias.len(), now.vias.len());
+        assert!(now.tracks.iter().any(|t| {
+            t.layer == laid.layer
+                && t.points
+                    .iter()
+                    .zip(&laid.points)
+                    .all(|(a, b)| a.distance(*b) < 1e-5)
+        }));
+
+        // A part moved since is refused: the file still has it where it was.
+        let page = &mut routed.drawing.pages[0];
+        page.board.as_mut().unwrap().placements[0].offset.x += 1.0;
+        assert!(with_copper(&text, &routed.drawing, &routed.footprints, &[]).is_err());
+    }
+}

@@ -1552,6 +1552,13 @@ Entries up to 2026-12-19 are in
 - The same answers to the bit. The 12 runs, 1 thread, side by side: 113.8 → 106.1 s of CPU, 0.943 in the middle, 0.865 at best, the same copper on all.
 - No saved field. Tests: `copper_index/rows.rs`, against each point's own distance; where no via fits was tested cell by cell already.
 
+### 2026-12-30 — eCad beside Freerouting, judged by KiCad
+
+- `kicad::with_copper` (`kicad/board/export.rs`) puts a routed board's tracks and vias back in the KiCad file it was imported from; `ecad-eval kicad <run> --out <dir>` does it for a run's kept boards. `BoardImport::moved` says how far the import moved everything.
+- `scripts/kicad_judge.py` routes corpus boards with Freerouting and judges anyone's with KiCad's DRC. How, and the numbers, are in `docs/evals.md`, Beside Freerouting.
+- `core`, 51 boards: Route leaves 381 open and Freerouting 742, nothing open on 15 and 13, clean 5 and 4, in 12 minutes and 289. eCad's own judge has 40 of 52 clean: it misses copper near unplated holes, holes close on one net, gaps a hair short and pieces of pour cut off.
+- No saved field. Tests: `tests/kicad_board.rs` (copper put back comes in again where it was; a part moved since is refused).
+
 ### 2026-12-30 — Boards found are tidied while the search goes on
 
 - Each new best board of Improve, Combine and Route on a copy was tidied to show it (spare copper, turns, neat tracks) on the thread that leads the search, which stood still: 30 s of 53 on `BLDCM-Power`, and 37% of Improve on `tGB-prog`. Most were beaten before anyone could look.

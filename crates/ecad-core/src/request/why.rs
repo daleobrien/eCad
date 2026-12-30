@@ -65,7 +65,7 @@ pub fn diagnose(router: &Router, start: Start, half: f64, no: NoWay) -> Why {
     };
     let has = gap_between(a, b);
     let need = 2.0 * half + router.needs(start, a) + router.needs(start, b);
-    if has >= need - 1e-3 {
+    if has >= need - crate::copper_index::SLACK {
         return Why {
             reason: format!("No way through near {}", router.describe(a)),
             at: Some(at),

@@ -191,7 +191,7 @@ fn a_stopped_job_keeps_its_ways_and_resumes_only_on_the_same_drawing() {
 
 #[test]
 fn a_board_that_can_only_be_neater_is_offered_and_said_to_be() {
-    let bare = Board::new("improve-neater", "kicad10.kicad_pcb");
+    let bare = Board::new("improve-neater-bare", "kicad10.kicad_pcb");
     let mut drawing = document::load_drawing(bare.root.join("board.ecad")).unwrap();
     // Routed as well as it can be, but not laid neatly.
     ecad_core::trim::clear_tracks_and_vias(&mut drawing);

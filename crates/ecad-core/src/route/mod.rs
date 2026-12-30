@@ -491,7 +491,8 @@ impl Router {
     /// The worst clash of a via `radius` round at `at`, of a route started
     /// on `start`, with other copper on any layer: `needs(start, shape)
     /// .max(fab.via_gap)` from each, and its hole the fab's `hole_gap` from
-    /// another via's. Keep-outs aren't counted: a via checks
+    /// another via's and any pad's, the route's own too
+    /// ([`Self::pad_hole`]). Keep-outs aren't counted: a via checks
     /// those itself ([`crate::keepout::via_clear`]).
     pub(crate) fn via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
         let reach = radius + self.limits.widest_gap().max(self.limits.fab.hole_gap);
@@ -499,9 +500,14 @@ impl Router {
         index
             .near(u32::MAX, Rect::from_corners(at, at).inset(reach))
             .into_iter()
-            .filter(|&s| !start.owns(&index.shapes[s]))
             .filter_map(|s| {
                 let shape = &index.shapes[s];
+                if let Some(clash) = self.hole_clash(s, at) {
+                    return Some(clash);
+                }
+                if start.owns(shape) {
+                    return None;
+                }
                 let needs = self.via_needs(start, shape, radius)?;
                 let has = shape.distance_to(at) - radius;
                 (has < needs - 1e-6).then_some(Clash {
@@ -520,6 +526,10 @@ impl Router {
         let reach = radius + self.limits.widest_gap().max(self.limits.fab.hole_gap);
         let area = Rect::from_corners(at, at).inset(reach.max(radius + self.limits.fab.via_gap));
         !self.index.any_near(u32::MAX, area, |shape| {
+            let drilled = self.pad_hole(shape);
+            if drilled.is_some_and(|(hole, least)| hole.distance(at) < least - 1e-6) {
+                return true;
+            }
             self.via_needs(start, shape, radius).is_some_and(|needs| {
                 // Most are told by the box round them.
                 let b = shape.bounds;
@@ -574,6 +584,34 @@ impl Router {
         let other = &self.copper.vias[v];
         let drill = crate::rules::via_drill(&self.limits.fab);
         self.limits.fab.hole_gap + (drill + other.drill - other.diameter) / 2.0 - radius
+    }
+
+    /// Where `shape` is drilled, when it's a pad with a round hole, and how
+    /// far from there a new via's centre must be for the fab's `hole_gap`
+    /// between their holes, whatever their nets: nearer, the drill wanders
+    /// into the other hole. A slot is milled, so doesn't count.
+    pub(crate) fn pad_hole(&self, shape: &Shape) -> Option<(Pt, f64)> {
+        let Item::Pad(p) = shape.item else {
+            return None;
+        };
+        let pad = &self.copper.pads[p];
+        let drill = pad.drill.filter(|_| pad.slot.is_none())?;
+        let fab = &self.limits.fab;
+        let least = fab.hole_gap + (crate::rules::via_drill(fab) + drill) / 2.0;
+        Some((pad.hole, least))
+    }
+
+    /// The clash of a new via's hole at `at` with the hole of shape `s`, a
+    /// pad ([`Self::pad_hole`]).
+    fn hole_clash(&self, s: usize, at: Pt) -> Option<Clash> {
+        let (hole, least) = self.pad_hole(&self.index.shapes[s])?;
+        let needs = self.limits.fab.hole_gap;
+        let has = hole.distance(at) - (least - needs);
+        (has < needs - 1e-6).then_some(Clash {
+            shape: s,
+            has: has.max(0.0),
+            needs,
+        })
     }
 
     /// The worst clash of a via `radius` round at `at` with a via of the
@@ -652,6 +690,7 @@ impl Router {
         }
         let gap = self.limits.gap_between(start.net, shape.net);
         match shape.item {
+            Item::Pad(p) if self.copper.pads[p].unplated => gap.max(self.limits.fab.to_bare_hole()),
             Item::Pad(p) if self.copper.pads[p].drill.is_some() => {
                 gap.max(self.limits.fab.hole_track)
             }

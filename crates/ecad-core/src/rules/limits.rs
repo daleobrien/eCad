@@ -108,6 +108,7 @@ impl NetLimits {
             .copied()
             .fold(self.fallback_gap, f64::max)
             .max(self.fab.hole_track)
+            .max(self.fab.to_bare_hole())
             .max(self.fab.via_gap)
             .max(self.fab.pad_gap)
     }

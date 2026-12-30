@@ -45,6 +45,7 @@ impl Fab {
                 pad_gap: 0.1,
                 via_gap: 0.1,
                 hole_track: 0.1,
+                bare_hole: None,
                 edge: 0.25,
             }),
             Fab::Custom => None,
@@ -93,6 +94,7 @@ fn jlcpcb(layers: u32, ounces: f64) -> FabLimits {
         pad_gap: 0.15,
         via_gap: 0.2,
         hole_track: 0.28,
+        bare_hole: None,
         edge: 0.2,
     }
 }
@@ -128,8 +130,19 @@ pub struct FabLimits {
     pub via_gap: f64,
     /// Least gap between a plated hole's pad and a track.
     pub hole_track: f64,
+    /// Least gap between a hole with no copper of its own and any copper;
+    /// `hole_track` where it isn't given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bare_hole: Option<f64>,
     /// Least gap from copper to a routed board edge.
     pub edge: f64,
+}
+
+impl FabLimits {
+    /// The least gap between an unplated hole and any copper.
+    pub fn to_bare_hole(&self) -> f64 {
+        self.bare_hole.unwrap_or(self.hole_track)
+    }
 }
 
 impl Default for FabLimits {

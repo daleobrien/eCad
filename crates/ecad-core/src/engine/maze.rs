@@ -350,6 +350,17 @@ pub(crate) fn no_vias(job: &Job, start: Start, radius: f64, window: &Window) -> 
     let widest = limits.widest_gap().max(limits.fab.hole_gap);
     for s in index.near(u32::MAX, window.rect().inset(radius + widest)) {
         let shape = &index.shapes[s];
+        if let Some((hole, least)) = router.pad_hole(shape) {
+            let side = [(hole, hole)];
+            let rows = Near {
+                sides: &side,
+                reach: least - 1e-6,
+            };
+            let bounds = Rect::from_corners(hole, hole);
+            block_near(&mut blocked, window, bounds, least, Some(rows), |c| {
+                hole.distance(c) < least - 1e-6
+            });
+        }
         let Some(needs) = router.via_needs(start, shape, radius) else {
             continue;
         };

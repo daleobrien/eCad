@@ -277,7 +277,7 @@ impl SheetView {
 }
 
 impl FabField {
-    pub(super) const ALL: [FabField; 10] = [
+    pub(super) const ALL: [FabField; 11] = [
         FabField::Track,
         FabField::Gap,
         FabField::Drill,
@@ -287,6 +287,7 @@ impl FabField {
         FabField::PadGap,
         FabField::ViaGap,
         FabField::HoleTrack,
+        FabField::BareHole,
         FabField::Edge,
     ];
 
@@ -301,6 +302,7 @@ impl FabField {
             FabField::PadGap => "Pad to pad",
             FabField::ViaGap => "Via to track",
             FabField::HoleTrack => "Plated hole to track",
+            FabField::BareHole => "Bare hole to copper",
             FabField::Edge => "Copper to edge",
         }
     }
@@ -321,6 +323,7 @@ impl FabField {
             FabField::PadGap => &mut limits.pad_gap,
             FabField::ViaGap => &mut limits.via_gap,
             FabField::HoleTrack => &mut limits.hole_track,
+            FabField::BareHole => limits.bare_hole.get_or_insert(limits.hole_track),
             FabField::Edge => &mut limits.edge,
         }
     }

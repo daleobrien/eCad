@@ -529,3 +529,45 @@ fn a_router_without_some_copper_still_knows_the_rest_by_its_net() {
     );
     assert_eq!(left.start_of(copper.track_base()).net, Some(0));
 }
+
+#[test]
+fn a_via_keeps_its_hole_from_any_pads_and_its_copper_from_a_bare_hole() {
+    let mut own = pad("J1", 0.0, 0.0, 0);
+    own.drill = Some(0.8);
+    let mut other = pad("J2", 0.0, 20.0, 1);
+    other.drill = Some(0.8);
+    let c = copper(
+        vec![own, other, crate::test_copper::hole("H1", 0.0, 40.0, 2.0)],
+        Vec::new(),
+        Vec::new(),
+    );
+    let fab = FabLimits {
+        hole_gap: 0.7,
+        via_gap: 0.1,
+        hole_track: 0.1,
+        bare_hole: Some(0.6),
+        ..FabLimits::default()
+    };
+    let limits = NetLimits::uniform(0.1, fab);
+    let r = Router::from_parts(c, limits, vec!["GND".into(), "+3V3".into()]);
+    let start = r.start_of(0);
+    // The holes want 0.7 + 0.15 + 0.4 mm between middles, on either net.
+    for y in [0.0, 20.0] {
+        for (x, fits) in [(1.2, false), (1.3, true)] {
+            let at = Pt::new(x, y);
+            assert_eq!(r.via_clear(start, at, 0.3), fits, "{at:?}");
+            assert_eq!(r.via_in_the_way(start, at, 0.3).is_none(), fits, "{at:?}");
+        }
+    }
+    // 1 mm to the bare hole's edge, 0.6 mm, and the copper's half: more
+    // than the holes want.
+    for (x, fits) in [(1.87, false), (1.95, true)] {
+        assert_eq!(r.via_clear(start, Pt::new(x, 40.0), 0.3), fits);
+    }
+    let passes = |y: f64| {
+        let (from, to) = (Pt::new(-5.0, y), Pt::new(5.0, y));
+        r.in_the_way(start, CopperLayer::Top, 0.1, from, &[to], to)
+            .is_none()
+    };
+    assert!(!passes(41.65) && passes(41.75));
+}

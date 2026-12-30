@@ -468,6 +468,7 @@ pub(crate) enum FabField {
     PadGap,
     ViaGap,
     HoleTrack,
+    BareHole,
     Edge,
 }
 

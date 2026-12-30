@@ -40,5 +40,4 @@ placeholders from 2002, so the starter library is generated instead.
 ## The cover
 
 [`cover.png`](cover.png) is a corner of a schematic drawn from the starter
-library's own part files, the way the app draws them. `make cover` redraws it
-with `cover.py` (it needs Pillow).
+library's own part files, the way the app draws them. `make cover` redraws it.

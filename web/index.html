@@ -109,7 +109,7 @@
     slow.querySelector("button").onclick = () => { slow.hidden = true; };
     slow.hidden = typeof Atomics.waitAsync === "function";
     try {
-      // Only a page sent with the headers in web/serve.py gets shared memory.
+      // Only a page sent with the headers in web/_headers gets shared memory.
       if (!window.crossOriginIsolated) {
         throw new Error("The site has to send two headers, Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy.");
       }

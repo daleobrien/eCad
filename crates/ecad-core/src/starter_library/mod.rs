@@ -2,7 +2,7 @@
 //! up to date from a newer one without undoing what they've changed.
 //!
 //! It's a folder in the desktop app ([`read`]) and one file in the web
-//! version ([`unpack`]). That file (`web/pack_library.py` writes it) is a line
+//! version ([`unpack`]). That file (`ecad-package library` writes it) is a line
 //! of JSON, a list of each file's path and length, and then the files one
 //! after another.
 //!

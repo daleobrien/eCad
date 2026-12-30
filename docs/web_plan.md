@@ -114,7 +114,7 @@ matters more than having files early.
   **Open a File…** beside them; Save keeps the drawing and downloads a copy;
   exports download, the manufacturing files as a zip (`zip.rs`). The dialogs
   are the page's own, and say that clearing the site's data clears them.
-- [x] The starter library as one file (`web/pack_library.py`, 49 KB), brought
+- [x] The starter library as one file (`ecad-package library`, 49 KB), brought
   up to date by `starter_library.rs`.
 - [x] Two tabs on one drawing: a save in one shows in the other as a change
   made outside it, with the Mac's Reload and Keep Mine bar.
@@ -185,7 +185,7 @@ Two ways. Try the first for no more than a day or two, then judge.
 | keys | 182 | 10.3 s | 13.8 s | |
 
 - [x] The site must send `Cross-Origin-Opener-Policy: same-origin` and
-  `Cross-Origin-Embedder-Policy: require-corp`, as `web/serve.py` does. Without
+  `Cross-Origin-Embedder-Policy: require-corp`, as `ecad-package serve` does. Without
   them the page says so. In a browser without `Atomics.waitAsync` GPUI has one
   thread, so the page warns that a run will hold it (pi5 took 5.9 s).
 - **Gate:** 20 minutes of use and ten Route runs in each browser with no
@@ -238,7 +238,7 @@ Two ways. Try the first for no more than a day or two, then judge.
 
 Maze's way, with its scripts copied:
 
-- [x] `web/fingerprint.py` makes `build/site` from `build/web`: everything but
+- [x] `ecad-package site` makes `build/site` from `build/web`: everything but
   the page goes in `assets/`, named by its contents. `web/_headers` caches those
   for a year, and sets COOP and COEP, which W4 needs.
 - [x] `web/wrangler.jsonc`: a Worker that only serves `build/site`, at

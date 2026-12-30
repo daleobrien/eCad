@@ -8,7 +8,7 @@ LIBRARY ?= Library
 APP     := eCad.app
 
 # Ask cargo where it is putting binaries (respects CARGO_TARGET_DIR).
-TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])' 2>/dev/null)
+TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
 BIN        := $(TARGET_DIR)/release/ecad
 
 .PHONY: help
@@ -64,7 +64,7 @@ linux: ## Build eCad for Linux into build/ecad-linux-<arch>.tar.gz (on Linux)
 	cargo run --release --locked -p ecad-package -- linux "$(BIN)" "$(LIBRARY)" "build/ecad-linux-$$(uname -m).tar.gz"
 
 cover: ## Redraw docs/cover.png from the library
-	python3 docs/cover.py $(LIBRARY) docs/cover.png
+	cargo run -q -p ecad-examples -- cover $(LIBRARY) docs/cover.png
 
 # The routing eval on an EC2 spot box (scripts/aws/eval_ec2.sh; E1c of
 # docs/evals.md). NAME is the run's folder under evals/
@@ -121,15 +121,15 @@ web: ## Build eCad for the browser into build/web
 		target/web/$(WASM_TARGET)/web/ecad.wasm
 	sed "s/const LENGTH = 0;/const LENGTH = $$(wc -c < $(WEB)/ecad_bg.wasm | tr -d ' ');/" web/index.html > $(WEB)/index.html
 	cp web/files.js $(WEB)/
-	python3 web/pack_library.py $(LIBRARY) $(WEB)/library.pack
+	$(RUSTUP_CARGO) run -q -p ecad-package -- library $(LIBRARY) $(WEB)/library.pack
 	@echo "Built $(WEB). Serve it (make serve-web) and open it in a browser."
 
 serve-web: web ## Build eCad for the browser and serve it at localhost:8000 (WEB_PORT=)
-	python3 web/serve.py $(WEB) $(WEB_PORT)
+	$(RUSTUP_CARGO) run -q -p ecad-package -- serve $(WEB) $(WEB_PORT)
 
 # What Cloudflare serves: build/web with files named after their contents.
 site: web ## Build the website into build/site
-	python3 web/fingerprint.py $(WEB) build/site
+	$(RUSTUP_CARGO) run -q -p ecad-package -- site $(WEB) build/site
 
 # Needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 deploy-web: site ## Build the website and publish it at ecad.do.id.au

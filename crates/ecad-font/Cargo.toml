@@ -1,0 +1,9 @@
+[package]
+name = "ecad-font"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Makes the silkscreen's stroke font from a FontoBene one."
+
+[dependencies]
+anyhow.workspace = true

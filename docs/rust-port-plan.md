@@ -1779,3 +1779,12 @@ Entries up to 2026-12-19 are in
 - The Pins card's Net boxes are gone, as the sheet shows the nets. Its columns now line up, and names have the room.
 - The units it trades with are said at the card's foot. Parts back to back get a check box, Swap together with U2, ticked as before unless cleared (`swaps::set_paired`): `swaps::back_to_back` finds them, and `twins` leaves out the pairs cleared, so the sheet, suggestions, Swap all and the server all follow.
 - Drawing revision 11: `unpaired`. Tests: `swap_column.rs`, `tests/swaps.rs`, `format.rs`.
+
+### 2026-12-31 — The other Python scripts in Rust
+
+- The web build's three are commands of `ecad-package`: `library` (was `web/pack_library.py`), `site` (`web/fingerprint.py`) and `serve` (`web/serve.py`). The pack and the site are the same, byte for byte. The server sends the same files, types and headers for threads, and an `ETag`.
+- `make cover` runs `ecad-examples cover` (`cover.rs`, was `docs/cover.py`), which draws an SVG and has `resvg` make it a PNG; no Pillow. Beside the Python's own drawing calls, everything is in the same place. It leaves out hidden labels, as the app does: the Python drew the XIAO's name across the push button. `cover.png` is drawn again, with the XIAO.
+- `ecad-font` (`crates/ecad-font/`, was `tools/fontobene_to_rust.py` and `fit_arcs.py`) makes `glyphs.rs`: the same but for the line that names it, with and without `--lines`.
+- The Makefile finds cargo's folder with `sed`.
+- Python still: `scripts/kicad_judge.py`, which has KiCad's own Python (`pcbnew`) do half its work, and a few lines in `scripts/aws/breeding_g4.sh`.
+- No saved field. Tests: `library.rs`, `site.rs`, `serve.rs`, `cover.rs`, and in `ecad-font`.

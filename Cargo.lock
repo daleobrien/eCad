@@ -1427,9 +1427,17 @@ dependencies = [
  "ecad-api",
  "ecad-core",
  "ecad-library",
+ "resvg",
  "serde",
  "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "ecad-font"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
 ]
 
 [[package]]
@@ -1446,7 +1454,10 @@ name = "ecad-package"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "ecad-core",
  "flate2",
+ "serde_json",
+ "sha2",
  "tar",
 ]
 

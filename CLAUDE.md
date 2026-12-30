@@ -48,7 +48,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `cargo run -p ecad-library -- build` (a test fails otherwise). `package.rs` draws
   footprints, `board.rs` whole boards', `part.rs` symbols, `symbol.rs` those drawn line by line in `symbols.txt`, `header.rs` pin headers. `tests/sample.rs` checks `Samples/xiao-weather`; `carrier.rs` puts parts on a sheet and a board from code. Never edit a file it makes.
 - `crates/ecad-examples/` — makes and checks the example boards, kept in a repo of their own
-  (`docs/examples.md`): `draw` from `recipes/*.txt` (read by `recipe.rs`; `sheet.rs` lays out the sheet, `place.rs` places the parts, `joints.rs` squares off sharp joints once it's routed), `build` their pictures and `index.json`, `check`.
+  (`docs/examples.md`): `draw` from `recipes/*.txt` (read by `recipe.rs`; `sheet.rs` lays out the sheet, `place.rs` places the parts, `joints.rs` squares off sharp joints once it's routed), `build` their pictures and `index.json`, `check`; and `cover`, the README's picture (`make cover`, `cover.rs`).
   `Samples/` has copies of those built into the app. The app gets them with `examples.rs`
   and shows them with `sheet_view/examples_picker.rs`; the list is read by `ecad-core`'s `examples.rs`.
 - `crates/ecad-api/` — eCad with no window (used as in `docs/server.md`):
@@ -68,7 +68,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `build/web`, `make serve-web` serves it (`docs/web_plan.md`). There, use
   `web_time::Instant`, not `std`'s; share work out with `threads::Team`
   (`ecad-core`), never `std::thread`, and take a lock the page's thread also
-  takes with `threads::lock`. `serve.py` sends the headers threads need, and `_headers` does on
+  takes with `threads::lock`. `ecad-package serve` sends the headers threads need, and `_headers` does on
   Cloudflare; `make deploy-web` publishes `build/site` (`wrangler.jsonc`, W6). In
   `ecad-app`, `workers.rs`, `allocator.rs`, `hypot.rs` and `web_page.rs` (the page's
   files, dialogs and crashes, with `web/files.js`) are only for the web. Read and write files
@@ -77,13 +77,14 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `.pipe/` — the Linux jobs our own machines on AWS run for a push to main or a
   pull request (`src/main.rs`): core tests on x86 and ARM, and `make web`.
   Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well.
-- `tools/fontobene_to_rust.py` — makes the silkscreen's stroke font, `ecad-core/src/gerber/glyphs.rs`,
-  from NewStroke, fitting arcs to it (`fit_arcs.py`); `gerber/font.rs` lays text out.
+- `crates/ecad-font/` — makes the silkscreen's stroke font, `ecad-core/src/gerber/glyphs.rs`,
+  from NewStroke, fitting arcs to it (`fit_arcs.rs`); `gerber/font.rs` lays text out.
 - `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`).
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `crates/ecad-package/` — packs a Linux build for `make linux` (`linux.rs`), with the
-  `.desktop` file, file types and `install.sh` in `Resources/linux/`.
+  `.desktop` file, file types and `install.sh` in `Resources/linux/`; and for the web, `library` packs `Library/` into one file,
+  `site` names the site's files after their contents and `serve` serves the build here.
 - `Library/` — parts (`.ecadpart`), footprints in folders in `Library/Footprints`, found by name alone (`footprints.rs`), so no two share one; what isn't ours is in
   `LICENSES.md`. `ecad-core/tests/starter_library.rs` checks them all. `library_update.rs`
   (`ecad-app`) brings the user's own library up to date from it, as `starter_library/` (`ecad-core`) works out.

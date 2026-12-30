@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/cover.png" alt="Part of a schematic: an nRF54L15 wired to a resistor and LED, a push button, a decoupling capacitor and a header" width="100%">
+  <img src="docs/cover.png" alt="Part of a schematic: a XIAO nRF54LM20A board wired to a resistor and LED, a push button, a decoupling capacitor and a header" width="100%">
 </p>
 
 eCad is a rewrite of Octopus eCad, a schematic editor I wrote in Objective-C
@@ -30,7 +30,7 @@ make test    # unit and integration tests
 make check   # fmt, clippy and tests
 make app     # build eCad.app in the project folder (ad-hoc signed)
 make linux   # on Linux: build/ecad-linux-<arch>.tar.gz, with an installer
-make cover   # redraw docs/cover.png from the library (needs Pillow)
+make cover   # redraw docs/cover.png from the library
 make serve-web  # build eCad for the browser and serve it at localhost:8000
 make         # list every task
 ```

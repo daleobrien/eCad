@@ -214,10 +214,10 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 19: choosing tries (an experiment)
 
-- [ ] **T1–T5:** Improve and Combine choosing better what to try next, by a
-  simple rule or a small random forest, as most tries are thrown away. Each
-  step has a gate and stops the work if it fails; T1 only logs tries, and asks
-  whether even a perfect choice would save enough. (Not started.) The plan is
+- [ ] **T1–T5:** Combine choosing better what to try next, by a simple rule or
+  a small random forest, as most tries are thrown away. Each step has a gate
+  and stops the work if it fails; T1 asks whether even a perfect choice would
+  help enough. (Not started.) The plan is
   [`try_ranking_plan.md`](try_ranking_plan.md).
 
 ## Later

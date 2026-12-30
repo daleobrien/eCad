@@ -447,7 +447,7 @@ fn meet_at_ends(copper: &BoardCopper, a: usize, b: usize) -> bool {
         (None, Some(ends)) => (ends, a),
     };
     match copper.pads.get(other) {
-        Some(pad) => ends.iter().any(|end| pad.contains(*end)),
+        Some(pad) => ends.iter().any(|end| pad.holds(*end)),
         None => {
             let via = &copper.vias[other - track_base - copper.tracks.len()];
             ends.iter().any(|end| end.distance(via.at) <= SAME)

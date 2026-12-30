@@ -222,12 +222,12 @@ fn track_pad(track: &Track, pad: &PadSite) -> Option<How> {
     if !pad.has_layer(track.layer) {
         return None;
     }
-    if track.points.iter().any(|pt| pad.contains(*pt)) {
+    if track.points.iter().any(|pt| pad.holds(*pt)) {
         return Some(How::Joined);
     }
     let half = track.width / 2.0;
     let mut pieces = track.points.windows(2);
-    if pad.unplated || !pieces.any(|w| pad.distance_to_segment(w[0], w[1]) <= half) {
+    if pad.unplated || !pieces.any(|w| pad.exact_distance_to_segment(w[0], w[1]) <= half) {
         return None;
     }
     let mut pieces = track.points.windows(2);
@@ -266,11 +266,12 @@ fn via_pad(via: &Via, pad: &PadSite, boxed: bool) -> Option<How> {
     if pad.layers & via.layers() == 0 {
         return None;
     }
-    if pad.contains(via.at) {
+    if pad.holds(via.at) {
         return Some(How::Joined);
     }
-    let over =
-        !pad.unplated && boxed && pad.distance_to_segment(via.at, via.at) <= via.diameter / 2.0;
+    let over = !pad.unplated
+        && boxed
+        && pad.exact_distance_to_segment(via.at, via.at) <= via.diameter / 2.0;
     over.then_some(How::Over(false))
 }
 
@@ -290,7 +291,7 @@ fn same_copper(a: &PadSite, b: &PadSite) -> bool {
         radius,
         layers,
         net: _,
-        shape: _,
+        shape,
         size,
         rotation: _,
         drill,
@@ -298,7 +299,7 @@ fn same_copper(a: &PadSite, b: &PadSite) -> bool {
         unplated,
         hole,
         slot,
-        corner_radius: _,
+        corner_radius,
         mask_grow: _,
         paste_grow: _,
         cuts: _,
@@ -309,6 +310,8 @@ fn same_copper(a: &PadSite, b: &PadSite) -> bool {
         && *corners == b.corners
         && *polygon == b.polygon
         && *radius == b.radius
+        && *shape == b.shape
+        && *corner_radius == b.corner_radius
         && *layers == b.layers
         && *size == b.size
         && *drill == b.drill

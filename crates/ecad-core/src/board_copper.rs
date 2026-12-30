@@ -87,6 +87,8 @@ impl PadSite {
         }
     }
 
+    /// Whether `p` is in the pad, a rounded pad taken as square. Whether
+    /// copper there joins it is [`Self::holds`].
     pub fn contains(&self, p: Pt) -> bool {
         if self.unplated {
             return self.hole_distance(p, p) <= 0.0;
@@ -95,6 +97,12 @@ impl PadSite {
             Some(corners) => polygon_contains(corners, p),
             None => p.distance(self.center) <= self.radius,
         }
+    }
+
+    /// Whether `p` is on the pad's copper as it is, its corners rounded:
+    /// past a round corner is no part of it, and can be another net's.
+    pub fn holds(&self, p: Pt) -> bool {
+        self.contains(p) && self.exact_distance_to_segment(p, p) <= 1e-9
     }
 
     /// How far the segment `a`–`b` is from a bare hole's edge (negative
@@ -145,7 +153,7 @@ impl PadSite {
     /// [`Self::distance_to_segment`] to the copper as it is, its corners
     /// rounded (an oval's ends, a round-cornered pad's corners), where
     /// that takes them as square: for the spacing check, which wants the
-    /// true gap. Routing keeps to the square corners, a little farther off.
+    /// true gap, and for what's joined. Routing keeps to the square corners, a little farther off.
     pub fn exact_distance_to_segment(&self, a: Pt, b: Pt) -> f64 {
         let r = self.rounding();
         let Some(corners) = self.corners.filter(|_| !self.unplated && r > 1e-9) else {
@@ -795,12 +803,11 @@ impl BoardCopper {
         let pad_track = |pad: &PadSite, track: &Track| {
             pad.has_layer(track.layer)
                 && track_box(track).intersects(&pad_box(pad))
-                && (track.points.iter().any(|pt| pad.contains(*pt))
+                && (track.points.iter().any(|pt| pad.holds(*pt))
                     || (!pad.unplated
-                        && track
-                            .points
-                            .windows(2)
-                            .any(|w| pad.distance_to_segment(w[0], w[1]) <= track.width / 2.0)))
+                        && track.points.windows(2).any(|w| {
+                            pad.exact_distance_to_segment(w[0], w[1]) <= track.width / 2.0
+                        })))
         };
         let track_via = |track: &Track, via: &Via| {
             let reach = (via.diameter + track.width) / 2.0;
@@ -813,9 +820,9 @@ impl BoardCopper {
         };
         let pad_via = |pad: &PadSite, via: &Via| {
             pad.layers & via.layers() != 0
-                && (pad.contains(via.at)
+                && (pad.holds(via.at)
                     || !pad.unplated
-                        && pad.distance_to_segment(via.at, via.at) <= via.diameter / 2.0)
+                        && pad.exact_distance_to_segment(via.at, via.at) <= via.diameter / 2.0)
         };
         match (item(a), item(b)) {
             (Item::Pad(x), Item::Pad(y)) => joined_inside(x, y) || pads_overlap(x, y),

@@ -1600,3 +1600,10 @@ Entries up to 2026-12-19 are in
 - Tried and left out: passing over an outline's far sides when measuring to it. The same copper, and no faster: the time is in the search.
 - Found, not fixed: `flypie__Ace-2019__acez180` fails `every_corpus_board_imports_and_its_routing_joins_up` (2 unrouted) since `052014d`.
 - No saved field. Tests: `tests/sketch_pair.rs`, `suggest/tests.rs`, `topo/guide.rs`, `tests/kicad_board.rs`.
+
+### 2026-12-30 — A round pad joins what's on its copper, not on the square round it
+
+- `flypie__Ace-2019__acez180`, a finished board, read as having 2 connections open since `052014d`. A track of `DA0` turns 0.26 mm clear of a round pad on another net, but inside the square round it. An oval or round-cornered pad was taken as square when working out what's joined, so that was a short; before `052014d` the two nets were joined without a word.
+- What a track or via joins now goes by the pad's copper with its corners rounded (`PadSite::holds`, `exact_distance_to_segment`), as the spacing check measures. Routing still keeps to the square corners (`PadSite::contains`), a little farther off. Two pads overlapping are still taken as square.
+- All 235 corpus boards join up again (`every_corpus_board_imports_and_its_routing_joins_up`), and none of the 77 clean ones breaks its rules. `core`, Route: the same on all 52 boards.
+- No saved field. Test: `tests/kicad_board.rs`, `a_track_past_a_round_pads_corner_isnt_on_it`.

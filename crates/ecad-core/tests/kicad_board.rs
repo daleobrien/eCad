@@ -466,6 +466,53 @@ fn a_corner_on_another_nets_copper_is_a_short_not_a_join() {
     }
 }
 
+/// Two nets' pads, A's joined by a track with a corner just inside the square
+/// round one of B's, which is 4 mm across and of `shape`.
+fn past_a_corner(shape: &str) -> BoardImport {
+    let pad = |name: &str, (x, y): (f64, f64), shape: &str, size: f64, net: &str| {
+        format!(
+            r#"(footprint "Test:{name}" (layer "F.Cu") (at {x} {y})
+            (property "Reference" "{name}" (at 0 -2 0) (layer "F.SilkS"))
+            (pad "1" thru_hole {shape} (at 0 0) (size {size} {size}) (drill 0.6)
+                (layers "*.Cu") (net "{net}")))"#
+        )
+    };
+    let pads = pad("J1", (10.0, 6.0), shape, 4.0, "B")
+        + &pad("J2", (3.0, 6.0), "circle", 1.0, "B")
+        + &pad("J3", (7.9, 11.9), "circle", 1.0, "A")
+        + &pad("J4", (15.9, 3.9), "circle", 1.0, "A");
+    let text = format!(
+        r#"(kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        {pads}
+        (gr_rect (start 0 0) (end 20 14) (layer "Edge.Cuts"))
+        (segment (start 3 6) (end 10 6) (width 0.2) (layer "F.Cu") (net "B"))
+        (segment (start 7.9 11.9) (end 11.9 7.9) (width 0.2) (layer "F.Cu") (net "A"))
+        (segment (start 11.9 7.9) (end 15.9 3.9) (width 0.2) (layer "F.Cu") (net "A")))"#
+    );
+    import_board(&text, "corner").unwrap()
+}
+
+#[test]
+fn a_track_past_a_round_pads_corner_isnt_on_it() {
+    use ecad_core::checks::{self, Rule};
+    let found = |shape: &str| {
+        let import = past_a_corner(shape);
+        let report = checks::run(&import.drawing, &import.footprints, None);
+        let close = report.open.iter().filter(|i| i.rule == Rule::TooClose);
+        (close.count() > 0, report.unrouted)
+    };
+    for round in ["circle", "oval", "roundrect"] {
+        let shape = match round {
+            "roundrect" => "roundrect (roundrect_rratio 0.5)",
+            _ => round,
+        };
+        assert_eq!(found(shape), (false, 0), "{round}");
+    }
+    // A square one's corner is copper.
+    assert!(found("rect").0);
+}
+
 #[test]
 fn what_isnt_a_board_ecad_reads_is_refused() {
     let three = r#"(kicad_pcb (version 20221018) (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (31 "B.Cu" signal)))"#;

@@ -1,6 +1,7 @@
 //! The topological engine: today's router. It finds a way through the free
 //! space between copper, then pulls it tight.
 
+use super::memory::{remembered, By};
 use super::stage::{Finder, Shaper, Staged};
 use super::{Can, Job};
 use crate::band::Style;
@@ -20,7 +21,9 @@ impl Finder for TopoFinder {
         to: (Pt, u32),
         steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
-        map.search_along(job.router, from, to, steer)
+        remembered(By::Topo, (job, map), (from, to), steer, || {
+            map.search_along(job.router, from, to, steer)
+        })
     }
 }
 

@@ -1,20 +1,24 @@
 //! Each net's rules by net index, for checking the board's copper.
 
-use crate::fast_hash::FastMap;
+use crate::fast_hash::{FastMap, FastSet};
 
-use super::{guessed_base, net_rules, FabLimits, NarrowEnds};
+use super::{class_narrow_ends, guessed_base, net_rules, FabLimits, NarrowEnds};
 use crate::board::Board;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 
 /// Each net's track width and clearance, by net index (as in
 /// [`Netlist::nets`]), for checking the board's copper.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct NetLimits {
     width: FastMap<usize, f64>,
     gap: FastMap<usize, f64>,
     /// How narrow nets' tracks may be at tight pads, for those that may.
     narrow: FastMap<usize, NarrowEnds>,
+    /// Nets whose vias stay the usual size: those (or whose class) said to
+    /// keep their full width at tight pads, those with a current set, and
+    /// differential pairs'.
+    full_vias: FastSet<usize>,
     /// Differential pairs' own gaps, by their nets, lower first.
     pair_gap: FastMap<(usize, usize), f64>,
     /// For copper on no net.
@@ -38,11 +42,19 @@ impl NetLimits {
             if let Some(narrow) = rules.narrow_ends {
                 limits.narrow.insert(index, narrow);
             }
+            let props = drawing.net_props(&net.name);
+            let may = props
+                .narrow_ends
+                .unwrap_or_else(|| class_narrow_ends(drawing, &rules.class));
+            if !may || props.current.is_some() {
+                limits.full_vias.insert(index);
+            }
         }
         for (a, b) in crate::lengths::pairs(drawing, netlist) {
             // The other side of a pair may not say it's in one.
             limits.narrow.remove(&a);
             limits.narrow.remove(&b);
+            limits.full_vias.extend([a, b]);
             let set = |n: usize| drawing.net_props(&netlist.nets[n].name).pair_gap;
             let gap = match (set(a), set(b)) {
                 (Some(x), Some(y)) => Some(x.max(y)),
@@ -121,6 +133,12 @@ impl NetLimits {
     /// How narrow net `net`'s tracks may be at a tight pad, if they may.
     pub fn narrow_ends(&self, net: Option<usize>) -> Option<NarrowEnds> {
         net.and_then(|net| self.narrow.get(&net).copied())
+    }
+
+    /// Whether net `net`'s vias may be smaller than usual where nothing else
+    /// makes a connection.
+    pub(crate) fn small_vias(&self, net: usize) -> bool {
+        !self.full_vias.contains(&net)
     }
 
     /// The least gap round copper on net `net`.

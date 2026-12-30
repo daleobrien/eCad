@@ -380,7 +380,11 @@ price and cost for `--hours` and asks before launching.
 - **Several runs on one box:** `--script <file>` runs that script there
   instead, for runs that need another's CPU times first
   (`breeding_g4.sh`). Its runs' names start with `--name`; `--resume`
-  works if the script passes it on.
+  works if the script passes it on. `ecad-eval` writes to the `evals/`
+  beside the source it was built from, and only `~/ecad/evals` is brought
+  home: a script that builds other versions elsewhere links their `evals`
+  to it. Give all the versions' boards to one queue, not a queue each, or
+  most cores stand idle behind one slow board. Try a script on one board first.
 - **Compare like with like:** a Graviton core is slower than the
   laptop's and Linux's `libm` can move copper in the last bit, so compare
   EC2 runs with EC2 runs of the same type. A steps budget compares across
@@ -388,6 +392,10 @@ price and cost for `--hours` and asks before launching.
 
 ## Left for later
 
+- **Two rules KiCad has and the gate doesn't**: how near copper may come to a
+  plated hole, and the least ring of a board's own vias. New vias are 0.6 mm
+  with a 0.3 mm hole even where a board asks for a wider ring (`sizif128`,
+  both RKD boards, `Bad-Thing`).
 - **eCad's judge brought into line with KiCad's DRC**: see Beside Freerouting.
   The 22 boards with custom rules are judged without them, and flagged (`custom_rules`).
 - **PCBench** as more boards and more baselines.

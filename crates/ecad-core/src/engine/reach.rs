@@ -10,6 +10,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 use super::maze::{Window, STEPS};
+use super::memory::Seen;
 use crate::geometry::Pt;
 
 /// How many states to look at round an end before leaving it to the
@@ -48,6 +49,7 @@ impl Grid<'_> {
         from: &[usize],
         toward: (usize, usize),
         seen: &mut [bool],
+        noted: &mut Seen,
         wanted: impl Fn(usize) -> bool,
         most: usize,
     ) -> Spread {
@@ -73,6 +75,7 @@ impl Grid<'_> {
             looked += 1;
             let (k, at) = (s / n, s % n);
             let (i, j) = self.window.cell(at);
+            noted.note((i, j));
             let shut = &self.shut[k];
             for (di, dj) in STEPS {
                 let Some(next) = self.window.beside((i, j), (di, dj)) else {
@@ -111,6 +114,7 @@ impl Grid<'_> {
         goals: &[usize],
         end: Pt,
         most: usize,
+        noted: &mut Seen,
     ) -> Option<usize> {
         if most == 0 {
             return None;
@@ -120,12 +124,12 @@ impl Grid<'_> {
         // What can't be reached from the start.
         let mut lost = vec![false; self.shut.len() * n];
         let met = |s: usize| starts.contains(&s);
-        if self.spread(goals, start, &mut lost, met, most) != Spread::Closed {
+        if self.spread(goals, start, &mut lost, noted, met, most) != Spread::Closed {
             return None;
         }
         let mut reached = vec![false; lost.len()];
         let around = self.window.snap(end);
-        if self.spread(starts, around, &mut reached, |_| false, most) == Spread::Closed {
+        if self.spread(starts, around, &mut reached, noted, |_| false, most) == Spread::Closed {
             return None;
         }
         // Cells round the end, nearest first: rings of them, each kept
@@ -143,13 +147,14 @@ impl Grid<'_> {
                     break;
                 }
                 waiting.pop();
+                noted.note(self.window.cell(at));
                 for (k, shut) in self.shut.iter().enumerate() {
                     let s = k * n + at;
                     if shut[at] || lost[s] {
                         continue;
                     }
                     let met = |s: usize| reached[s];
-                    if self.spread(&[s], start, &mut lost, met, usize::MAX) == Spread::Met {
+                    if self.spread(&[s], start, &mut lost, noted, met, usize::MAX) == Spread::Met {
                         return Some(s);
                     }
                 }

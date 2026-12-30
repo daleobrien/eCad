@@ -27,7 +27,7 @@ pub enum Item {
 
 /// Its outline.
 #[derive(Clone, Debug, PartialEq)]
-enum Outline {
+pub(super) enum Outline {
     /// A straight piece, `half` its width either side of `a`–`b`.
     Piece {
         a: Pt,
@@ -54,7 +54,7 @@ pub struct Shape {
     /// Its net, when it's joined to a pad on one.
     pub net: Option<usize>,
     pub bounds: Rect,
-    outline: Outline,
+    pub(super) outline: Outline,
 }
 
 impl Shape {

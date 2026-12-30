@@ -16,6 +16,7 @@ use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
 use super::demand::{DemandMap, Wanted};
+use super::memory::{remembered, searched, By, Seen};
 use super::reach::{Grid, LOOK_FIRST};
 use super::stage::{Finder, Ready, Staged};
 use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
@@ -742,6 +743,9 @@ pub(super) fn find_path_after(
         .collect();
 
     let states = stack.len() * n;
+    let mut seen = Seen::new(window);
+    seen.note(window.snap(from.0));
+    seen.note(window.snap(to.0));
     let way = NOTES.with_borrow_mut(|notes| {
         notes.begin(states);
         let mut heap = BinaryHeap::new();
@@ -805,7 +809,7 @@ pub(super) fn find_path_after(
         }
 
         let starts: Vec<usize> = heap.iter().map(|open| open.state as usize).collect();
-        if let Some(s) = grid.cut_off(&starts, &goals, to.0, look_first) {
+        if let Some(s) = grid.cut_off(&starts, &goals, to.0, look_first, &mut seen) {
             return Err(NoWay {
                 reason: NO_WAY.into(),
                 near: Some((window.at(window.cell(s % n)), stack[s / n])),
@@ -826,6 +830,7 @@ pub(super) fn find_path_after(
             looked += 1;
             let (k, at) = (s / n, s % n);
             let cell = window.cell(at);
+            seen.note(cell);
             let here = window.at(cell);
             let left = here.distance(to.0);
             if nearest.is_none_or(|(best, _, _)| left < best) {
@@ -908,6 +913,7 @@ pub(super) fn find_path_after(
         Ok(path)
     });
     NOTES.with_borrow_mut(Notes::end);
+    searched(way.is_err().then_some(seen));
     way
 }
 
@@ -1016,6 +1022,25 @@ impl MazeFinder {
 
 impl Finder for MazeFinder {
     fn find(
+        &self,
+        job: &Job,
+        map: &Map,
+        from: (Pt, u32),
+        to: (Pt, u32),
+        steer: Steer<'_>,
+    ) -> Result<Plan, NoWay> {
+        let by = By::Maze {
+            prefer: self.prefer,
+        };
+        remembered(by, (job, map), (from, to), steer, || {
+            self.look(job, map, from, to, steer)
+        })
+    }
+}
+
+impl MazeFinder {
+    /// [`Finder::find`], searching.
+    pub(super) fn look(
         &self,
         job: &Job,
         map: &Map,

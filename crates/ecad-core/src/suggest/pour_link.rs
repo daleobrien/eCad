@@ -18,6 +18,7 @@ use super::{put, Request, Setup, Why};
 use crate::band::Style;
 use crate::board::{CopperLayer, Track, Via};
 use crate::board_copper::{layer_bit, BoardCopper};
+use crate::engine::{route_along, small_via};
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
 use crate::laid::{lay, Ends, LaidRoute, Laying, PadRef};
@@ -248,9 +249,26 @@ pub fn plan_connection_in(
     steer: Steer<'_>,
 ) -> Result<Laying, Why> {
     let direct = super::plan_route_in(router, drawing, netlist, request, steer);
-    plan_connection_with(
+    let found = plan_connection_with(
         router, drawing, footprints, netlist, pours, request, direct, steer.push,
-    )
+    );
+    found.or_else(|why| {
+        let small = (!steer.full_width)
+            .then(|| super::setup(drawing))
+            .flatten()
+            .and_then(|setup| {
+                let copper = router.copper();
+                let (from, _) = super::end_pads(copper, request.from, request.to);
+                small_via::small(router.limits(), &setup, copper.pads[from?].net?)
+            });
+        let Some(setup) = small else {
+            return Err(why);
+        };
+        let style = super::style_of(drawing, netlist);
+        let direct = route_along(router, &setup, style, request, steer);
+        let way = pour_way_by(router, drawing, footprints, netlist, pours, request, &setup);
+        cheaper(direct, way).map_err(|_| why)
+    })
 }
 
 /// [`plan_connection_in`] with its route across, `direct`, already found:
@@ -282,9 +300,16 @@ pub(crate) fn plan_connection_with(
             (direct, _) => direct,
         };
     };
-    match direct {
-        Ok(straight) if cost(&straight) <= most => Ok(straight),
-        _ => Ok(laying),
+    cheaper(direct, Some((most, laying)))
+}
+
+/// `direct`, or the way through a pour, `pour`, where that's better
+/// ([`through_pour`]).
+fn cheaper(direct: Result<Laying, Why>, pour: Option<(f64, Laying)>) -> Result<Laying, Why> {
+    match (direct, pour) {
+        (Ok(straight), Some((most, _))) if cost(&straight) <= most => Ok(straight),
+        (_, Some((_, laying))) => Ok(laying),
+        (direct, None) => direct,
     }
 }
 
@@ -299,6 +324,20 @@ pub(crate) fn pour_way(
     pours: &mut Pours,
     request: Request,
 ) -> Option<(f64, Laying)> {
+    let setup = super::setup(drawing)?;
+    pour_way_by(router, drawing, footprints, netlist, pours, request, &setup)
+}
+
+/// [`pour_way`] with the vias `setup` has.
+fn pour_way_by(
+    router: &Router,
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    pours: &mut Pours,
+    request: Request,
+    setup: &Setup,
+) -> Option<(f64, Laying)> {
     let has_pours = drawing
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())
@@ -307,7 +346,7 @@ pub(crate) fn pour_way(
         return None;
     }
     let (fills, copper) = pours.with_copper(drawing, footprints);
-    through_pour(router, drawing, netlist, fills, copper, request)
+    through_pour(router, drawing, netlist, (fills, copper), request, setup)
 }
 
 /// A piece of a pour of the net being joined.
@@ -356,11 +395,10 @@ fn through_pour(
     router: &Router,
     drawing: &Drawing,
     netlist: &Netlist,
-    fills: &[Fill],
-    copper: &BoardCopper,
+    (fills, copper): (&[Fill], &BoardCopper),
     request: Request,
+    setup: &Setup,
 ) -> Option<(f64, Laying)> {
-    let setup = super::setup(drawing)?;
     let (a, b) = match super::end_pads(copper, request.from, request.to) {
         (Some(a), Some(b)) => (a, b),
         _ => return None,
@@ -395,7 +433,7 @@ fn through_pour(
     let end = End {
         router,
         copper,
-        setup: &setup,
+        setup,
         style: (style, width),
     };
     let from = end.reaches(a, &pieces, &[]);

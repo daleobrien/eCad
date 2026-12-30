@@ -245,7 +245,8 @@ struct Budget {
 impl Budget {
     /// Whether to go on: yes for the first `most` asks, until `until`.
     fn go_on(&mut self) -> bool {
-        self.steps += 1;
+        let free = ecad_core::engine::all_remembered() && ecad_core::tuning::current().memory.free;
+        self.steps += u64::from(!free);
         let over = |most: f64| cpu_seconds().is_some_and(|now| now >= most);
         if self.steps > self.most
             || self.until.is_some_and(|t| Instant::now() >= t)

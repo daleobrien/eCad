@@ -7,13 +7,17 @@
 //! enough to break a spacing rule shares a square with what it's close to.
 //! Design Check's spacing rules ([`spacing`]) and routing use it.
 
+mod marks;
 pub(crate) mod rows;
 mod shape;
 pub(crate) mod spacing;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use marks::Marks;
 pub use shape::{Item, Shape};
+
+use std::sync::{Arc, OnceLock};
 
 use crate::board::CopperLayer;
 use crate::board_copper::{layer_bit, BoardCopper};
@@ -38,6 +42,8 @@ pub struct CopperIndex {
     /// Not filed, as there are few: every one is looked at.
     flat: bool,
     squares: FastMap<(i64, i64), Vec<usize>>,
+    /// Its shapes as [`Marks`], once asked for.
+    marks: OnceLock<Arc<Marks>>,
 }
 
 /// Copper nearer a piece of track than its gap allows.
@@ -103,6 +109,12 @@ impl CopperIndex {
             }
         }
         index
+    }
+
+    /// Its shapes, made from `copper`, to set beside another board's.
+    pub(crate) fn marks(&self, copper: &BoardCopper) -> Arc<Marks> {
+        let marks = || Arc::new(Marks::new(&self.shapes, copper));
+        self.marks.get_or_init(marks).clone()
     }
 
     fn add(&mut self, shape: Shape, reach: f64) {

@@ -55,8 +55,10 @@ pub struct Tuning {
     pub demand: Demand,
     pub breed: Breed,
     pub narrow: Narrow,
+    pub small_via: SmallVia,
     pub neat: Neat,
     pub bundle: Bundle,
+    pub memory: Memory,
 }
 
 /// The grid engine (`engine::maze`).
@@ -180,6 +182,12 @@ pub struct RipUp {
     /// In one try, how many times a route taken up that can't be laid
     /// again may take up others in its way in turn; 0 for never.
     pub chain: usize,
+    /// Going over the best ways last, the shares of its gap a connection
+    /// still open may leave other tracks and vias while looking for what's
+    /// in its way, tried in turn: the routes it comes too near by the way it
+    /// finds are taken up, and it's laid that way by the real rules. 0 is
+    /// right through them. None for not looking.
+    pub squeeze: Vec<f64>,
 }
 
 impl Default for RipUp {
@@ -190,6 +198,7 @@ impl Default for RipUp {
             retries: 2,
             most: 50,
             chain: 12,
+            squeeze: vec![0.8, 0.6, 0.0],
         }
     }
 }
@@ -372,6 +381,15 @@ impl Default for Narrow {
     }
 }
 
+/// Vias smaller than usual where nothing else makes a connection
+/// (`engine::small_via`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SmallVia {
+    /// Whether a connection with no way may have the board's smallest via.
+    pub on: bool,
+}
+
 /// Where copper will be wanted, as Maze prices it (`engine::demand`). Only
 /// the routing eval gives Maze such a map.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -512,6 +530,28 @@ impl Default for Bundle {
         Self {
             longer: 0.01,
             bend_mm: 4.0,
+        }
+    }
+}
+
+/// Searches that found no way, remembered (`engine::memory`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Memory {
+    /// The most kept, the oldest let go first; 0 to remember none. It
+    /// changes how long a run takes, not the copper.
+    pub kept: usize,
+    /// In the routing eval, whether a try that only met remembered searches
+    /// counts for no step. With more than one thread a run may then not
+    /// repeat.
+    pub free: bool,
+}
+
+impl Default for Memory {
+    fn default() -> Self {
+        Self {
+            kept: 1000,
+            free: false,
         }
     }
 }

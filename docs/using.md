@@ -1638,7 +1638,10 @@ the same control: a grey strip with the chosen option raised in white.
   and may have more connections than you asked for, as it counts those a pour
   joined before. Last, if the
   best way still leaves some open, the best three each have the routes they laid
-  in the way of those taken up and laid again round them, as for rip-up. The
+  in the way of those taken up and laid again round them, as for rip-up. To find
+  what's in the way, each connection still open is first routed as if tracks and
+  vias needed less room, or none: the routes it then comes too near are the ones
+  taken up. What's laid keeps the full rules. The
   best of that shows as one more way ("… · Re-laid"), only when it leaves fewer
   open. Stop during it and what it had gained so far is
   kept ("… · Re-laid in part"). The ways are worked out at the

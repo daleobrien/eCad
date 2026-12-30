@@ -14,7 +14,7 @@ use super::candidates::figures_of;
 use super::rip_up::{distance, leaning, net_of};
 use super::{grow, joined, plan_connection_in, put, Pours, Request, Suggestion, Why};
 use crate::connections::End;
-use crate::engine::neck::may_narrow;
+use crate::engine::small_via::may_give;
 use crate::engine::{default_engine, RouteEngine};
 use crate::footprint::Footprint;
 use crate::laid::Laying;
@@ -197,7 +197,7 @@ impl<'a> Search<'a> {
         let nets: Vec<Option<usize>> = wanted.iter().map(|w| net_of(router.copper(), w)).collect();
         let narrows = nets
             .iter()
-            .map(|net| net.is_some_and(|net| may_narrow(router.limits(), net)))
+            .map(|net| net.is_some_and(|net| may_give(router.limits(), net)))
             .collect();
         // The stuck: those another way routed first.
         let failed: Vec<usize> = (0..wanted.len())

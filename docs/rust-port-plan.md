@@ -1607,3 +1607,17 @@ Entries up to 2026-12-19 are in
 - What a track or via joins now goes by the pad's copper with its corners rounded (`PadSite::holds`, `exact_distance_to_segment`), as the spacing check measures. Routing still keeps to the square corners (`PadSite::contains`), a little farther off. Two pads overlapping are still taken as square.
 - All 235 corpus boards join up again (`every_corpus_board_imports_and_its_routing_joins_up`), and none of the 77 clean ones breaks its rules. `core`, Route: the same on all 52 boards.
 - No saved field. Test: `tests/kicad_board.rs`, `a_track_past_a_round_pads_corner_isnt_on_it`.
+
+### 2026-12-30 — What's in a stuck connection's way, found by squeezing past it
+
+- Five ideas from reading how Freerouting and TraceMaker work (ideas only, no code: both are GPL), each tried by itself on `core` (52 boards) and the 124 `train` boards not in it, Route at 5,000 steps, on one `c8g.24xlarge`. Open before: 89 and 768.
+- **Kept, squeezing past** (`tuning.rip_up.squeeze`, `Pass::squeeze`): going over the best ways last, a connection still open is first routed leaving other tracks and vias 0.8, then 0.6, then none of their gap (`Router::relaxed`), and the routes it comes too near are taken up and laid again by the real rules. `core` 89 → 62, 8 boards better and none worse; `train` 768 → 656, 29 better, 2 worse by one each (`kharon386_main`, `protoesp`). 2% more CPU, timed with nothing else on the box.
+- It isn't just more tries: half as many steps again gave 87, and rip-up let to take up more gave 83 with 5 boards worse, for 66% more CPU. Right through at once (`[0.0]`) gave 65, 3 worse.
+- **Kept, failed searches remembered** (`tuning.memory.kept`, `engine/memory.rs`): a search that found no way isn't made again until copper near enough to matter changes. The same copper on all 176 boards, 5% less CPU, 10% less time with 12 threads.
+- Put together the two went wrong: no way by the real rules was told to a search with smaller gaps. The gaps are now part of what a search is known by.
+- **In but off, smaller vias** (`tuning.small_via.on`, `engine/small_via.rs`): a connection with no way tried with the smallest via the board's rules allow. With squeezing, `core` 62 → 58 and `train` 656 → 606. On JLCPCB's two-layer minimums that's a 0.51 mm via with a 0.15 mm hole, which may cost more.
+- **Left out, a better guide for Maze's search**: 95 open on `core`, 3% more CPU. **Left out, retries that wander**: 86, or 85 with more chance in them, as many boards worse as better.
+- KiCad's check of `core`: 312 open → 272, and 261 with smaller vias. Its rule faults are about as many as before.
+- `baseline.json` written again. Improve on `sizif128` and `ghoul` isn't in it: they ran out of time in the last one too.
+- Found, not fixed: the two rules in `docs/evals.md`, Left for later; `suggest-topo` breaks a spacing rule on `PowerRiser_v2.2`, before this as well.
+- No saved field. Tests: `engine/memory.rs`, `suggest/rip_up.rs`, `tests/small_vias.rs`.

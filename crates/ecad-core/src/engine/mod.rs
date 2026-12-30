@@ -8,12 +8,14 @@ mod best;
 pub mod cost;
 mod demand;
 mod maze;
+mod memory;
 pub(crate) mod neck;
 mod negotiate;
 mod order;
 mod overlap;
 mod reach;
 mod share;
+pub(crate) mod small_via;
 mod stage;
 #[cfg(test)]
 mod tests;
@@ -27,6 +29,7 @@ pub(crate) use maze::{
     blocked_for, board_pitch, find_path, lay_runs, no_vias, runs_of, Steps, Toll, Window, NO_WAY,
 };
 pub use maze::{MazeFinder, MAZE};
+pub use memory::all_remembered;
 pub use negotiate::{negotiate, threads, Ask, Fight, Going, Needed, Rounds, Settled};
 pub use order::{sequencers, BottomFirst, LongestFirst, ShortestFirst};
 pub(crate) use stage::Ready;

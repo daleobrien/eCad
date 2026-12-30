@@ -14,14 +14,15 @@ mod tests;
 pub(crate) use bends::{bends, square_bends};
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use crate::fast_hash::FastMap;
 
 use uuid::Uuid;
 
 use crate::board::{CopperLayer, Track, Via};
-use crate::board_copper::BoardCopper;
-use crate::copper_index::{Clash, CopperIndex, Item, Shape};
+use crate::board_copper::{layer_bit, BoardCopper};
+use crate::copper_index::{Clash, CopperIndex, Item, Marks, Shape, SLACK};
 use crate::footprint::Footprint;
 use crate::geometry::{polygon_contains, segment_distance};
 use crate::geometry::{Geometry, Pt, Rect};
@@ -82,6 +83,10 @@ pub struct Router {
     /// The board's outline, which shaped copper keeps inside
     /// ([`Router::clear_of_edge`]); none for a router made without a board.
     outline: Vec<Pt>,
+    /// The share of its gap a route leaves other nets' tracks and vias
+    /// ([`Router::relaxed`]); 1, but for finding what a stuck connection
+    /// would come too near.
+    relax: f64,
 }
 
 /// Tracks and vias, by id, that a route may squeeze up against: the
@@ -143,6 +148,7 @@ impl Router {
             squeezed: Squeezed::default(),
             held: HashSet::new(),
             outline: Vec::new(),
+            relax: 1.0,
         }
     }
 
@@ -168,6 +174,67 @@ impl Router {
                 vias: vias.clone(),
             },
             ..self.clone()
+        }
+    }
+
+    /// This router leaving other nets' tracks and vias only `share` of the
+    /// gap the rules ask; their pads all of it. What it lays may break the
+    /// rules, so it's only ever for finding what's in the way.
+    pub(crate) fn relaxed(&self, share: f64) -> Router {
+        Router {
+            relax: share,
+            ..self.clone()
+        }
+    }
+
+    /// The share of its gap a route leaves other nets' tracks and vias.
+    pub(crate) fn share(&self) -> f64 {
+        self.relax
+    }
+
+    /// The tracks and vias that `laying`, of a route started on `start`,
+    /// comes nearer than the rules this router keeps, by id.
+    pub(crate) fn too_near(&self, start: Start, laying: &Laying) -> HashSet<Uuid> {
+        let mut near = HashSet::new();
+        let reach = self.limits.widest_gap().max(self.limits.fab.hole_gap);
+        let mut file = |shape: &Shape| match shape.item {
+            Item::Track { track, .. } => drop(near.insert(self.copper.tracks[track].id)),
+            Item::Via(v) => drop(near.insert(self.copper.vias[v].id)),
+            Item::Pad(_) | Item::Keepout(_) => {}
+        };
+        for track in &laying.tracks {
+            let half = track.width / 2.0;
+            for (a, b) in track.segments() {
+                let area = Rect::from_corners(a, b).inset(half + reach);
+                for s in self.index.near(layer_bit(track.layer), area) {
+                    let shape = &self.index.shapes[s];
+                    let has = shape.distance_to_segment(a, b) - half;
+                    if !start.owns(shape) && has < self.needs(start, shape) - SLACK {
+                        file(shape);
+                    }
+                }
+            }
+        }
+        for via in &laying.vias {
+            let radius = via.diameter / 2.0;
+            let area = Rect::from_corners(via.at, via.at).inset(radius + reach);
+            for s in self.index.near(u32::MAX, area) {
+                let shape = &self.index.shapes[s];
+                let needs = self.via_needs(start, shape, radius);
+                let has = shape.distance_to(via.at) - radius;
+                if !start.owns(shape) && needs.is_some_and(|needs| has < needs - SLACK) {
+                    file(shape);
+                }
+            }
+        }
+        near
+    }
+
+    /// The share of its gap a route leaves `shape`.
+    fn share_of(&self, shape: &Shape) -> f64 {
+        match shape.item {
+            Item::Track { .. } | Item::Via(_) => self.relax,
+            Item::Pad(_) | Item::Keepout(_) => 1.0,
         }
     }
 
@@ -273,6 +340,7 @@ impl Router {
             squeezed: Squeezed::default(),
             held: HashSet::new(),
             outline: self.outline.clone(),
+            relax: self.relax,
         }
     }
 
@@ -361,6 +429,13 @@ impl Router {
     /// The copper, filed by where it is.
     pub fn index(&self) -> &CopperIndex {
         &self.index
+    }
+
+    /// The copper, to set beside another board's; none with some of it
+    /// squeezable ([`Router::squeezing`]), which that doesn't tell.
+    pub(crate) fn marks(&self) -> Option<Arc<Marks>> {
+        let Squeezed { tracks, vias } = &self.squeezed;
+        (tracks.is_empty() && vias.is_empty()).then(|| self.index.marks(&self.copper))
     }
 
     /// Each net's rules.
@@ -553,7 +628,7 @@ impl Router {
             Item::Pad(_) if start.owns(shape) && !self.copper.vias_in_pads => 0.0,
             _ if start.owns(shape) => return None,
             _ if self.squeezes(shape) => self.needs(start, shape),
-            _ => self.needs(start, shape).max(via_gap),
+            _ => self.needs(start, shape).max(via_gap * self.share_of(shape)),
         };
         Some(needs.max(self.hole_needs(shape, radius)))
     }
@@ -689,7 +764,7 @@ impl Router {
             return KEEPOUT_ROOM;
         }
         let gap = self.limits.gap_between(start.net, shape.net);
-        match shape.item {
+        let gap = match shape.item {
             Item::Pad(p) if self.copper.pads[p].unplated => gap.max(self.limits.fab.to_bare_hole()),
             Item::Pad(p) if self.copper.pads[p].drill.is_some() => {
                 gap.max(self.limits.fab.hole_track)
@@ -697,9 +772,10 @@ impl Router {
             Item::Via(_) => gap.max(self.limits.fab.via_gap),
             // A track may run up to a keep-out's edge (a hair's room, so
             // that touching it counts as a clash).
-            Item::Keepout(_) => KEEPOUT_ROOM,
+            Item::Keepout(_) => return KEEPOUT_ROOM,
             _ => gap,
-        }
+        };
+        gap * self.share_of(shape)
     }
 
     /// Why `clash` refuses a step.

@@ -12,6 +12,13 @@
 //! turn, one would take room the others need, and wouldn't have room made
 //! for it. So narrow ends never leave more open than none would.
 //!
+//! Going over the best ways last ([`take_up`]), what's near where a
+//! connection got stuck may not be what's in its way. So with
+//! `tuning.rip_up.squeeze` it's first routed leaving other tracks and vias
+//! less than their gap, or none at all, and the routes it then comes too
+//! near are those taken up and laid again round it, all by the real rules
+//! ([`Pass::squeeze`]).
+//!
 //! A connection with no way leaves the board as it was, so where many in a
 //! row have none, the ones after are tried at the same time on threads with
 //! nothing else to do ([`super::run_ahead`]). What's laid doesn't depend on
@@ -26,7 +33,7 @@ use super::{end_pads, grow, joined, plan_connection_in, Pours, Request, Suggesti
 use crate::board::Via;
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
-use crate::engine::neck::may_narrow;
+use crate::engine::small_via::may_give;
 use crate::engine::Needed;
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
@@ -127,7 +134,8 @@ pub(super) fn take_up(
             on = go_on();
         }
     }
-    let ended = on && pass.retry(go_on).is_some();
+    let squeeze = &tuning::current().rip_up.squeeze;
+    let ended = on && pass.squeeze(squeeze, go_on).is_some() && pass.retry(go_on).is_some();
     // In the order they're laid, as one may end at another's via.
     let all = pass.suggestions();
     let laid = pass.order.iter().map(|&i| all[i].clone());
@@ -483,12 +491,116 @@ impl<'a> Pass<'a> {
         let Some(at) = self.failed[i].as_ref().and_then(|w| w.at) else {
             return Some(None);
         };
-        let mut blockers = in_the_way(at, i, &self.nets, &self.laid);
+        let blockers = in_the_way(at, i, &self.nets, &self.laid);
+        self.room_by(i, blockers, None, go_on)
+    }
+
+    /// Try each connection still open by a way that comes nearer other
+    /// tracks and vias than it may (`tuning.rip_up.squeeze`): the routes
+    /// it comes too near are taken up, so that way keeps the real rules, and
+    /// they're laid again round it; undone unless all of them are.
+    /// [`Pass::retry`] takes up what's near where the connection got stuck
+    /// instead, which may not be what's in its way. `go_on` is called after
+    /// each search and try; `None` when that stopped it.
+    fn squeeze(&mut self, shares: &[f64], go_on: &mut dyn FnMut() -> bool) -> Option<()> {
+        let mut taken = 0;
+        for i in 0..self.failed.len() {
+            let mut tried: Vec<Vec<usize>> = Vec::new();
+            for share in shares {
+                if self.failed[i].is_none() || taken >= tuning::current().rip_up.most {
+                    break;
+                }
+                let found = self.squeezed(i, *share);
+                if !go_on() {
+                    return None;
+                }
+                let Some((way, blockers)) = found else {
+                    continue;
+                };
+                if blockers.is_empty() {
+                    // It's clear after all: leaving less room on Maze's grid
+                    // found what pulled tight keeps the rules.
+                    self.run.put(i, &way);
+                    self.laid[i] = Some(way);
+                    self.failed[i] = None;
+                    self.order.push(i);
+                    break;
+                }
+                if tried.contains(&blockers) {
+                    continue;
+                }
+                tried.push(blockers.clone());
+                if let Some(room) = self.room_by(i, blockers, Some(way), go_on)? {
+                    taken += room.up;
+                }
+                if !go_on() {
+                    return None;
+                }
+            }
+        }
+        Some(())
+    }
+
+    /// A way for `i` leaving other tracks and vias only `share` of their
+    /// gap, and the routes of this run it comes too near.
+    fn squeezed(&mut self, i: usize, share: f64) -> Option<(Laying, Vec<usize>)> {
+        let real = self.run.router.take()?;
+        let laid = self.laid.iter().flatten();
+        let gone: HashSet<Uuid> = laid
+            .flat_map(|l| {
+                let tracks = l.tracks.iter().map(|t| t.id);
+                tracks.chain(l.vias.iter().map(|v| v.id))
+            })
+            .collect();
+        let nearer = if share > 0.0 {
+            real.relaxed(share)
+        } else {
+            let mut bare = real.without(&gone, None);
+            bare.refile();
+            bare
+        };
+        self.run.router = Some(nearer);
+        let way = self.run.with_pours(|run, pours| run.plan(i, pours));
+        let near = way.ok().and_then(|way| {
+            let request = self.run.request(i);
+            let pad = end_pads(real.copper(), request.from, request.to).0?;
+            let mut ids = real.too_near(real.start_of(pad), &way);
+            let mut blockers = Vec::new();
+            for (j, laid) in self.laid.iter().enumerate() {
+                let Some(laid) = laid else { continue };
+                let tracks = laid.tracks.iter().map(|t| t.id);
+                let mut near = false;
+                for id in tracks.chain(laid.vias.iter().map(|v| v.id)) {
+                    near |= ids.remove(&id);
+                }
+                if near {
+                    blockers.push(j);
+                }
+            }
+            // What's left of them was on the board before this run.
+            ids.is_empty().then_some((way, blockers))
+        });
+        self.run.router = Some(real);
+        near
+    }
+
+    /// Try to route `i`, by `way` if it's given, with the routes `blockers`
+    /// taken up; undone unless all of it routes again.
+    /// `Some(None)` when they can't be taken up, `None` when `go_on` stopped
+    /// it.
+    #[allow(clippy::option_option)]
+    fn room_by(
+        &mut self,
+        i: usize,
+        mut blockers: Vec<usize>,
+        way: Option<Laying>,
+        go_on: &mut dyn FnMut() -> bool,
+    ) -> Option<Option<Room>> {
         let laid: Vec<_> = self.laid.iter().map(Option::as_ref).collect();
         let leaning = leaning(&blockers, &self.nets, &laid);
         // One that pushed copper aside can't be taken up.
         let stays = |j: &usize| laid[*j].is_some_and(|l| !l.shoved.is_empty());
-        if blockers.is_empty() || leaning.iter().any(stays) {
+        if blockers.is_empty() || blockers.iter().chain(&leaning).any(stays) {
             return Some(None);
         }
         blockers.extend(leaning);
@@ -518,7 +630,14 @@ impl<'a> Pass<'a> {
             why: None,
             steps: 0,
         };
-        match self.run.route(i) {
+        let routed = match way {
+            Some(way) => {
+                self.run.put(i, &way);
+                Ok(way)
+            }
+            None => self.run.route(i),
+        };
+        match routed {
             Ok(laying) => self.laid[i] = Some(laying),
             Err(why) => {
                 room.won = false;
@@ -565,7 +684,7 @@ impl<'a> Pass<'a> {
             let router = self.run.router.as_ref();
             let may = |i: &usize| {
                 let net = self.nets[*i].filter(|_| self.failed[*i].is_some());
-                let narrows = |net| router.is_some_and(|r| may_narrow(r.limits(), net));
+                let narrows = |net| router.is_some_and(|r| may_give(r.limits(), net));
                 net.is_some_and(narrows)
             };
             let left: Vec<usize> = (i..n).filter(may).collect();
@@ -862,6 +981,7 @@ mod tests {
     use crate::connections::Connections;
     use crate::engine::MAZE;
     use crate::footprints::for_board;
+    use crate::suggest::candidates::Judge;
     use crate::trim::clear_tracks_and_vias;
 
     /// A sample board with no tracks and one layer of copper, too few for
@@ -941,6 +1061,49 @@ mod tests {
         assert_eq!(run(3, usize::MAX), alone);
         for most in [2, wanted.len() + 1, alone.1 - 1] {
             assert_eq!(run(3, most), run(0, most), "stopped after {most}");
+        }
+    }
+
+    /// What squeezing by lays keeps the real rules, loses nothing laid, and
+    /// is the same when made again; stopped anywhere, too.
+    #[test]
+    fn squeezing_by_makes_room_and_breaks_no_rule() {
+        let (drawing, footprints) = too_full();
+        let netlist = Netlist::new(&drawing);
+        let copper = BoardCopper::new(&drawing, &footprints);
+        let wanted = Connections::pairs(&Connections::new(&copper).list);
+        let steer = Steer::default().with_engine(Some(&MAZE));
+        let run = |shares: &[f64], most: usize| {
+            let mut pass =
+                Pass::first(&drawing, &footprints, &netlist, &wanted, steer, &mut |_| {
+                    true
+                })
+                .expect("not stopped");
+            let mut steps = 0;
+            pass.squeeze(shares, &mut || {
+                steps += 1;
+                steps < most
+            });
+            // In the order they're laid.
+            let all = pass.suggestions();
+            let laid: Vec<Suggestion> = pass.order.iter().map(|&i| all[i].clone()).collect();
+            assert!(laid.iter().all(|s| s.result.is_ok()));
+            (laid, steps)
+        };
+        let clashes = |laid: &[Suggestion]| {
+            let mut judge = Judge::new(&drawing, &footprints);
+            judge.score("", laid.to_vec()).clashes
+        };
+        let (plain, none) = run(&[], usize::MAX);
+        assert_eq!(none, 0);
+        let (more, steps) = run(&[0.8, 0.6, 0.0], usize::MAX);
+        assert!(more.len() > plain.len(), "{} laid", more.len());
+        assert_eq!((clashes(&plain), clashes(&more)), (0, 0));
+        assert_eq!(told(&run(&[0.8, 0.6, 0.0], usize::MAX).0), told(&more));
+        for most in [1, steps / 2, steps - 1] {
+            let (part, _) = run(&[0.8, 0.6, 0.0], most);
+            assert!(part.len() >= plain.len() && part.len() <= more.len());
+            assert_eq!(clashes(&part), 0);
         }
     }
 }

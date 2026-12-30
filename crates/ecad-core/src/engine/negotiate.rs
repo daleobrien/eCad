@@ -11,7 +11,7 @@
 //! laid afterwards ([`crate::suggest::suggest_negotiated`]).
 
 use super::maze::{blocked_for, find_path, no_vias, runs_of, Steps, Toll, Window, NO_WAY};
-use super::neck::may_narrow;
+use super::small_via::may_give;
 use super::stage::Aim;
 use super::{Job, Run};
 use crate::geometry::{Geometry, Pt};
@@ -923,7 +923,7 @@ impl<'a> Talks<'a> {
     /// How many lanes have no way at all. One that may have narrow ends
     /// can still be routed, by the laying.
     fn never(&self) -> usize {
-        let narrows = |lane: &Lane| lane.net.is_some_and(|net| may_narrow(self.limits, net));
+        let narrows = |lane: &Lane| lane.net.is_some_and(|net| may_give(self.limits, net));
         let out = self.lanes.iter().filter(|l| l.out.is_some());
         out.filter(|l| !narrows(l)).count()
     }

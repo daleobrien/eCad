@@ -108,6 +108,22 @@ pub(crate) fn via_drill(fab: &FabLimits) -> f64 {
     NEW_VIA.1.max(fab.drill)
 }
 
+/// The smallest via the board's rules allow (diameter and drill), where
+/// that's smaller than `usual`: its hole as big as that leaves room for.
+/// Other copper is `gap` from it, so where that and the least ring leave the
+/// hole nearer than the board keeps copper from holes
+/// ([`FabLimits::bare_hole`]), its ring is wider. `None` too where the board has no minimums to go by.
+pub(crate) fn smallest_via(fab: &FabLimits, gap: f64, usual: (f64, f64)) -> Option<(f64, f64)> {
+    if fab.via_diameter <= 0.0 || fab.drill <= 0.0 {
+        return None;
+    }
+    let to_hole = fab.bare_hole.unwrap_or(0.0) - gap.max(fab.via_gap);
+    let ring = fab.ring.max(to_hole);
+    let diameter = fab.via_diameter.max(fab.drill + 2.0 * ring);
+    let drill = usual.1.min(diameter - 2.0 * ring);
+    (diameter < usual.0 - 1e-6).then_some((diameter, drill.max(fab.drill)))
+}
+
 /// A fab's minimums, in millimetres.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

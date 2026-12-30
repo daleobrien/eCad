@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::board::{Track, Via};
 use crate::connections::End;
 use crate::copper_index::Item;
-use crate::engine::neck::may_narrow;
+use crate::engine::small_via::may_give;
 use crate::engine::{self, board_pitch, Ask, Going, Job, Run, Settled, MAZE};
 use crate::footprint::Footprint;
 use crate::geometry::Pt;
@@ -145,7 +145,7 @@ pub(super) fn negotiated_while(
     let narrows = |k: usize| {
         let (from, _) = end_pads(board.copper(), requests[k].from, requests[k].to);
         from.and_then(|pad| board.copper().pads[pad].net)
-            .is_some_and(|net| may_narrow(board.limits(), net))
+            .is_some_and(|net| may_give(board.limits(), net))
     };
     let narrows: Vec<bool> = (0..n).map(narrows).collect();
     let stuck = (0..n)

@@ -30,18 +30,19 @@ fn on_near_face(placement: &BoardPlacement, back: bool, from_below: bool) -> boo
 }
 
 /// Draw `footprint`'s drawing on the layers `shown`: what lands on the face
-/// being looked at when `near_face`, else what lands on the other.
+/// being looked at when `near_face`, else what lands on the other. Only its
+/// silkscreen when `silk`, else all but that.
 pub(crate) fn draw_footprint_graphics(
     footprint: &Footprint,
     placement: &BoardPlacement,
     bs: BoardToSheet<'_>,
-    (shown, near_face): (&LayerView, bool),
+    (shown, near_face, silk): (&LayerView, bool, bool),
     view: &View,
     window: &mut Window,
 ) {
     for graphic in &footprint.graphics {
         let near = on_near_face(placement, graphic.back, bs.seen_from_below());
-        if near != near_face {
+        if near != near_face || (graphic.layer == FootprintLayer::Silk) != silk {
             continue;
         }
         let landed = landing_layer(placement, graphic.layer, graphic.back);
@@ -57,16 +58,14 @@ pub(crate) fn draw_footprint_graphics(
 /// its drawing, with the part's reference and value. Returns whether the
 /// reference is on the silkscreen of either face; if not, the caller puts
 /// it in the middle.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_footprint_texts(
     footprint: &Footprint,
     placement: &BoardPlacement,
     labels: Option<&(String, String)>,
     bs: BoardToSheet<'_>,
-    (shown, near_face): (&LayerView, bool),
+    (shown, near_face, silk): (&LayerView, bool, bool),
     view: &View,
     window: &mut Window,
-    _cx: &mut App,
 ) -> bool {
     let mut reference_drawn = false;
     for text in &footprint.texts {
@@ -81,7 +80,7 @@ pub(crate) fn draw_footprint_texts(
             reference_drawn = true;
         }
         let near = on_near_face(placement, text.back, bs.seen_from_below());
-        if near != near_face {
+        if near != near_face || (text.layer == FootprintLayer::Silk) != silk {
             continue;
         }
         let bottom = placement.is_bottom() != text.back;

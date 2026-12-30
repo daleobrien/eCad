@@ -1668,3 +1668,11 @@ Entries up to 2026-12-19 are in
 - Where the rules allow none smaller it shows as usual, and clicking it changes nothing.
 - The eval and the server are as before: off unless asked for.
 - No saved field. Tests: `route_choice.rs`, `route_button/tests.rs`.
+
+### 2026-12-30 — No silkscreen on bare copper
+
+- The silkscreen files had whatever the footprints draw, over pads too, and left the fab to clip it. Now the solder mask's openings, each at its own size, are cleared from each face's silkscreen (`GerberWriter::clear_pads`, `mask_openings` in `gerber/manufacturing.rs`). Pads the mask covers, and vias, which it always covers, are still printed on.
+- A hole in an opening (a notched pad's) is cleared as well: filling it again would print where nothing was drawn.
+- The board view paints every part's silkscreen under all the bare pads (`draw_silk`, `draw_pads` in `render/board.rs`). Text, and a later part's outline, used to go over them. It stops at the pad's edge, not the opening's, 0.05 mm out.
+- Design Check's Silkscreen on pads still warns, as part of the drawing goes missing, but not for pads the mask covers.
+- No saved field. Tests: `gerber/mod.rs`, `tests/dfm.rs`.

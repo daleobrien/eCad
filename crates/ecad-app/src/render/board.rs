@@ -569,8 +569,6 @@ fn draw_parts(
     cx: &mut App,
 ) {
     let board = bs.board;
-    let copper = board.layers();
-    let holes = overlay.shown.shows(BoardLayer::Holes);
     for placement in far_face_first(&board.placements, bs.seen_from_below()) {
         let picked =
             overlay.selection.contains(&placement.id) || overlay.linked.contains(&placement.id);
@@ -596,43 +594,43 @@ fn draw_parts(
         // Not fitted in the variant chosen: its pads faded, its drawing
         // left out, a faint box round it.
         let unfitted = overlay.unfitted.contains(&placement.id);
-        let shown = (overlay.shown, near_face);
         if !unfitted {
+            let shown = (overlay.shown, near_face, false);
             draw_footprint_graphics(footprint, placement, bs, shown, view, window);
         } else if near_face {
             stroke_rect_model(view, halo, 1.0, pick_color(0.3), window);
         }
-        for pad in &footprint.pads {
-            let through = pad.unplated || pad.drill.is_some();
-            let near = through || pad.on_bottom(placement) == bs.seen_from_below();
-            if near != near_face {
-                continue;
-            }
-            if pad.unplated {
-                if let Some(drill) = pad.drill.filter(|_| holes) {
-                    draw_hole(
-                        view.sp(bs.pt(placement.world(pad.hole_center()))),
-                        view.len(drill * board.scale / 2.0),
-                        window,
-                    );
-                }
-                continue;
-            }
-            let Some(alpha) = pad_alpha(pad, pad.on_bottom(placement), &copper, overlay.shown)
-            else {
-                continue;
-            };
-            let alpha = if unfitted { alpha * 0.25 } else { alpha };
-            let color = faded(
-                bs.layer_pad(pad.on_bottom(placement), pad.drill.is_some(), overlay.shown),
-                alpha,
-            );
-            let on_board = |p: Pt| bs.pt(placement.world(p));
-            fill_pad(pad, &on_board, board.scale, color, view, window);
-            if holes {
-                draw_pad_hole(pad, placement, bs, view, window);
-            }
-        }
+        draw_pads(
+            view,
+            footprint,
+            placement,
+            (bs, near_face),
+            true,
+            overlay,
+            window,
+        );
+    }
+    // Silkscreen isn't printed on bare copper, so every part's is under all
+    // the pads the solder mask leaves open, and over those it covers.
+    let placed = || {
+        far_face_first(&board.placements, bs.seen_from_below())
+            .filter_map(|p| Some((p, footprints.get(&p.footprint)?)))
+    };
+    for (placement, footprint) in placed() {
+        let label = labels.get(&placement.part);
+        let face = (bs, near_face);
+        draw_silk(view, footprint, placement, label, face, overlay, window);
+    }
+    for (placement, footprint) in placed() {
+        draw_pads(
+            view,
+            footprint,
+            placement,
+            (bs, near_face),
+            false,
+            overlay,
+            window,
+        );
         // The picked pad's net: a ring round each of its pads.
         for (index, pad) in footprint.pads.iter().enumerate() {
             let key = (placement.id, index);
@@ -649,33 +647,93 @@ fn draw_parts(
             let width = if overlay.pad == Some(key) { 3.0 } else { 1.75 };
             stroke_poly(&ring, true, width, NET_LIT_BOARD, view, window);
         }
+        let label = labels.get(&placement.part);
+        let shown = (overlay.shown, near_face, false);
+        draw_footprint_texts(footprint, placement, label, bs, shown, view, window);
+    }
+}
 
-        let part_labels = labels.get(&placement.part);
-        let placed = draw_footprint_texts(
-            footprint,
-            placement,
-            part_labels,
-            bs,
-            shown,
-            view,
-            window,
-            cx,
+/// A part's silkscreen on one face: its footprint's drawing (left out of a
+/// part not fitted) and text, and its reference in the middle if the
+/// footprint places none.
+fn draw_silk(
+    view: &View,
+    footprint: &Footprint,
+    placement: &BoardPlacement,
+    label: Option<&(String, String)>,
+    (bs, near_face): (BoardToSheet<'_>, bool),
+    overlay: &BoardOverlay,
+    window: &mut Window,
+) {
+    let shown = (overlay.shown, near_face, true);
+    if !overlay.unfitted.contains(&placement.id) {
+        draw_footprint_graphics(footprint, placement, bs, shown, view, window);
+    }
+    let named = draw_footprint_texts(footprint, placement, label, bs, shown, view, window);
+    let near = placement.is_bottom() == bs.seen_from_below();
+    let silk = BoardLayer::of_drawing(FootprintLayer::Silk, placement.is_bottom());
+    let (Some((reference, _)), Some(alpha)) = (
+        label.filter(|_| !named && near == near_face),
+        overlay.shown.alpha(silk),
+    ) else {
+        return;
+    };
+    let world = footprint.placed_bounds(placement);
+    let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
+    let ink = faded(
+        bs.layer_drawing(FootprintLayer::Silk, near, overlay.shown),
+        alpha,
+    );
+    let face = (size_mm, placement.is_bottom());
+    draw_board_text(reference, world.center(), face, ink, bs, view, window);
+}
+
+/// A part's pads on one face, with their holes: those the solder mask
+/// covers, or the rest, bare holes among them.
+fn draw_pads(
+    view: &View,
+    footprint: &Footprint,
+    placement: &BoardPlacement,
+    (bs, near_face): (BoardToSheet<'_>, bool),
+    covered: bool,
+    overlay: &BoardOverlay,
+    window: &mut Window,
+) {
+    let board = bs.board;
+    let copper = board.layers();
+    let holes = overlay.shown.shows(BoardLayer::Holes);
+    let unfitted = overlay.unfitted.contains(&placement.id);
+    for pad in &footprint.pads {
+        if (pad.no_mask && !pad.unplated) != covered {
+            continue;
+        }
+        let through = pad.unplated || pad.drill.is_some();
+        let near = through || pad.on_bottom(placement) == bs.seen_from_below();
+        if near != near_face {
+            continue;
+        }
+        if pad.unplated {
+            if let Some(drill) = pad.drill.filter(|_| holes) {
+                draw_hole(
+                    view.sp(bs.pt(placement.world(pad.hole_center()))),
+                    view.len(drill * board.scale / 2.0),
+                    window,
+                );
+            }
+            continue;
+        }
+        let Some(alpha) = pad_alpha(pad, pad.on_bottom(placement), &copper, overlay.shown) else {
+            continue;
+        };
+        let alpha = if unfitted { alpha * 0.25 } else { alpha };
+        let color = faded(
+            bs.layer_pad(pad.on_bottom(placement), pad.drill.is_some(), overlay.shown),
+            alpha,
         );
-        let near = placement.is_bottom() == bs.seen_from_below();
-        let silk = BoardLayer::of_drawing(FootprintLayer::Silk, placement.is_bottom());
-        let silk_alpha = overlay.shown.alpha(silk);
-        if let (Some((reference, _)), Some(alpha)) = (
-            part_labels.filter(|_| !placed && near == near_face),
-            silk_alpha,
-        ) {
-            let center = world.center();
-            let size_mm = (world.w.min(world.h) * 0.45).clamp(0.8, 1.5);
-            let ink = faded(
-                bs.layer_drawing(FootprintLayer::Silk, near, overlay.shown),
-                alpha,
-            );
-            let face = (size_mm, placement.is_bottom());
-            draw_board_text(reference, center, face, ink, bs, view, window);
+        let on_board = |p: Pt| bs.pt(placement.world(p));
+        fill_pad(pad, &on_board, board.scale, color, view, window);
+        if holes {
+            draw_pad_hole(pad, placement, bs, view, window);
         }
     }
 }

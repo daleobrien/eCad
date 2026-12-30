@@ -12,6 +12,19 @@ pub(crate) struct BomLine {
     refs: Vec<String>,
 }
 
+/// The pads the solder mask leaves open on the face `layer` is on, and how
+/// far each opening reaches past its pad.
+fn mask_openings(
+    copper: &BoardCopper,
+    layer: CopperLayer,
+) -> impl Iterator<Item = (&PadSite, f64)> {
+    copper
+        .pads
+        .iter()
+        .filter(move |site| site.has_layer(layer) || site.unplated)
+        .filter_map(|site| Some((site, site.mask_grow?)))
+}
+
 /// Build the manufacturing files for the drawing's board, named after `name`.
 pub fn manufacturing(
     drawing: &Drawing,
@@ -86,12 +99,8 @@ pub fn manufacturing(
         (CopperLayer::Bottom, "B_Mask", "Soldermask,Bot"),
     ] {
         let mut g = GerberWriter::new(function, true);
-        for site in &copper.pads {
-            if let Some(grow) = site.mask_grow {
-                if site.has_layer(layer) || site.unplated {
-                    g.pad(site, grow);
-                }
-            }
+        for (site, grow) in mask_openings(&copper, layer) {
+            g.pad(site, grow);
         }
         files.push((format!("{name}-{file}.gbr"), g.text()));
     }
@@ -184,6 +193,15 @@ pub fn manufacturing(
             let b = footprint.placed_bounds(placement);
             let size = (b.w.min(b.h) * 0.45).clamp(0.8, 1.5);
             silk(reference, size, b.center(), placement.is_bottom());
+        }
+    }
+    // None of it on bare copper: the mask's openings are cleared from it.
+    for (silk, layer) in [
+        (&mut top_silk, CopperLayer::Top),
+        (&mut bottom_silk, CopperLayer::Bottom),
+    ] {
+        if !silk.is_empty() {
+            silk.clear_pads(mask_openings(&copper, layer));
         }
     }
     files.push((format!("{name}-F_SilkS.gbr"), top_silk.text()));

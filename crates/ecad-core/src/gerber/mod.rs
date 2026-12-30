@@ -5,7 +5,8 @@
 //! Silkscreen text (the footprints' own, as the board view shows it) is
 //! drawn with a stroke font (`font.rs`), mirrored on the bottom face. Its
 //! curves, circles, arcs and the corners of round-cornered pads are true
-//! arcs (`path.rs`), as are a board's rounded track corners.
+//! arcs (`path.rs`), as are a board's rounded track corners. None of it is
+//! printed where the solder mask is open, on bare copper.
 
 mod font;
 mod glyphs;
@@ -273,6 +274,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn silk_is_cleared_where_the_mask_is_open() {
+        let line = Primitive::new(
+            PrimitiveKind::Line,
+            vec![Pt::new(-6.0, 0.0), Pt::new(6.0, 0.0)],
+        );
+        let mut footprint = sample_footprint();
+        footprint.graphics.push(crate::board::FootprintGraphic {
+            layer: FootprintLayer::Silk,
+            item: line,
+            back: false,
+        });
+        // Covered by the mask, so printed on.
+        footprint.pads[3].no_mask = true;
+        // A notch in the middle of a pad, which is a hole in its opening.
+        footprint.pads[1].cuts = vec![crate::footprint::PadCut {
+            at: Pt::ORIGIN,
+            radius: 0.2,
+        }];
+        let footprints = HashMap::from([("TEST".to_string(), footprint)]);
+        let output = manufacturing(&sample_drawing(), &footprints, "test").expect("output");
+        let file = |name: &str| &output.files.iter().find(|(n, _)| n == name).unwrap().1;
+        let (drawn, cleared) = file("test-F_SilkS.gbr")
+            .split_once("%LPC*%")
+            .expect("pads cleared");
+        assert!(drawn.contains("X4000000Y10000000D02*"), "{drawn}");
+        // Pads 1 and 3 and the mounting hole flashed, pad 2 a region.
+        assert_eq!(cleared.matches("D03*").count(), 3, "{cleared}");
+        assert_eq!(cleared.matches("G36*").count(), 1, "{cleared}");
+        assert!(cleared.contains("X9000000Y10000000D03*"));
+        assert!(!cleared.contains("X5000000Y10000000D03*"));
+        // Nothing is drawn again once clearing starts.
+        assert!(cleared.ends_with("%LPD*%\nM02*\n"), "{cleared}");
+        assert_eq!(cleared.matches("%LPD*%").count(), 1);
+        // The openings are the mask's own size.
+        assert!(file("test-F_SilkS.gbr").contains("R,1.100000X0.700000"));
+        assert!(file("test-F_Mask.gbr").contains("R,1.100000X0.700000"));
+    }
+
     /// Follows the drawn arcs in `text`: each one's start, end, centre and
     /// whether it turns anticlockwise, in millimetres.
     fn arcs(text: &str) -> Vec<(Pt, Pt, Pt, bool)> {
@@ -341,7 +381,8 @@ mod tests {
             };
             let text = &output.files.iter().find(|(n, _)| n == name).unwrap().1;
             assert!(text.find("G75*") < text.find("G03*").or(text.find("G02*")));
-            let drawn = arcs(text);
+            // What's drawn, before the pads are cleared from it.
+            let drawn = arcs(text.split("%LPC*%").next().unwrap());
             // The arc, and the circle in two halves.
             assert_eq!(drawn.len(), 3, "{text}");
             let near = |a: Pt, b: Pt| a.distance(b) < 2e-6;

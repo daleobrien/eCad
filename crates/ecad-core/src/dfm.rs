@@ -266,6 +266,8 @@ fn silk_on_pads(
     copper: &BoardCopper,
     footprints: &HashMap<String, Footprint>,
 ) -> Vec<Problem> {
+    // One the mask covers can be printed on.
+    let bare = |pad: &PadSite, bottom| pad_on(pad, bottom) && pad.mask_grow.is_some();
     let mut out = Vec::new();
     for placement in &board.placements {
         let Some(footprint) = footprints.get(&placement.footprint) else {
@@ -290,7 +292,7 @@ fn silk_on_pads(
             if let Some(edge) = crate::gerber::silk_fill(&graphic.item) {
                 let edge = edge.placed(|p| placement.world(p)).flat();
                 crossed.extend(copper.pads.iter().enumerate().filter_map(|(i, pad)| {
-                    (pad_on(pad, bottom) && polygon_contains(&edge, pad.center)).then_some(i)
+                    (bare(pad, bottom) && polygon_contains(&edge, pad.center)).then_some(i)
                 }));
             }
             for run in styled_polylines(&graphic.item, 24) {
@@ -298,7 +300,7 @@ fn silk_on_pads(
                 for s in pts.windows(2) {
                     for (i, pad) in copper.pads.iter().enumerate() {
                         if !crossed.contains(&i)
-                            && pad_on(pad, bottom)
+                            && bare(pad, bottom)
                             && pad.distance_to_segment(s[0], s[1]) < half - 1e-6
                         {
                             crossed.insert(i);

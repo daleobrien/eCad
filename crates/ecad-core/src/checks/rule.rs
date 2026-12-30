@@ -190,8 +190,8 @@ impl Rule {
                  not etch cleanly, or peel off and short something."
             }
             Self::SilkOnPad => {
-                "Silkscreen over a pad is clipped by the fab, or gets in the \
-                 way of the solder."
+                "Silkscreen isn't printed on a pad's bare copper, so part of \
+                 this drawing will be missing."
             }
             Self::NearEdge => {
                 "Copper closer to the board's edge than the fab allows may be \

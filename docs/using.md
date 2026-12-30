@@ -531,7 +531,8 @@ fab profile):
 - **Slivers:** a piece of a pour thinner than the fab's narrowest track.
 - **Silkscreen on pads:** a footprint's silkscreen running over pads on its
   face, its own or another part's (one warning per part whose pads it
-  crosses, listing them).
+  crosses, listing them). It isn't printed there, so part of the drawing
+  will be missing. Pads the solder mask covers don't count.
 - **Copper near the edge:** a track, pad or via closer to the board's
   outline than the fab's edge clearance (0.2 mm at JLCPCB, 0.25 mm at
   PCBWay, or the board's own for a custom fab).
@@ -1019,7 +1020,8 @@ Under **File ▸ Export**:
   the pours exactly as filled), solder mask, paste, silkscreen (outlines
   and the footprints' text, as the board view shows it, mirrored on the
   bottom) and board edge; an Excellon drill file; positions and BOM
-  CSVs; and a fabrication note. Circles and arcs on the silkscreen, and the
+  CSVs; and a fabrication note. Silkscreen is left off wherever the solder
+  mask is open, so none is printed on a pad's bare copper. Circles and arcs on the silkscreen, and the
   corners of round-cornered pads, are true arcs rather than short lines, and
   filled shapes are filled. The BOM gives the LCSC numbers JLCPCB orders by:
   a part's own **LCSC** number if it has one, or else one eCad knows for a
@@ -1063,6 +1065,8 @@ the same control: a grey strip with the chosen option raised in white.
   to look from above. It only changes the view, not the board. The colours
   turn over with it, so the face you're looking at is always red;
   **From below** in the View card has each layer keep its own instead.
+- Silkscreen goes under the pads the solder mask leaves bare, any part's, as
+  it isn't printed on them.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
   face you're looking at, fainter on the far one. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The

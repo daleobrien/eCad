@@ -12,6 +12,8 @@ pub(crate) struct GerberWriter {
     motion: &'static str,
     function: String,
     polarity: &'static str,
+    /// Pads are being cleared from what's drawn, not drawn.
+    clearing: bool,
 }
 
 impl GerberWriter {
@@ -24,6 +26,7 @@ impl GerberWriter {
             motion: "G01",
             function: function.into(),
             polarity: if negative { "Negative" } else { "Positive" },
+            clearing: false,
         }
     }
 
@@ -142,6 +145,22 @@ impl GerberWriter {
             .push(if on { "%LPC*%" } else { "%LPD*%" }.to_string());
     }
 
+    /// Whether nothing has been drawn.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.body.is_empty()
+    }
+
+    /// Clears `pads`, each grown as given, from all that's drawn so far.
+    pub(crate) fn clear_pads<'a>(&mut self, pads: impl Iterator<Item = (&'a PadSite, f64)>) {
+        self.clear(true);
+        self.clearing = true;
+        for (site, grow) in pads {
+            self.pad(site, grow);
+        }
+        self.clearing = false;
+        self.clear(false);
+    }
+
     /// A pad, grown by `grow` on every side (mask openings and fill gaps).
     pub(crate) fn pad(&mut self, site: &PadSite, grow: f64) {
         if !site.cuts.is_empty() || !site.polygon.is_empty() {
@@ -245,7 +264,8 @@ impl GerberWriter {
     }
 
     /// Filled shapes (an outline then its holes each) as regions, the holes
-    /// cleared.
+    /// cleared. While clearing pads the holes go too: filling them again
+    /// would draw where nothing was.
     fn shapes(&mut self, shapes: Vec<Vec<Vec<Pt>>>) {
         for shape in shapes {
             let mut contours = shape.iter();
@@ -253,7 +273,7 @@ impl GerberWriter {
                 self.region(outer);
             }
             let holes: Vec<&Vec<Pt>> = contours.collect();
-            if !holes.is_empty() {
+            if !holes.is_empty() && !self.clearing {
                 self.clear(true);
                 for hole in holes {
                     self.region(hole);

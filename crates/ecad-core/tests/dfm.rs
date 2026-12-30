@@ -221,6 +221,12 @@ fn silkscreen_over_a_pad_is_found() {
         of(Rule::SilkOnPad, &found(&d, &f, None)),
         ["R1's silkscreen runs over its pad 1"]
     );
+    // Covered by the solder mask, the pad is printed on like the rest.
+    let mut masked = f.clone();
+    for footprint in masked.values_mut() {
+        footprint.pads.iter_mut().for_each(|pad| pad.no_mask = true);
+    }
+    assert!(of(Rule::SilkOnPad, &found(&d, &masked, None)).is_empty());
     // Clear of the pad: nothing.
     let (d, f) = drawing(
         m,

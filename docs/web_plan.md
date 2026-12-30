@@ -185,7 +185,7 @@ Two ways. Try the first for no more than a day or two, then judge.
 | keys | 182 | 10.3 s | 13.8 s | |
 
 - [x] The site must send `Cross-Origin-Opener-Policy: same-origin` and
-  `Cross-Origin-Embedder-Policy: require-corp`, as `web/serve.py` does. Without
+  `Cross-Origin-Embedder-Policy: require-corp`, as `ecad-package serve` does. Without
   them the page says so. In a browser without `Atomics.waitAsync` GPUI has one
   thread, so the page warns that a run will hold it (pi5 took 5.9 s).
 - **Gate:** 20 minutes of use and ten Route runs in each browser with no

@@ -1,5 +1,5 @@
 # Cloudflare's headers for the site. The first two give the page the shared
-# memory eCad's threads need, as web/serve.py does on this computer.
+# memory eCad's threads need, as ecad-package serve does on this computer.
 /*
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp

@@ -68,7 +68,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `build/web`, `make serve-web` serves it (`docs/web_plan.md`). There, use
   `web_time::Instant`, not `std`'s; share work out with `threads::Team`
   (`ecad-core`), never `std::thread`, and take a lock the page's thread also
-  takes with `threads::lock`. `serve.py` sends the headers threads need, and `_headers` does on
+  takes with `threads::lock`. `ecad-package serve` sends the headers threads need, and `_headers` does on
   Cloudflare; `make deploy-web` publishes `build/site` (`wrangler.jsonc`, W6). In
   `ecad-app`, `workers.rs`, `allocator.rs`, `hypot.rs` and `web_page.rs` (the page's
   files, dialogs and crashes, with `web/files.js`) are only for the web. Read and write files
@@ -83,7 +83,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
 - `crates/ecad-package/` — packs a Linux build for `make linux` (`linux.rs`), with the
-  `.desktop` file, file types and `install.sh` in `Resources/linux/`.
+  `.desktop` file, file types and `install.sh` in `Resources/linux/`; and for the web, `library` packs `Library/` into one file,
+  `site` names the site's files after their contents and `serve` serves the build here.
 - `Library/` — parts (`.ecadpart`), footprints in folders in `Library/Footprints`, found by name alone (`footprints.rs`), so no two share one; what isn't ours is in
   `LICENSES.md`. `ecad-core/tests/starter_library.rs` checks them all. `library_update.rs`
   (`ecad-app`) brings the user's own library up to date from it, as `starter_library/` (`ecad-core`) works out.

@@ -125,7 +125,7 @@ web: ## Build eCad for the browser into build/web
 	@echo "Built $(WEB). Serve it (make serve-web) and open it in a browser."
 
 serve-web: web ## Build eCad for the browser and serve it at localhost:8000 (WEB_PORT=)
-	python3 web/serve.py $(WEB) $(WEB_PORT)
+	$(RUSTUP_CARGO) run -q -p ecad-package -- serve $(WEB) $(WEB_PORT)
 
 # What Cloudflare serves: build/web with files named after their contents.
 site: web ## Build the website into build/site

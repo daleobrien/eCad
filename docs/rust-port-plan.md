@@ -1701,3 +1701,11 @@ Entries up to 2026-12-19 are in
 - `BoardPlacement::shown_text` says what a footprint's text shows on a part, for the board view, the Gerbers and the examples' pictures. `reference_spots` gives a part with its reference hidden no spot.
 - Saved as placements' `hide_reference` and `hide_value`: drawing revision 10.
 - Tests: `gerber/mod.rs`, `edit_tests.rs`, `tests/format.rs`.
+
+### 2026-12-30 — A film of clearing and routing a board
+
+- `make record-routing` films the app on a copy of 36Keys: the whole sheet, a zoom into the board, Delete All Tracks and Vias, then Route (`scripts/record_routing.swift`). It works the real mouse and keys, so the app it's run from needs Screen Recording and Accessibility, and it stops if another app comes to the front.
+- eCad runs with a home folder of its own there, so the user's settings and recent files aren't touched. Routing is over when nothing new has been drawn for 4 s.
+- `scripts/record_routing.mjs` films the web version in a Chrome with no window, needing no permissions. The same run took about 28% longer there (20.8 s to 16.2 s, on a busy Mac).
+- Found and not fixed: in a browser, a press on the question's buttons (`prompt.rs`) reaches the board under it too, and can pick up a part. Linux draws the same question. The web script works round it.
+- No saved field. No tests: both scripts are run by hand.

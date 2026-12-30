@@ -27,6 +27,11 @@ release: ## Build release: cargo build --release
 run: ## Build and run the app (make run FILE=drawing.ecad to open one)
 	cargo run -p ecad-app -- $(FILE)
 
+.PHONY: record-routing
+OUT ?= build/routing.mp4
+record-routing: release ## Film eCad clearing and routing a board (FILE= OUT= STOP=route|improve|combine)
+	swift scripts/record_routing.swift "$(BIN)" "$(or $(FILE),$(HOME)/Documents/36Keys-2-layer.ecad)" "$(OUT)"
+
 test: ## Run tests
 	cargo test --workspace
 

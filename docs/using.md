@@ -1247,6 +1247,11 @@ the same control: a grey strip with the chosen option raised in white.
   footprint) and it's drawn properly.
 - Click a footprint to select it; drag to place it in 0.5 mm steps (**⌥** for
   0.1 mm); **R** rotates, **F** flips it to the other side, and the arrows nudge.
+- **Any angle.** A footprint selected on its own has a round handle below it. Drag the
+  handle round to turn the footprint, in steps of 15° (**⌥** for 1°), with the angle
+  shown beside the pointer. The routes it carries follow when you let go. For
+  finer still, type the angle in **Rotation** in its details; tracks don't follow
+  that. A locked footprint has no handle.
 - **Parts on top of each other**, such as one on each side of the board: the
   first click picks the one on the side you're looking at, or on the active
   layer's side when the other layers are dimmed, grey or hidden. On one side,

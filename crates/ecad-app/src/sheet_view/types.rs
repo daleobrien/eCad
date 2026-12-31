@@ -99,6 +99,15 @@ pub(crate) enum BoardDrag {
         recorded: bool,
         pitch: f64,
     },
+    /// Turning footprint `id` by its handle, pressed at `grab` when the
+    /// footprint was at `from` (radians) and now at `at` (`turn_drag.rs`).
+    Turn {
+        id: Uuid,
+        grab: Pt,
+        from: f64,
+        at: Pt,
+        recorded: bool,
+    },
     Corner {
         index: usize,
         recorded: bool,

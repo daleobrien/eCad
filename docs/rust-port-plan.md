@@ -1871,6 +1871,12 @@ Entries up to 2026-12-19 are in
 - A file may give `copper_weight` in either unit, `"1 oz"` or `"35 µm"` (`Board::copper_ounces`): drawing revision 13. eCad writes ounces (`Board::set_copper_ounces`), as an older eCad would read "35 µm" as 35 oz.
 - Tests: `rules/fab.rs`, `tests/cost.rs`, `tests/format.rs`, `sheet_view/edit_tests.rs`.
 
+### 2026-12-31 — Turn a footprint to any angle by hand
+
+- A footprint selected on its own, and not locked, has a handle below it on the board (`sheet_view/turn_drag.rs`, `render::TurnHandle`). Dragging it turns the footprint about its origin, stopping every 15°, or every 1° with Alt, with the angle shown. Until now **R** gave only quarter turns, and other angles had to be typed.
+- `BoardDrag::Turn` takes one undo step, and its routes follow as a move's do (`dragged_placements`). A click on the handle changes nothing.
+- No saved field. Tests: `sheet_view/turn_drag.rs`, `sheet_view/edit_tests.rs`.
+
 ### 2026-12-31 — Quicker builds while developing
 
 - `make quick` builds and runs the app with a new profile, `quick`: optimised, but with no LTO, more codegen units and incremental. After an edit to `ecad-core` it rebuilds in about 15 s, where a release takes about 135 s.

@@ -347,6 +347,58 @@ fn turning_leaves_locked_parts_and_takes_drafts_round(cx: &mut TestAppContext) {
     check(&view, cx, &before, &expected, true);
 }
 
+/// Drag R2's turning handle `degrees` round, and let go.
+fn turn_by_handle(view: &Entity<SheetView>, cx: &mut TestAppContext, degrees: f64) {
+    let (about, handle) = view.update(cx, |view, cx| {
+        let handle = view.turn_handle().unwrap().at;
+        let sheet = on_sheet(view, handle);
+        assert!(view.on_turn_handle(sheet));
+        view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
+        (view.board_ref().unwrap().placements[R2].offset, handle)
+    });
+    let to = handle.rotated(degrees.to_radians(), about);
+    drag_to(view, cx, handle.rotated(degrees.to_radians() / 2.0, about));
+    drag_to(view, cx, to);
+    view.update(cx, |view, cx| view.board_mouse_up(cx));
+}
+
+#[gpui::test]
+fn the_handle_turns_a_part_between_quarters_and_its_routes_follow(cx: &mut TestAppContext) {
+    let (before, _) = locked_and_draft();
+    let view = view(before.clone(), cx);
+    let ids = pick(&view, cx, &[R2], &[]);
+    let from = board_of(&before).placements[R2].rotation;
+    turn_by_handle(&view, cx, 43.0);
+    let to = (from.to_degrees() + 45.0).rem_euclid(360.0).to_radians();
+    let expected = expected(&view, cx, &before, &ids, |board| {
+        board.placements[R2].rotation = to;
+    });
+    check(&view, cx, &before, &expected, true);
+}
+
+#[gpui::test]
+fn a_click_on_the_handle_changes_nothing(cx: &mut TestAppContext) {
+    let (mut before, _) = locked_and_draft();
+    // Between two stops, where a turn would go to one.
+    board_in(&mut before).placements[R2].rotation = 0.4;
+    let view = view(before.clone(), cx);
+    let ids = pick(&view, cx, &[R2], &[]);
+    turn_by_handle(&view, cx, 0.0);
+    assert_eq!(steps(&view, cx), 0);
+    assert_eq!(drawing_of(&view, cx), before);
+    view.update(cx, |view, _| assert_eq!(view.pcb.selection, ids));
+}
+
+#[gpui::test]
+fn only_a_free_part_on_its_own_has_a_handle(cx: &mut TestAppContext) {
+    let (before, draft) = locked_and_draft();
+    let view = view(before, cx);
+    for (picked, more) in [(&[R1][..], &[][..]), (&[R1, R2], &[]), (&[], &[draft])] {
+        pick(&view, cx, picked, more);
+        view.update(cx, |view, _| assert!(view.turn_handle().is_none()));
+    }
+}
+
 fn turn_over(placement: &mut BoardPlacement) {
     placement.side = match placement.side {
         Some(CopperLayer::Bottom) => None,

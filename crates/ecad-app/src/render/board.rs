@@ -558,6 +558,9 @@ pub fn paint_board(
     if let Some(stitching) = overlay.stitching {
         paint_suggested_vias(view, bs, stitching, window);
     }
+    if let Some(handle) = overlay.turn {
+        draw_turn_handle(view, bs, handle, window, cx);
+    }
 }
 
 /// What the parts have on one face, the one looked at when `near_face`: their
@@ -839,6 +842,43 @@ pub(crate) fn draw_board_tracks(
             }
         }
         stroke_track(&pts, width, color, view, window);
+    }
+}
+
+/// The handle a footprint is turned by: a disc with a turning arrow and,
+/// while it's dragged, a line from what it turns about and the angle.
+fn draw_turn_handle(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    handle: &TurnHandle,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    const RADIUS: f32 = 8.0;
+    let accent = rgb(palette::ACCENT);
+    let centre = view.sp(bs.pt(handle.at));
+    let (x, y): (f32, f32) = (centre.x.into(), centre.y.into());
+    if let Some((about, _)) = &handle.turning {
+        let about = view.sp(bs.pt(*about));
+        stroke_screen_line(about.x.into(), about.y.into(), x, y, 1.0, accent, window);
+        fill_circle(about, 2.5, accent, window);
+    }
+    fill_circle(centre, RADIUS, rgb(palette::WHITE), window);
+    stroke_circle(centre, RADIUS, 1.5, accent, window);
+    let bounds = Bounds::new(
+        point(px(x - RADIUS + 2.0), px(y - RADIUS + 2.0)),
+        size(px(2.0 * RADIUS - 4.0), px(2.0 * RADIUS - 4.0)),
+    );
+    paint_icon(Icon::Rotate, bounds, accent, window, cx);
+    if let Some((_, angle)) = &handle.turning {
+        draw_badge(
+            angle,
+            x + 14.0,
+            y + 18.0,
+            board_colors::RATSNEST,
+            window,
+            cx,
+        );
     }
 }
 

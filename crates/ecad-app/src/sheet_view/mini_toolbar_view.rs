@@ -74,7 +74,7 @@ impl SheetView {
     }
 
     /// The footprint selected on its own, if one is.
-    fn lone_placement(&self) -> Option<Uuid> {
+    pub(super) fn lone_placement(&self) -> Option<Uuid> {
         let id = self.lone_board_id()?;
         let board = self.board_ref()?;
         board.placements.iter().any(|p| p.id == id).then_some(id)

@@ -264,6 +264,7 @@ pub(crate) fn paint_theme_sample(
         linked: &sample.no_items,
         endless: None,
         track_edit: None,
+        turn: None,
     };
     window.with_content_mask(Some(ContentMask { bounds }), |window| {
         paint_board(

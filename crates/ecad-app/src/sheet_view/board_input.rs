@@ -1,4 +1,5 @@
-//! Mouse handling on the PCB: pressing, dragging and releasing footprints,
+//! Mouse handling on the PCB: pressing, dragging and releasing footprints
+//! (turning one is `turn_drag.rs`),
 //! tracks, vias, the board outline and band selection.
 
 use super::*;
@@ -20,13 +21,18 @@ impl SheetView {
             cx.notify();
             return;
         }
+        let toggling = ev.modifiers.shift || ev.modifiers.secondary(cx);
+        // The selected footprint's handle is over everything else.
+        if !toggling && self.press_turn_handle(bp) {
+            cx.notify();
+            return;
+        }
         // Clicking a suggested route's ghost lays it.
         if let Some(index) = self.suggestion_at(bp) {
             self.accept_suggestion(index);
             cx.notify();
             return;
         }
-        let toggling = ev.modifiers.shift || ev.modifiers.secondary(cx);
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.pcb.pad = None;
         self.pcb.next_under = None;
@@ -256,14 +262,14 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
-        if self.sketch_drag(bp) || self.drag_route(bp) {
+        if self.sketch_drag(bp) || self.drag_route(bp) || self.drag_turn(bp, ev.modifiers.alt) {
             cx.notify();
             return;
         }
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         match self.pcb.drag {
             // Handled above.
-            BoardDrag::Nudge { .. } => {}
+            BoardDrag::Nudge { .. } | BoardDrag::Turn { .. } => {}
             BoardDrag::Idle => {
                 let hot = self.board_hover_at(bp);
                 let edge = hot.is_none() && !self.board_is_endless() && self.board_edge_at(bp);
@@ -461,9 +467,8 @@ impl SheetView {
             }
             self.pcb.hover = self.board_hover_at(start);
         }
-        // Footprints moved: the routes they carry follow.
-        if matches!(self.pcb.drag, BoardDrag::Move { recorded: true, .. }) {
-            let moved = self.pcb.selection.clone();
+        // Footprints moved or turned: the routes they carry follow.
+        if let Some(moved) = self.dragged_placements() {
             self.pcb.drag = BoardDrag::Idle;
             self.reflow_moved(&moved, cx);
             cx.notify();

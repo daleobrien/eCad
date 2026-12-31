@@ -29,10 +29,13 @@ pub(crate) struct ReflowState {
 }
 
 impl SheetView {
-    /// The footprints a drag is moving, once it has moved them.
-    fn dragged_placements(&self) -> Option<HashSet<Uuid>> {
-        matches!(self.pcb.drag, BoardDrag::Move { recorded: true, .. })
-            .then(|| self.pcb.selection.clone())
+    /// The footprints a drag is moving or turning, once it has.
+    pub(crate) fn dragged_placements(&self) -> Option<HashSet<Uuid>> {
+        matches!(
+            self.pcb.drag,
+            BoardDrag::Move { recorded: true, .. } | BoardDrag::Turn { recorded: true, .. }
+        )
+        .then(|| self.pcb.selection.clone())
     }
 
     /// Whether moving `moved` might carry any of the board's routes, or

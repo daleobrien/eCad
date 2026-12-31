@@ -142,6 +142,7 @@ mod topo_preview;
 mod track_drag;
 mod track_routing;
 mod trim_copper;
+mod turn_drag;
 mod types;
 mod variant_card;
 mod via_tool;

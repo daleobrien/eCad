@@ -30,7 +30,13 @@ impl SheetView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let clicked = self.mini_click.take();
         self.press(ev, window, cx);
+        // Turning a part leaves the row where it was.
+        if matches!(self.pcb.drag, BoardDrag::Turn { .. }) {
+            self.mini_click = clicked;
+            return;
+        }
         // A left click that selected something: the mini-toolbar goes by it.
         self.mini_click = None;
         if ev.button == MouseButton::Left && !self.in_chrome(ev.position) {
@@ -79,7 +85,8 @@ impl SheetView {
         }
 
         if ev.button == MouseButton::Left {
-            self.in_pcb = self.board_contains(p);
+            // A turning handle may hang off the board's area.
+            self.in_pcb = self.board_contains(p) || self.on_turn_handle(p);
             // Properties follow the click: the board's for the board, the
             // selection's (or the sheet's) for the rest.
             if self.in_pcb {

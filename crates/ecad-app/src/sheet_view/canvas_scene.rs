@@ -55,6 +55,8 @@ struct BoardScene {
     hover: Option<Uuid>,
     /// The track whose corners can be dragged, and its piece picked.
     track_edit: Option<(Uuid, Option<usize>)>,
+    /// The handle that turns the footprint selected.
+    turn: Option<crate::render::TurnHandle>,
     outline_selected: bool,
     outline_hover: bool,
     from_below: bool,
@@ -339,6 +341,7 @@ impl SheetView {
             unfitted,
             hover: self.pcb.hover,
             track_edit,
+            turn: self.turn_handle(),
             outline_selected: self.pcb.outline_selected,
             outline_hover: self.pcb.outline_hover,
             from_below: self.pcb.from_below,
@@ -547,6 +550,7 @@ impl BoardScene {
             linked: &self.linked,
             endless,
             track_edit: self.track_edit,
+            turn: self.turn.as_ref(),
         };
         paint_board(
             view,

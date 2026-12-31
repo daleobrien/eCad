@@ -395,6 +395,14 @@ pub struct NudgeGhost<'a> {
     pub lines: &'a [(Pt, Pt)],
 }
 
+/// The handle a footprint is turned by (board millimetres).
+pub struct TurnHandle {
+    pub at: Pt,
+    /// While it's dragged: the point the footprint turns about, and its
+    /// angle in words.
+    pub turning: Option<(Pt, String)>,
+}
+
 /// The PCB box on the sheet: area panel, board shape, footprints, tracks, vias.
 /// Extra board state drawn on top: selection, hover and the routing preview.
 pub struct BoardOverlay<'a> {
@@ -464,4 +472,6 @@ pub struct BoardOverlay<'a> {
     /// The track selected on its own, whose corners show handles, and the
     /// piece of it picked, if one is.
     pub track_edit: Option<(Uuid, Option<usize>)>,
+    /// The handle that turns the footprint selected on its own.
+    pub turn: Option<&'a TurnHandle>,
 }

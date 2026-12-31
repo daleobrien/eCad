@@ -455,6 +455,22 @@ part Connectors/microSD
   pin 10 SHIELD passive
   fact 100nF on VDD | usual; the datasheet gives no size
 
+part Connectors/RJ45
+  description RJ45 socket for network cable, standing up, no shield and no transformer: for your own signals, not Ethernet. Its pairs are 1-2, 3-6, 4-5 and 7-8
+  maker Würth Elektronik
+  datasheet https://www.we-online.com/components/products/datasheet/615008144221.pdf
+  checked 615008144221, rev. 001.002, page 1
+  prefix J
+  in RJ45 vertical as -
+  pin 1 1 passive
+  pin 2 2 passive
+  pin 3 3 passive
+  pin 4 4 passive
+  pin 5 5 passive
+  pin 6 6 passive
+  pin 7 7 passive
+  pin 8 8 passive
+
 part Connectors/Barrel Jack
   description Power jack for a 5.5 x 2.1 mm plug. TIP is the plug's middle, usually +; SWITCH joins SLEEVE until a plug goes in
   maker Würth Elektronik
@@ -905,6 +921,93 @@ part Sensors/VEML7700
   fact supply 2.5..3.6V on VDD | 84286 rev. 1.8, page 2
   fact 100nF on VDD | usual
 
+part Sensors/SCD41
+  description CO2, temperature and humidity sensor, 400 to 5000 ppm, on I2C at 0x62. Give it a quiet supply of its own; it takes 205 mA in short bursts
+  maker Sensirion
+  datasheet https://sensirion.com/resource/datasheet/scd4x
+  checked version 1.7, table 6, page 5; its DNC pads are soldered down but joined to nothing
+  prefix U
+  in SCD4x as -
+  pin 1 DNC nc
+  pin 2 DNC nc
+  pin 3 DNC nc
+  pin 4 DNC nc
+  pin 5 DNC nc
+  pin 6 GND ground
+  pin 7 VDD power
+  pin 8 DNC nc
+  pin 9 SCL input
+  pin 10 SDA i/o
+  pin 11 DNC nc
+  pin 12 DNC nc
+  pin 13 DNC nc
+  pin 14 DNC nc
+  pin 15 DNC nc
+  pin 16 DNC nc
+  pin 17 DNC nc
+  pin 18 DNC nc
+  pin 19 VDDH power
+  pin 20 GND ground
+  pin 21 GND ground
+  ports named
+  fact supply 2.4..5.5V on VDD | version 1.7, table 4, page 4
+  fact supply 2.4..5.5V on VDDH | version 1.7, table 4, page 4
+  fact 100nF on VDD | usual; the datasheet gives no size
+
+part Sensors/SHT45
+  description Humidity and temperature sensor, to 1 %RH and 0.1 °C, on I2C at 0x44. Keep it away from anything warm
+  maker Sensirion
+  datasheet https://sensirion.com/resource/datasheet/sht4x
+  checked version 7.3, page 17
+  prefix U
+  in SHT4x as -
+  pin 1 SDA i/o
+  pin 2 SCL input
+  pin 3 VDD power
+  pin 4 VSS ground
+  ports named
+  fact supply 1.08..3.6V on VDD | version 7.3, table 4, page 9
+  fact 100nF on VDD | usual
+
+part Sensors/BMP390
+  description Air pressure sensor, good to a few centimetres of height, on I2C at 0x76, or 0x77 with SDO high, or on SPI
+  maker Bosch Sensortec
+  datasheet https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf
+  checked BST-BMP390-DS002-07, table 52, page 46
+  prefix U
+  in BMP390 as -
+  pin 1 VDDIO power
+  pin 2 SCK input
+  pin 3 VSS ground
+  pin 4 SDI i/o
+  pin 5 SDO i/o
+  pin 6 CSB input
+  pin 7 INT output
+  pin 8 VSS ground
+  pin 9 VSS ground
+  pin 10 VDD power
+  port I2C0 I2C SDA=SDI SCL=SCK
+  fact supply 1.65..3.6V on VDD | BST-BMP390-DS002-07, page 7
+  fact supply 1.2..3.6V on VDDIO | BST-BMP390-DS002-07, page 7
+  fact 100nF on VDD | BST-BMP390-DS002-07, page 47
+  fact 100nF on VDDIO | BST-BMP390-DS002-07, page 47
+
+part Sensors/ICS-43434
+  description Microphone with an I2S output, that hears through a hole in the board. LR low is the left channel
+  maker TDK InvenSense
+  datasheet https://invensense.tdk.com/products/ics-43434/
+  checked DS-000069 rev. 1.2, table 8, page 10
+  prefix U
+  in ICS-43434 as -
+  pin 1 WS input
+  pin 2 LR input
+  pin 3 GND ground
+  pin 4 SCK input
+  pin 5 VDD power
+  pin 6 SD output
+  fact supply 1.65..3.63V on VDD | DS-000069 rev. 1.2, table 8, page 10
+  fact 100nF on VDD | DS-000069 rev. 1.2, page 10
+
 part Sensors/Thermistor
   description Thermistor, 10 kΩ at 25 °C, B 3977: the hotter, the lower its resistance. Put it in a divider with 10 kΩ
   maker Vishay
@@ -966,6 +1069,18 @@ part Diodes/Schottky/SS34
   in SMC
   pin 1 K passive
   pin 2 A passive
+
+part Inductors/Power/10µH
+  description Power inductor, 10 µH 3.2 A, 6 x 6 mm
+  maker Bourns
+  datasheet https://www.bourns.com/docs/Product-Datasheets/SRN6045TA.pdf
+  checked SRN6045TA-100M, page 1: 3.2 A for its heat, 4.6 A before it saturates
+  prefix L
+  value 10µH
+  like Inductors/0805/4.7µH.0805
+  in Inductor 6x6 as -
+  pin 1 ~ passive
+  pin 2 ~ passive
 
 part Inductors/Power/22µH
   description Power inductor, 22 µH 1.5 A, 6 x 6 mm
@@ -1046,3 +1161,64 @@ part Battery/CR2032 Holder
   in CR2032 Retainer as -
   pin 1 + passive
   pin 2 - passive
+
+part Modules/Power/HLK-PM01
+  description Mains to 5 V 600 mA, isolated, 100 to 240 V AC. Mains can kill: put a fuse before it, and keep what's on its 5 V side 8 mm from the rest
+  maker Hi-Link
+  datasheet https://cdn.hackaday.io/files/1813827760247488/Datasheet-HLK-PM01.pdf
+  checked HLK-PM01, sections 3, 4 and 6: 2500 V AC from its input to its output
+  prefix PS
+  in HLK-PM01 as -
+  pin 1 AC1 passive
+  pin 2 AC2 passive
+  pin 3 -Vo passive
+  pin 4 +Vo output
+
+part Switches/Relay 5V 16A
+  description Relay that switches mains, 16 A 250 V AC, takes the rush of lamps turning on; 5 V 80 mA coil, 8 mm from its contact. Needs a transistor, and a diode across the coil
+  maker Omron
+  datasheet https://omronfs.omron.com/en_US/ecb/products/pdf/en-g5rl.pdf
+  checked G5RL-1A-E-HR DC5, pages 2 and 5; 3 and 6 are one contact, 4 and 5 the other
+  prefix K
+  in Relay G5RL-1A-E as -
+  pin 1 COIL1 passive
+  pin 3 COM passive
+  pin 4 NO passive
+  pin 5 NO passive
+  pin 6 COM passive
+  pin 8 COIL2 passive
+
+part Fuses/Through-hole/5A 250V
+  description Fuse, 5 A 250 V AC, slow, on leads
+  maker Littelfuse
+  datasheet https://www.littelfuse.com/products/fuses/axial-radial-thru-hole-fuses/te5-fuses/392
+  checked 39215000440, 392 series of 2013-12-19, pages 1 and 3
+  prefix F
+  value 5A 250V slow
+  like Fuses/2A.1206
+  in Fuse TE5 as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Resistors/Variable/Varistor 275V
+  description Varistor for 230 V mains: soaks up its spikes. Goes after a fuse
+  maker TDK
+  datasheet https://www.tdk-electronics.tdk.com/inf/70/db/var/SIOV_Leaded_StandarD.pdf
+  checked B72210S0271K101, S10K275
+  prefix RV
+  value 275V
+  like Resistors/0805/100kΩ.0805
+  in Varistor 10mm as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Connectors/Screw Terminal/Mains Terminal 3P
+  description Screw terminals for mains, 3 ways 7.62 mm apart, 16 A 300 V AC, wire to 3.3 mm²
+  maker Würth Elektronik
+  datasheet https://www.we-online.com/components/products/datasheet/691253410003.pdf
+  checked 691253410003, sheet 1 of 2014-08-26
+  prefix J
+  in Screw Terminal 7.62mm 3P as -
+  pin 1 1 passive
+  pin 2 2 passive
+  pin 3 3 passive

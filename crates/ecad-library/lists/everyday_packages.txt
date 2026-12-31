@@ -306,6 +306,54 @@ board Sensors/VEML7700 top view
   pitch 1.27
   pads 1.495 2.6 0.7 1.6 right 1..4
 
+board Sensors/SCD4x
+  description Sensirion CO2 sensor, 10.1 x 10.1 mm, 6.3 mm tall, with a ground pad under it
+  from Sensirion SCD4x, version 1.7, figure 4, page 24: keep solder and flux off the spot 2.94 mm right of and below its middle
+  size 10.1 10.1
+  pitch 1.25
+  pads 1.05 2.55 1.5 0.8 down 1..5
+  pads 2.55 9.05 0.8 1.5 right 6..10
+  pads 9.05 7.55 1.5 0.8 up 11..15
+  pads 7.55 1.05 0.8 1.5 left 16..20
+  pads 5.05 5.05 4.8 4.8 right 21
+
+board Sensors/BMP390
+  description Bosch pressure sensor, 10 pads, 2 x 2 mm
+  from Bosch BST-BMP390-DS002-07, figures 23 and 26, pages 46 and 49, which it says to use as the land pattern
+  size 2 2
+  pitch 0.5
+  pads 1.25 0.2375 0.25 0.275 left 1 2
+  pads 0.2375 0.5 0.275 0.25 down 3..5
+  pads 0.75 1.7625 0.25 0.275 right 6 7
+  pads 1.7625 1.5 0.275 0.25 up 8..10
+
+board Sensors/ICS-43434
+  description Microphone, 3.5 x 2.65 mm, that hears through a hole in the board; the ring round the hole seals it
+  from TDK DS-000069 rev. 1.2, figures 3, 13 and 15, pages 10, 17 and 19; the ring is dots that overlap, and the hole the 0.5 mm it asks for
+  size 2.65 3.5
+  pitch 0.9
+  pads 2.225 3.114 0.6 0.522 right 1
+  pads 2.225 2.292 0.6 0.522 right 2
+  dots 1.987 1.040 0.3 right 3
+  dots 1.937 1.294 0.3 right 3
+  dots 1.793 1.508 0.3 right 3
+  dots 1.579 1.652 0.3 right 3
+  dots 1.325 1.703 0.3 right 3
+  dots 1.071 1.652 0.3 right 3
+  dots 0.857 1.508 0.3 right 3
+  dots 0.713 1.294 0.3 right 3
+  dots 0.662 1.040 0.3 right 3
+  dots 0.713 0.786 0.3 right 3
+  dots 0.857 0.572 0.3 right 3
+  dots 1.071 0.428 0.3 right 3
+  dots 1.325 0.378 0.3 right 3
+  dots 1.579 0.428 0.3 right 3
+  dots 1.793 0.572 0.3 right 3
+  dots 1.937 0.786 0.3 right 3
+  pads 0.425 2.292 0.6 0.522 right 4
+  pads 0.425 3.114 0.6 0.522 right 5 6
+  hole 1.325 1.04 0.5
+
 board Switches/Relay SRD
   description Relay, 19 x 15.5 mm, with a changeover contact
   from Songle SRD, page 1, its drilling seen from below, as Omron's G5LE-1 says of the same one
@@ -428,3 +476,54 @@ board Passives/Inductor 12.5x12.5
   size 12.5 12.5
   pitch 9.7
   pads 1.4 6.25 2.9 5.4 right 1 2
+
+board Connectors/RJ45 vertical
+  description RJ45 socket, 8 contacts, the cable going straight down into it; no shield
+  from Würth Elektronik 615008144221, rev. 001.002, page 1
+  size 15.36 16.4
+  pitch 2.54
+  holes 12.125 12.85 1.6 0.9 left 1 3 5 7
+  holes 10.855 15.39 1.6 0.9 left 2 4 6 8
+  hole 1.965 6.5 3.2
+  hole 13.395 6.5 3.2
+
+board Modules/HLK-PM01
+  description Mains to 5 V supply, 34 x 20.2 mm, 15 mm tall
+  from Hi-Link HLK-PM01, section 6, page 3, its label side up; how thick its pins are isn't given, so the holes are 1 mm
+  size 34 20.2
+  pitch 5
+  holes 2.3 7.6 1.9 1 down 1 2
+  holes 31.7 2.4 1.9 1 right 3
+  holes 31.7 17.8 1.9 1 right 4
+
+board Switches/Relay G5RL-1A-E
+  description Relay, 29 x 12.7 mm, 15.7 mm tall, its coil 8 mm and more from its contact
+  from Omron G5RL, page 5, its drilling seen from below, so the other way up here
+  size 29 12.7
+  pitch 5
+  holes 2.3 10.1 2.3 1.3 right 1
+  holes 22.3 10.1 1.9 1.3 right 3 4
+  holes 27.3 2.6 1.9 1.3 left 5 6
+  holes 2.3 2.6 2.3 1.3 right 8
+
+board Passives/Fuse TE5
+  description Fuse on leads 5.08 mm apart, 8.5 x 4 mm
+  from Littelfuse 392 series, 2013-12-19, page 3
+  size 8.5 4
+  pitch 5.08
+  holes 1.71 2 2 1 right 1 2
+
+board Passives/Varistor 10mm
+  description Varistor, 10 mm across, 12 x 5 mm on the board, its leads 7.5 mm apart and 1.8 mm out of line
+  from TDK SIOV StandarD, B72210S0271K101 in the table of dimensions
+  size 12 5
+  pitch 7.5
+  holes 2.25 1.6 2.2 1 right 1
+  holes 9.75 3.4 2.2 1 right 2
+
+board Connectors/Screw Terminal 7.62mm 3P
+  description Screw terminals for mains wire, 3 ways, 7.62 mm apart
+  from Würth Elektronik 691 253 410 0xx, 2014-08-26, page 1
+  size 22.86 11.2
+  pitch 7.62
+  holes 3.81 5.7 2.6 1.5 right 1..3

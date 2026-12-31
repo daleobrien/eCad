@@ -64,9 +64,27 @@ cargo run --release -p ecad-examples -- place ../ecad-examples lipo-power
 cargo run --release -p ecad-examples -- draw ../ecad-examples lipo-power
 ```
 
+Where the routers can't find a way, `via NET x y` and `track NET top x y x y`
+lay some copper first, and they work round it.
+
+A board too big for one sheet has `sheet Name` before the groups that go on
+the next. A mains board says which nets are mains, and how far everything else
+keeps from them:
+
+```
+ground 45 0 45 50
+apart 8 L LF LOAD N
+```
+
+Check knows nothing of this, only the much smaller gap that stops a spark. So
+`draw`, `build` and `check` measure it themselves (`src/barrier.rs`) and fail if
+any copper on either layer is nearer. It says nothing of the parts that go
+across, which must be made for it, and is no substitute for someone who knows
+mains design looking at the board.
+
 `place` shows where the parts go, in a second or two. `draw` routes it as well,
 over what's there, trying other placements until Check has nothing to say; it
-prints what's still wrong if none will do. With no name after the folder it
+prints what's wrong with each, and what's still wrong if none will do. With no name after the folder it
 does them all, which takes several minutes. Then run `build`.
 
 A new example can as well be drawn by hand in eCad.

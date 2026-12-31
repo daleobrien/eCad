@@ -11,7 +11,7 @@ use ecad_library::library_folder;
 use serde_json::{json, Value};
 
 use crate::recipe::Recipe;
-use crate::{joints, list, picture, place, sheet};
+use crate::{barrier, joints, list, picture, place, sheet};
 
 /// How many ways of placing a board are tried.
 const TRIES: u64 = 12;
@@ -79,9 +79,18 @@ pub fn draw(recipe: &Recipe, examples: &Path, routed: bool) -> Result<Vec<String
         }
         // The pins routing swapped are how it was drawn, so none is marked.
         drawing.swapped.clear();
-        let wrong = list::problems(&drawing);
+        let mut wrong = list::problems(&drawing);
+        if let Some(apart) = &recipe.apart {
+            wrong.extend(barrier::problems(&drawing, apart));
+        }
         let done = wrong.is_empty();
+        if routed && !done {
+            // Said as it goes: a big board's twelve take an hour.
+            eprintln!("{}, placement {seed}: {}", recipe.id, wrong.join("; "));
+        }
         if best.as_ref().is_none_or(|(b, _)| wrong.len() < b.len()) {
+            // So there's something to look at while it tries the others.
+            save_picture(&drawing, &folder, &recipe.id)?;
             best = Some((wrong, drawing));
         }
         if done {
@@ -90,8 +99,12 @@ pub fn draw(recipe: &Recipe, examples: &Path, routed: bool) -> Result<Vec<String
     }
     let (wrong, drawing) = best.context("nothing drawn")?;
     document::save_drawing(&drawing, &file)?;
-    let footprints = footprints::for_board(&drawing, Some(&library_folder()));
-    let picture = picture::draw(&drawing, &footprints)?;
-    std::fs::write(folder.join(format!("{}.svg", recipe.id)), picture)?;
     Ok(wrong)
+}
+
+fn save_picture(drawing: &Drawing, folder: &Path, id: &str) -> Result<()> {
+    let footprints = footprints::for_board(drawing, Some(&library_folder()));
+    let picture = picture::draw(drawing, &footprints)?;
+    std::fs::write(folder.join(format!("{id}.svg")), picture)?;
+    Ok(())
 }

@@ -1,6 +1,6 @@
 //! A recipe's schematic: each part with its nets labelled on its pins, the
 //! parts of a group together under its name, on the smallest sheet they
-//! fit. A part with two pins stands up when one is a supply or ground, with
+//! fit, or as many sheets of one size as it says. A part with two pins stands up when one is a supply or ground, with
 //! the supply at the top.
 
 use anyhow::{bail, ensure, Context, Result};
@@ -34,42 +34,55 @@ struct Cluster {
     on: Rect,
 }
 
-/// The recipe's sheet, with no board yet.
+/// The recipe's sheets, with no board yet.
 pub fn draw(recipe: &Recipe) -> Result<Drawing> {
     let mut drawing = Drawing::new_drawing();
-    // Each group in every shape, with the biggest first.
-    let mut groups = Vec::new();
+    // Each sheet's groups, each in every shape.
+    let mut sheets: Vec<Vec<Vec<Cluster>>> = Vec::new();
+    sheets.resize_with(recipe.sheets.len() + 1, Vec::new);
     for group in &recipe.groups {
         let shaped = SHAPES.map(|shape| gathered(recipe, group, shape));
         let shaped: Vec<Cluster> = shaped
             .into_iter()
             .collect::<Result<_>>()
             .with_context(|| group.title.clone())?;
-        groups.push(shaped);
+        sheets[group.sheet].push(shaped);
     }
-    // In whichever order goes on the smallest sheet.
-    let sizes: [fn(&Cluster) -> f64; 3] = [area, |c| c.on.h, |c| c.on.w];
-    for sheet in SHEETS {
-        for size in sizes {
-            groups.sort_by(|a, b| size(&b[0]).total_cmp(&size(&a[0])));
-            let Some(places) = packed(&groups, sheet) else {
-                continue;
-            };
-            drawing.sheet_size = sheet;
+    // They're all one size: the smallest that takes the fullest.
+    for size in SHEETS {
+        let places: Option<Vec<_>> = sheets.iter_mut().map(|g| arranged(g, size)).collect();
+        let Some(places) = places else {
+            continue;
+        };
+        drawing.sheet_size = size;
+        let names = recipe.sheets.iter();
+        drawing.pages.extend(names.map(Page::new));
+        for (page, (groups, places)) in drawing.pages.iter_mut().zip(sheets.into_iter().zip(places))
+        {
             for (mut shaped, (shape, by)) in groups.into_iter().zip(places) {
                 for mut part in shaped.swap_remove(shape).parts {
                     part.move_by(by);
-                    drawing.pages[0].parts.push(part);
+                    page.parts.push(part);
                 }
             }
-            drawing.title_block = Some(TitleBlock {
-                title: recipe.title.clone(),
-                ..TitleBlock::default()
-            });
-            return Ok(drawing);
         }
+        drawing.title_block = Some(TitleBlock {
+            title: recipe.title.clone(),
+            ..TitleBlock::default()
+        });
+        return Ok(drawing);
     }
     bail!("too much for an A0 sheet")
+}
+
+/// Where each group goes on a sheet of this size, in whichever order fits:
+/// they're left in it.
+fn arranged(groups: &mut [Vec<Cluster>], sheet: Size) -> Option<Vec<(usize, Pt)>> {
+    let sizes: [fn(&Cluster) -> f64; 3] = [area, |c| c.on.h, |c| c.on.w];
+    sizes.into_iter().find_map(|size| {
+        groups.sort_by(|a, b| size(&b[0]).total_cmp(&size(&a[0])));
+        packed(groups, sheet)
+    })
 }
 
 /// The group's parts in rows under its name, about `shape` times as wide

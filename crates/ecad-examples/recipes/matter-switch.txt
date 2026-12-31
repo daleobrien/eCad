@@ -1,0 +1,68 @@
+title Matter Light Switch
+board 90 50
+power 5V 3V3
+width L=2 LF=2 LOAD=2 N=1.5 5V=0.6 3V3=0.5 COIL=0.4
+current L=5 LF=5 LOAD=5 5V=0.6 3V3=0.4
+voltage L=250 LF=250 LOAD=250 N=250
+clear L=3 LF=3 LOAD=3 N=3
+apart 8 L LF LOAD N
+ground 45 0 45 50
+keepout Barrier 34.5 0 10 50
+keepout Screw1 0 0 7.5 7.5
+keepout Screw2 0 42.5 7.5 7.5
+keepout Antenna 62 44.6 28 5.4
+
+group Mains
+note DANGER: 230 V. All of this side can kill, even with the light off.
+J1 Connectors/Screw Terminal/Mains Terminal 3P @ L 25 r3 : N L LOAD
+F1 Fuses/Through-hole/5A 250V @ 16.5 26 r1 : L LF
+RV1 Resistors/Variable/Varistor 275V @ 17 40.5 r1 : LF N
+
+group 5 V supply
+note Nothing but this and the relay goes across the barrier.
+PS1 Modules/Power/HLK-PM01 @ 39 38 : AC1=N AC2=LF -Vo=GND +Vo=5V
+C1 c0805 = 10µF near PS1.+Vo : 5V GND
+C2 cel = 100µF near PS1.+Vo : 5V GND
+
+group Relay
+note IO3 high turns the light on. It's off while the ESP32 starts.
+K1 Switches/Relay 5V 16A @ 37 14 r2 : COM=LF NO=LOAD COIL1=COIL COIL2=5V
+Q1 nfet @ 57 23 : G=GATE S=GND D=COIL
+D1 diode @ 53 14 r1 : 5V COIL
+R1 r0603 = 100Ω near Q1.G : RELAY GATE
+R2 r0603 = 100kΩ near Q1.G : GATE GND
+
+group 3.3 V
+U2 ICs/Regulators/AP2112K-3.3.SOT-23-5 : VIN=5V EN=5V GND=GND VOUT=3V3
+C3 c0603 = 1µF near U2.VIN : 5V GND
+C4 c0603 = 1µF near U2.VOUT : 3V3 GND
+
+group ESP32-C6
+U1 Modules/Espressif/ESP32-C6-MINI-1 @ 75 T : GND=GND 3V3=3V3 EN=EN IO9=BOOT IO8=IO8 RXD0=RXD TXD0=TXD
+  IO3=RELAY IO4=WALL IO14=LIGHT
+C5 c0805 = 22µF near U1.3V3 : 3V3 GND
+C6 c0603 = 100nF near U1.3V3 : 3V3 GND
+R3 r0603 = 10kΩ near U1.EN : 3V3 EN
+C7 c0603 = 1µF near U1.EN : EN GND
+R4 r0603 = 10kΩ near U1.IO8 : 3V3 IO8
+
+group Wall switch
+note For an ordinary switch, on wires of its own. Never join mains to it.
+J2 screw2 @ R 9 r1 : SWITCH GND
+R5 r0603 = 10kΩ : 3V3 SWITCH
+R6 r0603 = 1kΩ : SWITCH WALL
+C8 c0603 = 100nF : WALL GND
+
+group Button and light
+note Press it to switch the light, hold it to join a home.
+SW1 button : BOOT GND
+R7 r0603 = 1kΩ : LIGHT LED
+D2 led : GND LED
+
+group Programs
+note Only with the mains wires off. Power it from here with 3.3 V.
+J3 Connectors/Pin Header 2.54mm/1x06 @ 66 3 r1 : 3V3 GND TXD RXD EN BOOT
+
+H1 Mechanical/Mounting Hole M3 @ 4 4
+H2 Mechanical/Mounting Hole M3 @ 4 46
+H3 Mechanical/Mounting Hole M3 @ 49 4

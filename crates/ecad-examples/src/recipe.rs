@@ -15,8 +15,17 @@
 //! seed 2                      another try at placing them
 //! keepout Antenna 0 40 20 10  no copper there: left, bottom, across, up
 //! keepout-top Stick 5 5 4 12  none on the top, though parts can be there
+//! via VBUS 5 9 7 9            vias laid before it's routed: x y, x y…
+//! track CLK top 5 9 5 20      a track laid before it's routed, corner by corner
+//! ground 40 0 20 30           the ground pours only here, not all over
+//! voltage L=250               the most volts on a net
+//! clear L=3                   the least gap from a net to any other
+//! apart 8 L N                 all that's joined to these nets this far from
+//!                             the rest, whatever the layer: mains. A part
+//!                             with no `@` stays where the ground is
 //! gnd-gap 0.4                 a wider gap round the ground pours
 //!
+//! sheet Channels              what follows, on another sheet of this name
 //! group Power                 what follows, together on the sheet
 //! note In words under the group's name.
 //! C1 c0805 = 10µF near U1.VCC : 5V GND
@@ -36,6 +45,7 @@
 use std::path::PathBuf;
 
 use anyhow::{bail, ensure, Context, Result};
+use ecad_core::geometry::Pt;
 use ecad_core::model::Size;
 use ecad_core::CopperLayer;
 
@@ -50,12 +60,30 @@ pub struct Recipe {
     pub power: Vec<String>,
     pub widths: Vec<(String, f64)>,
     pub currents: Vec<(String, f64)>,
+    pub voltages: Vec<(String, f64)>,
+    pub clearances: Vec<(String, f64)>,
     pub pours: Vec<Pour>,
+    /// Vias and tracks laid before the routing, with their nets.
+    pub vias: Vec<(String, Pt)>,
+    pub tracks: Vec<(String, CopperLayer, Vec<Pt>)>,
+    /// Where the ground pours are, if not all over: left, bottom, across, up.
+    pub ground: Option<[f64; 4]>,
+    /// The nets kept well away from the others.
+    pub apart: Option<Apart>,
     pub gap: f64,
     pub gnd_gap: Option<f64>,
     pub seed: u64,
     pub keepouts: Vec<Keepout>,
     pub groups: Vec<Group>,
+    /// The names of the sheets after the first.
+    pub sheets: Vec<String>,
+}
+
+/// Nets with a barrier round them ([`crate::barrier`]).
+#[derive(Debug)]
+pub struct Apart {
+    pub gap: f64,
+    pub nets: Vec<String>,
 }
 
 /// Copper besides the ground pours.
@@ -80,6 +108,8 @@ pub struct Keepout {
 /// Parts shown together on the sheet.
 #[derive(Debug, Default)]
 pub struct Group {
+    /// Which sheet it's on, from 0.
+    pub sheet: usize,
     pub title: String,
     pub notes: Vec<String>,
     pub items: Vec<Item>,
@@ -217,6 +247,11 @@ fn read_line(recipe: &mut Recipe, line: &str) -> Result<()> {
         let read = |word: &str| word.parse().with_context(|| format!("{word}?"));
         text.split_whitespace().map(read).collect()
     };
+    let points = |text: &str| -> Result<Vec<Pt>> {
+        let all = numbers(text)?;
+        ensure!(!all.is_empty() && all.len().is_multiple_of(2), "x y, x y…");
+        Ok(all.chunks(2).map(|p| Pt::new(p[0], p[1])).collect())
+    };
     match word {
         "title" => recipe.title = rest.to_string(),
         "board" => {
@@ -229,13 +264,15 @@ fn read_line(recipe: &mut Recipe, line: &str) -> Result<()> {
             recipe.holes = Some((name.to_string(), inset.parse()?));
         }
         "power" => recipe.power = rest.split_whitespace().map(str::to_string).collect(),
-        "width" | "current" => {
+        "width" | "current" | "voltage" | "clear" => {
             for pair in rest.split_whitespace() {
                 let (net, much) = pair.split_once('=').context("NET=number")?;
                 let given = (net.to_string(), much.parse()?);
                 match word {
                     "width" => recipe.widths.push(given),
-                    _ => recipe.currents.push(given),
+                    "current" => recipe.currents.push(given),
+                    "voltage" => recipe.voltages.push(given),
+                    _ => recipe.clearances.push(given),
                 }
             }
         }
@@ -252,6 +289,32 @@ fn read_line(recipe: &mut Recipe, line: &str) -> Result<()> {
             let at = at.transpose()?;
             recipe.pours.push(Pour { net, layer, at });
         }
+        "via" => {
+            let (net, at) = rest.split_once(' ').context("a net and where")?;
+            let at = points(at)?.into_iter();
+            recipe.vias.extend(at.map(|at| (net.to_string(), at)));
+        }
+        "track" => {
+            let mut words = rest.splitn(3, ' ');
+            let net = words.next().context("a net")?.to_string();
+            let layer = match words.next() {
+                Some("top") => CopperLayer::Top,
+                Some("bottom") => CopperLayer::Bottom,
+                _ => bail!("top or bottom"),
+            };
+            let at = points(words.next().context("its corners")?)?;
+            recipe.tracks.push((net, layer, at));
+        }
+        "ground" => {
+            let at = numbers(rest)?.try_into().ok();
+            recipe.ground = Some(at.context("left, bottom, across, up")?);
+        }
+        "apart" => {
+            let (gap, nets) = rest.split_once(' ').context("how far, and the nets")?;
+            let nets = nets.split_whitespace().map(str::to_string).collect();
+            let gap = gap.parse()?;
+            recipe.apart = Some(Apart { gap, nets });
+        }
         "gap" => recipe.gap = rest.parse()?,
         "gnd-gap" => recipe.gnd_gap = Some(rest.parse()?),
         "seed" => recipe.seed = rest.parse()?,
@@ -263,8 +326,14 @@ fn read_line(recipe: &mut Recipe, line: &str) -> Result<()> {
             let top = word == "keepout-top";
             recipe.keepouts.push(Keepout { name, at, top });
         }
+        "sheet" => {
+            ensure!(!rest.is_empty(), "a name");
+            ensure!(!recipe.groups.is_empty(), "the first sheet has no name");
+            recipe.sheets.push(rest.to_string());
+        }
         "group" => recipe.groups.push(Group {
             title: rest.to_string(),
+            sheet: recipe.sheets.len(),
             ..Group::default()
         }),
         "note" => {
@@ -392,5 +461,24 @@ mod tests {
         let last = u.nets.last().unwrap();
         assert_eq!((&last.pin, last.net.as_str()), (&Pin::Number(2), "GND"));
         assert!(parse("t", "title T\nboard 4 3\nC1 c0805 : A B").is_err());
+    }
+    #[test]
+    fn copper_and_sheets_can_be_said() {
+        let text = "title T\nboard 40 30\napart 8 L N\nvia 5V 1 2 3 4\n\
+            track CLK bottom 5 6 7 6\ngroup A\nR1 r0603 = 1kΩ : A B\n\
+            sheet More\ngroup B\nR2 r0603 = 1kΩ : A B\n";
+        let recipe = parse("t", text).unwrap();
+        let at: Vec<_> = recipe
+            .vias
+            .iter()
+            .map(|(n, p)| (&n[..], p.x, p.y))
+            .collect();
+        assert_eq!(at, [("5V", 1.0, 2.0), ("5V", 3.0, 4.0)]);
+        let (net, layer, points) = &recipe.tracks[0];
+        assert_eq!((&net[..], *layer), ("CLK", CopperLayer::Bottom));
+        assert_eq!(points[..], [Pt::new(5.0, 6.0), Pt::new(7.0, 6.0)]);
+        assert_ne!(recipe.groups[0].sheet, recipe.groups[1].sheet);
+        assert_eq!(recipe.apart.unwrap().nets, ["L", "N"]);
+        assert!(parse("t", "title T\nboard 4 3\nvia 5V 1 2 3").is_err());
     }
 }

@@ -1961,3 +1961,14 @@ Entries up to 2026-12-19 are in
 - How far the radar's row of pins is from its edge isn't given; it's scaled from the manual's figure 6. It moves only the outline drawn, not the pins.
 - `recipes/people-sensor.txt` draws the board, in ecad-examples.
 - No saved field.
+
+### 2026-12-31 — Three more examples, and a barrier for mains
+
+- `recipes/sensor-box.txt`, `array-amplifier.txt` and `matter-switch.txt` draw a box of sensors, eight channels of amplifier for a speaker array, and a mains light switch, in ecad-examples.
+- New parts for them, from their makers' drawings: `Sensors/SCD41`, `SHT45`, `BMP390` and `ICS-43434`; `ICs/Audio/TAS5825M`, `ICs/Interface/AM26LV32E`, `Connectors/RJ45` and `Inductors/Power/10µH`; `Modules/Power/HLK-PM01`, `Switches/Relay 5V 16A`, `Fuses/Through-hole/5A 250V`, `Resistors/Variable/Varistor 275V` and `Connectors/Screw Terminal/Mains Terminal 3P`.
+- The microphone's ring is 16 dots that overlap, with a bare hole in the middle, so no paste goes in the hole. The TAS5825M's pad has 9 vias in its footprint, 0.3 mm where TI draws 0.2, which costs more to drill. How thick the HLK-PM01's pins are isn't given: its holes are 1 mm.
+- Recipes can say `sheet` (more than one sheet), `ground` (the ground pours only there), `voltage` and `clear` (per net), and `apart` (nets kept so far from all the rest). With `apart`, parts with no `@` are placed only where the ground is.
+- `barrier.rs` measures what `apart` says when a board is drawn and whenever the examples are built or checked. It goes by what copper is joined to, and measures flat, as if all layers were one, so it's never more than the real gap. It doesn't know about slots or the parts across it.
+- `via` and `track` lay copper before the routing. The amplifier needed them: the eight lines its chips share took the places its supply had to pass. They now run straight past all four chips, and each chip's supply crosses under its signals on a bit of bottom pour with 16 vias.
+- `draw` says what's wrong with each placement as it goes, naming the pads still to join, and saves the best one's picture.
+- No saved field. Tests: `barrier.rs`, `recipe.rs`.

@@ -627,7 +627,7 @@ wire's end.
 
 Beside current and voltage, in blue, are the **track width** and **gap** the
 board will use, worked out from them: the width from IPC-2221's chart (outer
-layers, a 10 °C rise, in the board's copper weight), the gap from its table
+layers, a 10 °C rise, in the board's copper thickness), the gap from its table
 for uncoated outer layers, and neither below the class's own or the fab's
 minimum. The line under them says where each came from. Click one to set it
 by hand; clear it to go back to the worked-out value.
@@ -685,8 +685,8 @@ Click one to use it. The themes are **eCad** (at first, black on white),
 On the PCB, the **Check** activity's **Rules** card:
 
 - **Fab:** JLCPCB, PCBWay or Custom. JLCPCB's minimums follow the board's
-  layers and copper weight (0.1 mm tracks on two layers in 1 oz, 0.09 mm on
-  four, 0.16 mm in 2 oz…); PCBWay's are their standard ones. Custom starts
+  layers and copper thickness (0.1 mm tracks on two layers in 35 µm, 0.09 mm on
+  four, 0.16 mm in 70 µm…); PCBWay's are their standard ones. Custom starts
   from the last ones and lets you type each. **Bare hole to copper** is the gap
   round a hole with no copper of its own, a mounting hole say; it's the plated hole's
   until you type one, and a KiCad board brings its own. **Hole edge to copper**
@@ -1130,7 +1130,7 @@ has one board, so it's greyed out on the sheet that has it.
 The **Cost** activity's **Cost and lead time** card gives a rough idea of what the
 board as it stands costs to make and how many days it takes, relative to
 a basic board (two layers, up to 100 × 100 mm, ordinary drills and
-tracks, 1 oz copper: ×1.0, 2–3 days). It lists what raises it (more
+tracks, 35 µm copper: ×1.0, 2–3 days). It lists what raises it (more
 layers, a bigger board, drills under 0.3 mm, tracks under 0.127 mm, blind
 or buried vias, thicker copper), what two layers more would be, and, from
 four layers, two fewer if it still routes. It isn't a quote: check the fab's prices before ordering.
@@ -1296,7 +1296,7 @@ the same control: a grey strip with the chosen option raised in white.
   net, and vias aren't counted. All but the resistance are estimates: eCad
   doesn't know how your fab spaces the layers, so it takes FR-4 (εr 4.4) with
   0.2 mm under the outer layers of a board with four or more, and the board's
-  copper weight on every layer. For a controlled impedance, use your fab's own
+  copper thickness on every layer. For a controlled impedance, use your fab's own
   calculator.
 - The card's heading says which **net** it's on, and its foot how long a track
   is and whether the new router laid it (drag it to re-route) or it was drawn
@@ -1342,6 +1342,11 @@ the same control: a grey strip with the chosen option raised in white.
   the pad. They also fill sharp corners with an arc: where a track runs past
   a pad's or via's edge, or joins another track, at less than a right angle.
   The arc's radius is the track's width, or less where that's too tight.
+- **Copper thickness.** **Copper** in the Board card, under Layers, is how thick
+  the copper on each layer is: 35 µm (1 oz, the usual), 70 or 105. The fab's
+  minimums, the widths worked out from current, tracks' resistance and the cost
+  follow it. Tracks already laid keep their widths, so run Design Check after
+  picking thicker copper.
 - **Rounded corners.** **Corners** in the Board card, under Layers, makes each
   bend in a track an arc instead of a point. The arc's radius is three times the
   track's width, less where the pieces either side are short. An arc cuts

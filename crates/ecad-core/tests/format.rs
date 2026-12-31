@@ -741,6 +741,20 @@ fn version_three_revision_twelve_keeps_the_boards_text() {
 }
 
 #[test]
+fn version_three_revision_thirteen_reads_copper_in_micrometres() {
+    let board = |drawing: &Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.clone().unwrap()
+    };
+    // Kept as written until it's changed.
+    let microns = board(&round_trips("drawing-v3-r13.json"));
+    assert_eq!(microns.copper_weight, "70 µm");
+    assert_eq!(microns.copper_ounces(), 2.0);
+    let older = read_drawing(&fixture("drawing-v3-r12.json")).unwrap();
+    assert_eq!(board(&older).copper_ounces(), 1.0);
+}
+
+#[test]
 fn footprint_revision_three_keeps_a_pads_own_clearance() {
     use ecad_core::document::{read_footprint, write_footprint};
     let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();

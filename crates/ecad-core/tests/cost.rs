@@ -58,6 +58,10 @@ fn blind_vias_and_thick_copper_take_longer() {
     let e = estimate(&f);
     assert!((e.cost - 2.0 * 1.4).abs() < 1e-9);
     assert_eq!(e.days, (5, 7));
+    assert_eq!(
+        e.reasons,
+        ["blind or buried vias ×2.0", "70 µm copper ×1.4"]
+    );
 }
 
 #[test]

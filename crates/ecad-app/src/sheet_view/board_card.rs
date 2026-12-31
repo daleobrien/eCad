@@ -1,5 +1,5 @@
 //! The Layers activity's Board card: what's set once for a board. Its scale
-//! and size, copper layers, how new parts are placed, teardrops and rounded
+//! and size, copper layers and their thickness, how new parts are placed, teardrops and rounded
 //! corners, a row each, and at the foot what it's made of and how much is on it, which
 //! aren't set here.
 
@@ -49,9 +49,8 @@ impl SheetView {
             .child(self.board_field(BoardField::Height, bounds.h, cx))
             .child(quiet("mm".into()));
         let made = format!(
-            "{:.2} mm thick · {} copper · {} mask · {}",
+            "{:.2} mm thick · {} mask · {}",
             board.thickness,
-            board.copper_weight,
             board.mask_colour.to_lowercase(),
             board.finish
         );
@@ -68,6 +67,7 @@ impl SheetView {
         card.child(option_row("Size", size))
             .child(option_row("Scale", scale))
             .child(self.layers_row(board, cx))
+            .child(self.copper_row(board, cx))
             .child(self.placing_row(board, cx))
             .child(self.teardrops_row(board, cx))
             .child(self.corners_row(board, cx))

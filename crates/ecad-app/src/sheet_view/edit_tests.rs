@@ -1469,3 +1469,21 @@ fn the_board_moves_to_another_sheet_in_one_step(cx: &mut TestAppContext) {
     });
     assert!(drawing_of(&view, cx) == before);
 }
+
+#[gpui::test]
+fn copper_is_picked_in_one_step(cx: &mut TestAppContext) {
+    let mut drawing = crossed();
+    board_in(&mut drawing).copper_weight = "35 µm".into();
+    let view = view(drawing, cx);
+    let (before, taken) = (drawing_of(&view, cx), steps(&view, cx));
+
+    // The same thickness, whatever its unit: nothing to do.
+    view.update(cx, |view, cx| view.set_copper(1.0, cx));
+    assert_eq!(steps(&view, cx), taken);
+
+    view.update(cx, |view, cx| view.set_copper(2.0, cx));
+    assert_eq!(board_of(&drawing_of(&view, cx)).copper_weight, "2 oz");
+    assert_eq!(steps(&view, cx), taken + 1);
+    view.update(cx, |view, _| view.undo());
+    assert!(drawing_of(&view, cx) == before);
+}

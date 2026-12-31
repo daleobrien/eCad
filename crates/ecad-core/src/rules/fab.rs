@@ -211,6 +211,17 @@ impl Default for FabLimits {
     }
 }
 
+/// How thick an ounce of copper is, micrometres.
+pub(crate) const OUNCE_MICRONS: f64 = 35.0;
+
+/// The copper weights to pick from, ounces: 35, 70 and 105 µm.
+pub const COPPER_WEIGHTS: [f64; 3] = [1.0, 2.0, 3.0];
+
+/// How thick `ounces` copper is, micrometres, to a tenth (half an ounce's 17.5).
+pub fn copper_microns(ounces: f64) -> f64 {
+    (ounces * OUNCE_MICRONS * 10.0).round() / 10.0
+}
+
 impl Board {
     /// The minimums the board is made to: its fab's, for its layers and
     /// copper, or its own.
@@ -247,19 +258,32 @@ impl Board {
         new_via(&limits, ring)
     }
 
-    /// The copper weight in ounces, from "1 oz", "2oz"… (1 if unreadable).
+    /// The copper weight in ounces, from "1 oz", "2oz", "35 µm", "70um"…
+    /// (ounces with no unit; 1 if unreadable).
     pub fn copper_ounces(&self) -> f64 {
-        let digits: String = self
-            .copper_weight
-            .trim()
-            .chars()
-            .take_while(|c| c.is_ascii_digit() || *c == '.')
-            .collect();
-        digits
+        let text = self.copper_weight.trim();
+        let digits = text
+            .find(|c: char| !c.is_ascii_digit() && c != '.')
+            .unwrap_or(text.len());
+        let (number, unit) = text.split_at(digits);
+        // The micro sign, the Greek letter it's often typed as, or a u.
+        let microns = ["µm", "μm", "um"].contains(&unit.trim().to_lowercase().as_str());
+        number
             .parse::<f64>()
             .ok()
-            .filter(|oz| *oz > 0.0)
-            .unwrap_or(1.0)
+            .filter(|n| *n > 0.0)
+            .map_or(1.0, |n| if microns { n / OUNCE_MICRONS } else { n })
+    }
+
+    /// Make each copper layer `ounces`. It's written in ounces, as an eCad
+    /// from before drawing revision 13 takes any number as ounces.
+    pub fn set_copper_ounces(&mut self, ounces: f64) {
+        self.copper_weight = format!("{ounces} oz");
+    }
+
+    /// How thick each copper layer is, as shown: "35 µm".
+    pub fn copper_thickness(&self) -> String {
+        format!("{} µm", copper_microns(self.copper_ounces()))
     }
 }
 
@@ -308,6 +332,44 @@ mod tests {
         assert_eq!(size(0.6, 0.3, 0.2), (0.7, 0.3));
         assert_eq!(size(0.5, 0.5, 0.5), (1.5, 0.5));
         assert_eq!(size(0.9, 0.3, 0.2), (0.9, 0.3));
+    }
+
+    #[test]
+    fn copper_is_shown_in_micrometres() {
+        let mut board = Board::default();
+        assert_eq!(board.copper_thickness(), "35 µm");
+        for (weight, shown) in [("0.5 oz", "17.5 µm"), ("2oz", "70 µm"), ("", "35 µm")] {
+            board.copper_weight = weight.into();
+            assert_eq!(board.copper_thickness(), shown);
+        }
+    }
+
+    #[test]
+    fn copper_is_read_in_either_unit() {
+        let mut board = Board::default();
+        // The micro sign and the Greek mu are different characters.
+        for weight in [
+            "2 oz",
+            "2OZ",
+            "2",
+            "70 \u{b5}m",
+            "70\u{3bc}m",
+            " 70 um ",
+            "70 UM",
+        ] {
+            board.copper_weight = weight.into();
+            assert_eq!(board.copper_ounces(), 2.0, "{weight}");
+            assert_eq!(board.limits().track, 0.16, "{weight}");
+        }
+        for unreadable in ["", "thick", "0 µm", "µm"] {
+            board.copper_weight = unreadable.into();
+            assert_eq!(board.copper_ounces(), 1.0, "{unreadable}");
+        }
+        for ounces in COPPER_WEIGHTS {
+            board.set_copper_ounces(ounces);
+            assert_eq!(board.copper_ounces(), ounces);
+        }
+        assert_eq!(board.copper_weight, "3 oz");
     }
 
     #[test]

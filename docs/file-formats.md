@@ -93,6 +93,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 10 | Placements' `hide_reference` and `hide_value`. An app from before keeps them, but shows and prints both. |
 | Drawing (version 3) | 11 | `unpaired`. An app from before keeps it, but still swaps the pins of those parts together. |
 | Drawing (version 3) | 12 | Boards' `texts`. An app from before keeps them, but doesn't show or print them. |
+| Drawing (version 3) | 13 | Boards' `copper_weight` in micrometres (`"35 µm"`) as well as ounces. An app from before keeps it, but takes the number as ounces, so 35 µm as 35 oz. eCad itself writes ounces. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -292,6 +293,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `keepouts` | Keep-out areas (missing when there are none): each an `outline` (board millimetres, at least three corners), an optional `name`, an optional `layer` (missing for every layer; for parts, `"top"` or `"bottom"` means parts on that side) and whether it keeps out `tracks`, `vias`, `pours` and `parts` (each `true` or `false`; `true` if missing). |
 | `track_width`, `clearance` | The Signal class's track width and gap; other classes and nets work theirs out from these (see `nets`). |
 | `fab` | Who makes the board, for its minimums: `"jlcpcb"` (default), `"pcbway"` or `"custom"`. JLCPCB's depend on `layer_count` and `copper_weight`. |
+| `copper_weight` | Each layer's copper, in ounces a square foot (`"1 oz"`) or micrometres (`"35 µm"`, or `um`), 35 µm to the ounce; ounces if there's no unit. eCad shows micrometres and writes ounces when the copper is changed, which older apps read too; a file in micrometres stays so until then. |
 | `fab_limits` | The minimums for a `"custom"` fab, in mm: narrowest `track`, least `gap`, smallest plated `drill` and `via_diameter`, least `ring` round a plated hole, `hole_gap`, `pad_gap`, `via_gap` (via to track), `hole_track` (plated hole to track), `bare_hole` (an unplated hole to any copper; missing when it's `hole_track`), `plated_hole` (a plated hole's edge, a pad's or a via's, to other nets' copper; missing when only its ring's gap counts) and `edge` (copper to a routed edge). |
 | `layer_count` | 1, 2, 4, 6 … 32. |
 | `drafts` | A footprint being drawn: loose pads (`{"id": …, "item": {"pad": {…}}}`) and drawing (`{"item": {"graphic": {…}}}`), as in a footprint but in board millimetres, `back` meaning the board's bottom. Written only when there are some. |

@@ -1863,3 +1863,10 @@ Entries up to 2026-12-19 are in
 - Units of one part copied together stay one part (`Part::reassign_all_ids`); each used to become a part of its own.
 - Copying with nothing selected leaves the clipboard alone. Text boxes and pin tables ignore parts on it. A browser keeps what's copied in the page, as it can't read the clipboard freely.
 - No saved field: `copiedFrom` is only in the clipboard's text. Tests: `clip.rs`, `sheet_view/clipboard/tests.rs`.
+
+### 2026-12-31 — Copper in micrometres
+
+- Copper is shown as a thickness, 35 µm rather than 1 oz (`Board::copper_thickness`): in what raises the cost, and in the fabrication notes, which give the ounces too as fabs ask for either.
+- The Board card has a **Copper** row, 35, 70 or 105 µm (`SheetView::copper_row`, `COPPER_WEIGHTS`), and any other thickness the file gives. There was no way to change it before. One undo step.
+- A file may give `copper_weight` in either unit, `"1 oz"` or `"35 µm"` (`Board::copper_ounces`): drawing revision 13. eCad writes ounces (`Board::set_copper_ounces`), as an older eCad would read "35 µm" as 35 oz.
+- Tests: `rules/fab.rs`, `tests/cost.rs`, `tests/format.rs`, `sheet_view/edit_tests.rs`.

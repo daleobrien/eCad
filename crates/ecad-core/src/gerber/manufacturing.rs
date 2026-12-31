@@ -418,7 +418,11 @@ pub fn manufacturing(
                 .join(", ")
         ),
         format!("Thickness: {} mm", board.thickness),
-        format!("Copper weight: {}", board.copper_weight),
+        format!(
+            "Copper thickness: {} ({} oz)",
+            board.copper_thickness(),
+            (board.copper_ounces() * 100.0).round() / 100.0
+        ),
         format!("Solder mask: {}", board.mask_colour),
         format!("Surface finish: {}", board.finish),
         format!("Smallest track: {} mm", smallest),

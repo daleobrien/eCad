@@ -1,12 +1,15 @@
 //! The PCB's copper layer count in its details, chosen from
-//! [`LAYER_COUNTS`] (1, 2, 4 … 32). Which layers show is the Layers card's
+//! [`LAYER_COUNTS`] (1, 2, 4 … 32), and how thick each is, from
+//! [`COPPER_WEIGHTS`]. Which layers show is the Layers card's
 //! business (`layers_panel`).
 
 use super::cards::option_row;
 use super::help::help_tip;
+use super::rules_panel::quiet;
 use super::segmented::{chooser, Choice};
 use super::*;
 use ecad_core::board::LAYER_COUNTS;
+use ecad_core::rules::{copper_microns, COPPER_WEIGHTS};
 use ecad_core::Board;
 
 impl SheetView {
@@ -51,6 +54,47 @@ impl SheetView {
             if !board.layers().contains(&self.routing.layer) {
                 self.routing.layer = CopperLayer::Top;
             }
+        }
+        cx.notify();
+    }
+
+    /// The "Copper" row: how thick each layer is, in micrometres. A board
+    /// whose file says another thickness has that offered too.
+    pub(crate) fn copper_row(&self, board: &Board, cx: &mut Context<Self>) -> Div {
+        let current = board.copper_ounces();
+        let mut weights = COPPER_WEIGHTS.to_vec();
+        if !weights.contains(&current) {
+            weights.push(current);
+            weights.sort_by(f64::total_cmp);
+        }
+        let choices = weights
+            .into_iter()
+            .map(|ounces| Choice::text(copper_microns(ounces).to_string(), ounces))
+            .collect();
+        let pick = chooser(cx, "copper", choices, current, |this, ounces, cx| {
+            this.set_copper(ounces, cx)
+        });
+        let help = "How thick the copper on each layer is, in micrometres: 35 is 1 oz, 70 is 2 oz. Thicker carries more current, but the fab needs wider tracks and gaps, and it costs more.";
+        let row = div()
+            .flex()
+            .items_center()
+            .gap(px(4.0))
+            .child(pick.tooltip(help_tip("Copper", help)))
+            .child(quiet("µm".into()));
+        option_row("Copper", row)
+    }
+
+    /// Make the board's copper `ounces` thick.
+    pub(crate) fn set_copper(&mut self, ounces: f64, cx: &mut Context<Self>) {
+        if self
+            .board_ref()
+            .is_none_or(|board| board.copper_ounces() == ounces)
+        {
+            return;
+        }
+        self.push_undo();
+        if let Some(board) = self.board_mut() {
+            board.set_copper_ounces(ounces);
         }
         cx.notify();
     }

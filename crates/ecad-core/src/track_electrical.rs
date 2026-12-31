@@ -32,7 +32,7 @@ pub const PREPREG: f64 = 0.2;
 /// Copper's resistivity at 20 °C, ohm millimetres.
 const RESISTIVITY: f64 = 1.724e-5;
 /// How thick an ounce of copper is, millimetres.
-const OUNCE: f64 = 0.035;
+const OUNCE: f64 = crate::rules::OUNCE_MICRONS / 1000.0;
 /// The speed of light, millimetres a second, and the electric constant,
 /// farads a millimetre.
 const LIGHT: f64 = 2.997_924_58e11;

@@ -3,7 +3,7 @@
 //! would mean, so the trade-off is in view while routing.
 //!
 //! These are a rough guide, not a quote: cost is relative to a basic board
-//! (two layers, up to 100 × 100 mm, ordinary drills and tracks, 1 oz
+//! (two layers, up to 100 × 100 mm, ordinary drills and tracks, 35 µm
 //! copper), ×1.0; days are the fab's making time, not shipping. The
 //! factors (the constants below) follow the shape of the usual
 //! prototype-fab price lists: layers dominate, then size past the basic
@@ -171,7 +171,10 @@ pub fn estimate(features: &Features) -> Estimate {
         cost *= 1.4;
         lo += 1;
         hi += 1;
-        reasons.push(format!("{} oz copper ×1.4", features.ounces));
+        reasons.push(format!(
+            "{} µm copper ×1.4",
+            crate::rules::copper_microns(features.ounces)
+        ));
     }
     Estimate {
         cost,

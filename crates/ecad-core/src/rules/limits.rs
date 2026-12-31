@@ -30,6 +30,8 @@ pub struct NetLimits {
     /// Whether vias may be smaller than usual at all
     /// ([`Board::small_vias`], or `tuning.small_via.on`).
     small_vias: bool,
+    /// Whether the board has the layers for a via at all.
+    pub(crate) vias: bool,
     /// Differential pairs' own gaps, by their nets, lower first.
     pair_gap: FastMap<(usize, usize), f64>,
     /// For copper on no net.
@@ -47,6 +49,7 @@ impl NetLimits {
         let fab = board.limits();
         let mut limits = NetLimits {
             fallback_gap: board.clearance.max(fab.gap),
+            vias: board.layer_count > 1,
             small_vias: board.small_vias || tuning::current().small_via.on,
             fab,
             new_via: board.new_via(),
@@ -89,6 +92,7 @@ impl NetLimits {
     pub fn uniform(gap: f64, fab: FabLimits) -> NetLimits {
         NetLimits {
             fallback_gap: gap,
+            vias: true,
             fab,
             new_via: new_via(&fab, 0.0),
             ..NetLimits::default()

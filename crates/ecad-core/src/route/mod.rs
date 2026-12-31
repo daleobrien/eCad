@@ -87,6 +87,9 @@ pub struct Router {
     /// ([`Router::relaxed`]); 1, but for finding what a stuck connection
     /// would come too near.
     relax: f64,
+    /// The gap a new via leaves a pad of its own net that it isn't in
+    /// ([`Router::crowding`]).
+    pad_gap: f64,
 }
 
 /// Tracks and vias, by id, that a route may squeeze up against: the
@@ -149,6 +152,7 @@ impl Router {
             held: HashSet::new(),
             outline: Vec::new(),
             relax: 1.0,
+            pad_gap: crate::tuning::current().topo.pad_gap,
         }
     }
 
@@ -185,6 +189,22 @@ impl Router {
             relax: share,
             ..self.clone()
         }
+    }
+
+    /// This router letting a new via nearer a pad of its own net
+    /// (`tuning.topo.pad_gap_least`), for a connection with no other way;
+    /// `None` when it does already, or the board has one layer, so no vias.
+    pub(crate) fn crowding(&self) -> Option<Router> {
+        let least = crate::tuning::current().topo.pad_gap_least;
+        (self.limits.vias && least < self.pad_gap - 1e-6).then(|| Router {
+            pad_gap: least,
+            ..self.clone()
+        })
+    }
+
+    /// The gap a new via leaves a pad of its own net that it isn't in.
+    pub(crate) fn pad_gap(&self) -> f64 {
+        self.pad_gap
     }
 
     /// The share of its gap a route leaves other nets' tracks and vias.
@@ -342,6 +362,7 @@ impl Router {
             held: HashSet::new(),
             outline: self.outline.clone(),
             relax: self.relax,
+            pad_gap: self.pad_gap,
         }
     }
 
@@ -600,7 +621,7 @@ impl Router {
     /// own ([`Self::own_via_in_the_way`]).
     pub(crate) fn via_clear(&self, start: Start, at: Pt, radius: f64) -> bool {
         let reach = radius + self.limits.widest_gap().max(self.limits.fab.hole_gap);
-        let own = (self.limits.fab.via_gap).max(crate::tuning::current().topo.pad_gap);
+        let own = (self.limits.fab.via_gap).max(self.pad_gap);
         let area = Rect::from_corners(at, at).inset(reach.max(radius + own));
         !self.index.any_near(u32::MAX, area, |shape| {
             let drilled = self.pad_hole(shape);
@@ -631,7 +652,7 @@ impl Router {
             Item::Keepout(_) => return None,
             Item::Via(_) if start.owns(shape) => via_gap,
             Item::Pad(_) if start.owns(shape) => {
-                let gap = crate::tuning::current().topo.pad_gap;
+                let gap = self.pad_gap;
                 if self.copper.vias_in_pads && gap <= 0.0 {
                     return None;
                 }
@@ -663,7 +684,7 @@ impl Router {
     /// would be too near a pad of its own net, or in one where vias aren't to
     /// go in pads.
     pub(crate) fn crowds_own_pad(&self, start: Start, at: Pt, radius: f64) -> bool {
-        let reach = radius + crate::tuning::current().topo.pad_gap;
+        let reach = radius + self.pad_gap;
         let area = Rect::from_corners(at, at).inset(reach);
         self.index.any_near(u32::MAX, area, |shape| {
             matches!(shape.item, Item::Pad(_))
@@ -725,7 +746,7 @@ impl Router {
     pub(crate) fn own_via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
         let via_gap = self.limits.fab.via_gap;
         let index = &self.index;
-        let pad_gap = crate::tuning::current().topo.pad_gap;
+        let pad_gap = self.pad_gap;
         let reach = radius + via_gap.max(self.limits.fab.hole_gap).max(pad_gap);
         index
             .near(u32::MAX, Rect::from_corners(at, at).inset(reach))

@@ -16,6 +16,7 @@ use ecad_core::suggest::{
     for_issues, plan_connection, reroute, reroute_each, suggest, widen_where_clear, widenings,
     Pours, Request, Reroute,
 };
+use ecad_core::tuning::Tuning;
 use ecad_core::{Board, BoardCopper, BoardPlacement, CopperLayer, Netlist, Pt, Track, Via, Zone};
 use uuid::Uuid;
 
@@ -258,24 +259,25 @@ fn a_through_hole_pad_beside_the_pour_reaches_it_on_the_pours_layer() {
     assert!(laying.tracks.iter().all(|t| t.layer == CopperLayer::Bottom));
 }
 
+/// Pads A and B over the pour, with another net's tracks in a square round
+/// A on the top, `r` out from its middle: no stub gets out.
+fn boxed(r: f64) -> Drawing {
+    let corners = [
+        Pt::new(A.x - r, A.y - r),
+        Pt::new(A.x + r, A.y - r),
+        Pt::new(A.x + r, A.y + r),
+        Pt::new(A.x - r, A.y + r),
+    ];
+    let ring = Track::new(
+        CopperLayer::Top,
+        0.25,
+        vec![corners[0], corners[1], corners[2], corners[3], corners[0]],
+    );
+    board(&[(SMD, A), (SMD, B)], true, vec![ring])
+}
+
 #[test]
 fn a_pad_boxed_in_takes_a_via_in_the_pad() {
-    // Another net's tracks round pad A on the top, too close for a stub
-    // to get out, with a gap the tracks don't reach for room at the pad.
-    let boxed = |r: f64| {
-        let corners = [
-            Pt::new(A.x - r, A.y - r),
-            Pt::new(A.x + r, A.y - r),
-            Pt::new(A.x + r, A.y + r),
-            Pt::new(A.x - r, A.y + r),
-        ];
-        let ring = Track::new(
-            CopperLayer::Top,
-            0.25,
-            vec![corners[0], corners[1], corners[2], corners[3], corners[0]],
-        );
-        board(&[(SMD, A), (SMD, B)], true, vec![ring])
-    };
     let drawing = boxed(1.6);
     let laying = plan(&drawing, A, B);
     assert!(
@@ -300,6 +302,32 @@ fn a_pad_boxed_in_takes_a_via_in_the_pad() {
             via.at
         );
     }
+}
+
+#[test]
+fn a_via_with_no_room_for_its_gap_goes_nearer_the_pad_but_never_touches_it() {
+    let topo = Tuning::default().topo;
+    let mut drawing = boxed(1.7);
+    board_of(&mut drawing).vias_in_pads = false;
+    let laying = plan(&drawing, A, B);
+    let copper = copper_of(&drawing);
+    let gap = |v: &Via| {
+        let pads = copper.pads.iter();
+        let gaps = pads.map(|p| p.distance_to_segment(v.at, v.at) - v.diameter / 2.0);
+        gaps.fold(f64::INFINITY, f64::min)
+    };
+    let least = laying.vias.iter().map(gap).fold(f64::INFINITY, f64::min);
+    assert!(least >= topo.pad_gap_least - 1e-6, "{least}");
+    assert!(least < topo.pad_gap, "{least}");
+    let (after, joined) = joins(&drawing, &laying, A, B);
+    assert!(joined);
+    assert!(too_close(&after).is_empty(), "{:?}", too_close(&after));
+    // The track joins them: with none, the pad is on its own again.
+    let bare = Laying {
+        tracks: Vec::new(),
+        ..laying
+    };
+    assert!(!joins(&drawing, &bare, A, B).1);
 }
 
 #[test]

@@ -33,7 +33,7 @@ use super::{end_pads, grow, joined, plan_connection_in, Pours, Request, Suggesti
 use crate::board::Via;
 use crate::board_copper::BoardCopper;
 use crate::connections::End;
-use crate::engine::small_via::may_give;
+use crate::engine::small_via::has_last_resort;
 use crate::engine::Needed;
 use crate::footprint::Footprint;
 use crate::geometry::{Geometry, Pt};
@@ -684,7 +684,7 @@ impl<'a> Pass<'a> {
             let router = self.run.router.as_ref();
             let may = |i: &usize| {
                 let net = self.nets[*i].filter(|_| self.failed[*i].is_some());
-                let narrows = |net| router.is_some_and(|r| may_give(r.limits(), net));
+                let narrows = |net| router.is_some_and(|r| has_last_resort(r.limits(), net));
                 net.is_some_and(narrows)
             };
             let left: Vec<usize> = (i..n).filter(may).collect();

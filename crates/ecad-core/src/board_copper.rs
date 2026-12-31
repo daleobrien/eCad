@@ -396,7 +396,11 @@ impl BoardCopper {
     /// ([`BoardCopper::vias_in_pads`]), or one of its own net that it isn't
     /// in and is nearer than `pad_gap` ([`crate::tuning::Topo`]).
     pub fn bars_via(&self, net: Option<usize>, at: Pt, radius: f64) -> bool {
-        let gap = crate::tuning::current().topo.pad_gap;
+        self.bars_via_by(crate::tuning::current().topo.pad_gap, net, at, radius)
+    }
+
+    /// [`Self::bars_via`] with the gap from its own net's pads given.
+    pub(crate) fn bars_via_by(&self, gap: f64, net: Option<usize>, at: Pt, radius: f64) -> bool {
         self.pads.iter().filter(|pad| !pad.unplated).any(|pad| {
             let gap = if net.is_some() && pad.net == net {
                 gap

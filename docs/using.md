@@ -2015,7 +2015,8 @@ the same control: a grey strip with the chosen option raised in white.
   through-hole pads included; pads back to back on opposite faces are
   joined by a via beside them. Either way, a via the router puts beside a
   pad of its own net stands 0.2 mm or more off it, joined to it by a track,
-  never just by touching it. It's for the whole board, saved with the
+  never just by touching it. A connection with no other way may have its
+  via nearer, 0.05 mm or more off, still joined by a track. It's for the whole board, saved with the
   drawing, and one undo. Vias already in pads stay (a route to such a pad
   still uses the one there) until you click **Re-route … to match** (below),
   and you can put one there by hand. It's also **Vias in Pads On or

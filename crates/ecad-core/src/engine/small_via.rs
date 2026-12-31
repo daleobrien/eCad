@@ -22,6 +22,14 @@ pub(crate) fn small(limits: &NetLimits, setup: &Setup, net: usize) -> Option<Set
     })
 }
 
+/// Whether a connection of net `net` with no way may be given one by a last
+/// resort: [`may_give`], or a via nearer its own net's pad
+/// ([`crate::route::Router::crowding`]), which a one-layer board can't have.
+pub(crate) fn has_last_resort(limits: &NetLimits, net: usize) -> bool {
+    let topo = &crate::tuning::current().topo;
+    (limits.vias && topo.pad_gap_least < topo.pad_gap - 1e-6) || may_give(limits, net)
+}
+
 /// Whether a connection of net `net` with no way may be given one by
 /// bending its usual sizes: narrow ends, or a smaller via.
 pub(crate) fn may_give(limits: &NetLimits, net: usize) -> bool {

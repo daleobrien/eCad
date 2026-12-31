@@ -401,7 +401,14 @@ fn again(
     };
     if group.against {
         let (tracks, vias) = added(old, new);
-        if breaks_options(&now, footprints, &tracks, &vias) {
+        // A via still nearer a pad than it should be will do where the old
+        // way was worse: touching the pad, or against the options some other way.
+        let (was_tracks, was_vias) = added(new, old);
+        let least = tuning::current().topo.pad_gap_least;
+        if breaks_options(&now, footprints, &tracks, &vias)
+            && (breaks_options_by(least, &now, footprints, &tracks, &vias)
+                || !breaks_options_by(least, drawing, footprints, &was_tracks, &was_vias))
+        {
             return no_way("The only way found goes against the options too".into());
         }
     } else {
@@ -459,6 +466,18 @@ pub(super) fn breaks_options(
     tracks: &[Uuid],
     vias: &[Uuid],
 ) -> bool {
+    let gap = tuning::current().topo.pad_gap;
+    breaks_options_by(gap, drawing, footprints, tracks, vias)
+}
+
+/// [`breaks_options`] with `gap` the least from a via to its own net's pads.
+fn breaks_options_by(
+    gap: f64,
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    tracks: &[Uuid],
+    vias: &[Uuid],
+) -> bool {
     let Some(board) = board_of(drawing) else {
         return false;
     };
@@ -466,7 +485,7 @@ pub(super) fn breaks_options(
     let copper = BoardCopper::with_netlist(drawing, footprints, None, &netlist);
     let nets = nets_of(&copper);
     let mut own_vias = board.vias.iter().filter(|v| vias.contains(&v.id));
-    if own_vias.any(|v| copper.bars_via(nets.get(&v.id).copied(), v.at, v.diameter / 2.0)) {
+    if own_vias.any(|v| copper.bars_via_by(gap, nets.get(&v.id).copied(), v.at, v.diameter / 2.0)) {
         return true;
     }
     let style_of = style_of(drawing, &netlist);

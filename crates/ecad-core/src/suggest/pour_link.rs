@@ -250,6 +250,18 @@ pub fn plan_connection_in(
     let found = plan_connection_with(
         router, drawing, footprints, netlist, pours, request, direct, steer.push,
     );
+    let found = found.or_else(|why| {
+        // With a via nearer its own pad than it should be, still joined by a track.
+        let crowding = (!steer.full_width).then(|| router.crowding()).flatten();
+        let setup = super::setup(drawing);
+        let (Some(router), Some(setup)) = (crowding, setup) else {
+            return Err(why);
+        };
+        let style = super::style_of(drawing, netlist);
+        let direct = route_along(&router, &setup, style, request, steer);
+        let way = pour_way(&router, drawing, footprints, netlist, pours, request);
+        cheaper(direct, way).map_err(|_| why)
+    });
     found.or_else(|why| {
         let small = (!steer.full_width)
             .then(|| super::setup(drawing))
@@ -581,7 +593,7 @@ impl End<'_> {
                 .fold(0.0, f64::max),
             None => pad.radius,
         };
-        let first = edge + self.setup.via.0 / 2.0 + tuning::current().topo.pad_gap;
+        let first = edge + self.setup.via.0 / 2.0 + self.router.pad_gap();
         let rings = ((REACH / RING).ceil() as usize).max(1);
         (0..rings)
             .flat_map(|r| {

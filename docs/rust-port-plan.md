@@ -1921,3 +1921,14 @@ Entries up to 2026-12-19 are in
 - Four `core` boards went from clean to open. At 5,000 steps `ghoul` is clean again, but `BLDCM-Power`, `door_bell` and `reflow-hot-plate` each have one connection left that needs the closer via. A smaller gap where nothing else gets through would be the fix; not done. `trellis_core` stays clean with 31% worse quality (63 → 122 vias); not looked into.
 - `baseline.json` wasn't run again: it's a 5,000-step run of five routers made on EC2.
 - No saved field. Tests: `tests/rematch.rs` (`a_via_kept_out_of_pads_stands_off_them_and_a_track_joins_it`, `a_route_whose_via_only_touches_its_pad_is_laid_again_with_a_gap`), `tests/pour_link.rs`.
+
+### 2026-12-31 — A via may go nearer its pad where nothing else gets through
+
+- A connection with no other way is tried again with its via nearer its own net's pad: `tuning.topo.pad_gap_least`, 0.05 mm, in place of `pad_gap`'s 0.2. It still never touches, so a track always joins them. `Router::crowding` is the router that allows it, used by `plan_connection_in` before a smaller via is tried.
+- In rip-up it waits for the last pass, with narrow ends (`small_via::has_last_resort`), so it takes no room others need. Not in Tree search, where a second try for every stuck connection used up its budget. Not on a one-layer board, which has no vias.
+- **Re-route to match** takes such a way only where the old one was worse, as with a via touching its pad.
+- Measured with Route, 1,000 steps, `core`, against 0.2 mm with no fallback: clean 35 → 36, open 192 → 193, open ratio 0.975, quality ratio 1.000, no rules broken; 5 boards better and 4 worse.
+- At 5,000 steps, of the three boards the gap had left one short, `BLDCM-Power` is clean again (not at 0.1 mm), though at 1,000 steps it leaves 4 open, from 1. `door_bell` and `reflow-hot-plate` are still one short.
+- Tried and dropped: 0.05 mm everywhere from the start. It finishes `reflow-hot-plate`, but with 33% more track and 172 vias for 95, and `door_bell` is one short even so.
+- `core` ran before the one-layer check went in; its boards all have two layers or more.
+- No saved field. Tests: `tests/pour_link.rs` (`a_via_with_no_room_for_its_gap_goes_nearer_the_pad_but_never_touches_it`).

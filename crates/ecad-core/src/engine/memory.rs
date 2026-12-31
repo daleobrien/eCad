@@ -56,6 +56,11 @@ struct Key {
     ///
     /// [`Router::relaxed`]: crate::route::Router::relaxed
     share: u64,
+    /// The gap a via leaves its own net's pads, for the same reason
+    /// ([`Router::crowding`]).
+    ///
+    /// [`Router::crowding`]: crate::route::Router::crowding
+    pad_gap: u64,
     square: bool,
 }
 
@@ -285,6 +290,7 @@ fn remembered_in<T>(
         half: map.half().to_bits(),
         via: (job.setup.via.0.to_bits(), job.setup.via.1.to_bits()),
         share: job.router.share().to_bits(),
+        pad_gap: job.router.pad_gap().to_bits(),
         square: start
             .net
             .is_some_and(|net| (job.style_of)(net) == Style::Square),

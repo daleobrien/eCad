@@ -153,6 +153,9 @@ pub struct Topo {
     /// isn't in, millimetres: just touching the pad, it would count as joined
     /// with no track. 0 for a via anywhere on or beside a pad.
     pub pad_gap: f64,
+    /// The same for a connection with no other way, which still needs a
+    /// track to join them. At `pad_gap` or more, there's no such last resort.
+    pub pad_gap_least: f64,
     /// The most triangles a search looks at before giving up.
     pub search_limit: usize,
     /// How far apart a step's cost is sampled when a search is steered,
@@ -165,6 +168,7 @@ impl Default for Topo {
         Self {
             via_cost: 3.0,
             pad_gap: 0.2,
+            pad_gap_least: 0.05,
             search_limit: 200_000,
             steer_sample: 0.5,
         }

@@ -152,12 +152,6 @@ impl SheetView {
                 let copper = self.pcb.selection.len() - self.selected_placements();
                 ItemState::enabled_if(copper > 0)
             }
-            ToolbarItem::BoardSettings => {
-                ItemState::active_if(self.activity_open(Activity::Layers))
-            }
-            ToolbarItem::Layers => {
-                ItemState::active_if(self.activity_open(Activity::Layers) && self.open.layers)
-            }
             ToolbarItem::Check => ItemState::active_if(self.activity_open(Activity::Check)),
             ToolbarItem::ViewFromBelow => ItemState::active_if(self.pcb.from_below),
             // A footprint being edited keeps only its pads and drawing.
@@ -254,24 +248,6 @@ impl SheetView {
             ToolbarItem::Layer => {}
             ToolbarItem::OtherSide => self.flip_board_selection(cx),
             ToolbarItem::DeleteCopper => self.delete_board_selection(cx),
-            ToolbarItem::BoardSettings => {
-                if self.left_shown() && self.activity == Activity::Layers {
-                    self.show_left = false;
-                } else {
-                    self.open_activity(Activity::Layers);
-                }
-                self.viewport.fits = true;
-            }
-            // The Layers activity, with its Layers card opened, or folded
-            // again.
-            ToolbarItem::Layers => {
-                if self.activity_open(Activity::Layers) && self.open.layers {
-                    self.open.layers = false;
-                } else {
-                    self.open_activity(Activity::Layers);
-                    self.open.layers = true;
-                }
-            }
             ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),
             ToolbarItem::BoardText => self.toggle_board_text_tool(cx),
             ToolbarItem::DraftPad(kind) => self.toggle_draft_tool(DraftTool::Pad(kind), cx),

@@ -39,7 +39,6 @@ pub enum Icon {
     Via,
     OtherSide,
     Trash,
-    Settings,
     FromBelow,
     NoConnect,
     PadSmd,
@@ -49,7 +48,6 @@ pub enum Icon {
     SaveFootprint,
     Pencil,
     Search,
-    Layers,
     Eye,
     EyeOff,
     /// A plus: add one.
@@ -213,7 +211,6 @@ impl Icon {
             Icon::Pour => "Copper Pour",
             Icon::OtherSide => "Other Side",
             Icon::Trash => "Delete",
-            Icon::Settings => "Settings",
             Icon::FromBelow => "View from Below",
             Icon::NoConnect => "Not Connected (✕ on a pin)",
             Icon::PadSmd => "Surface-mount Pad",
@@ -223,7 +220,6 @@ impl Icon {
             Icon::SaveFootprint => "Save Footprint…",
             Icon::Pencil => "Edit",
             Icon::Search => "Search",
-            Icon::Layers => "Layers",
             Icon::Eye => "Shown",
             Icon::EyeOff => "Hidden",
             Icon::Plus => "Add",
@@ -598,7 +594,6 @@ pub fn paint_icon(
         | Icon::Via
         | Icon::OtherSide
         | Icon::Trash
-        | Icon::Settings
         | Icon::FromBelow
         | Icon::NoConnect
         | Icon::PadSmd
@@ -608,7 +603,6 @@ pub fn paint_icon(
         | Icon::SaveFootprint
         | Icon::Pencil
         | Icon::Search
-        | Icon::Layers
         | Icon::Eye
         | Icon::EyeOff
         | Icon::Plus

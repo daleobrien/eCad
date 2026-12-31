@@ -48,12 +48,6 @@ impl ToolbarItem {
                 "Move the selected footprints and text to the other face of the board."
             }
             ToolbarItem::DeleteCopper => "Delete the selected tracks, vias and text.",
-            ToolbarItem::BoardSettings => {
-                "The board's settings: its size, scale, copper layers and manufacturing details."
-            }
-            ToolbarItem::Layers => {
-                "Which layers show, which one you're working on, and how the others look."
-            }
             ToolbarItem::ViewFromBelow => {
                 "Look at the board from underneath, mirrored, and work on the bottom. Press again for the top. From below, in Layers, sets its colours."
             }

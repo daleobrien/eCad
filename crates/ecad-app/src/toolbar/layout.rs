@@ -66,7 +66,10 @@ impl Layout {
                 slots.extend([LineWidth, LineStyle, Colour].map(Slot::Item));
             }
             ToolbarContext::Pcb => {
-                slots.extend([Route, Via, Pour, Layer, ViewFromBelow, BoardText].map(Slot::Item));
+                slots.extend([Route, Via, Pour, BoardText].map(Slot::Item));
+                slots.push(Slot::Space);
+                // Which side is worked on, and which is looked at.
+                slots.extend([Layer, ViewFromBelow].map(Slot::Item));
                 slots.push(Slot::Space);
                 slots.extend(
                     [
@@ -81,8 +84,6 @@ impl Layout {
                 slots.push(Slot::Item(SaveFootprint));
                 slots.push(Slot::Space);
                 slots.extend([Rotate, OtherSide, DeleteCopper].map(Slot::Item));
-                slots.push(Slot::Space);
-                slots.extend([Layers, BoardSettings].map(Slot::Item));
             }
         }
         slots.push(Slot::Space);
@@ -214,10 +215,12 @@ mod tests {
                 ToolbarItem::Route,
                 ToolbarItem::Via,
                 ToolbarItem::Pour,
-                ToolbarItem::Layer,
-                ToolbarItem::ViewFromBelow,
                 ToolbarItem::BoardText
             ])
+        );
+        assert_eq!(
+            segments[4],
+            Segment::Group(vec![ToolbarItem::Layer, ToolbarItem::ViewFromBelow])
         );
         assert!(segments.contains(&Segment::Flexible));
         assert_eq!(

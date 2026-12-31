@@ -139,13 +139,15 @@ impl SheetView {
         row.child(right).into_any_element()
     }
 
-    /// Neighbouring buttons share a rounded pill; controls stand on their own.
+    /// Neighbouring buttons share a rounded pill, the copper layers with them;
+    /// other controls stand on their own.
     fn toolbar_group(&self, items: &[ToolbarItem], cx: &mut Context<Self>) -> AnyElement {
         let mut group = div().flex_none().flex().items_center().gap(px(6.0));
         let mut buttons: Vec<AnyElement> = Vec::new();
         for &item in items.iter().filter(|&&item| self.item_shown(item)) {
             match item.icon() {
                 Some(icon) => buttons.push(self.toolbar_button(item, icon, cx)),
+                None if item == ToolbarItem::Layer => buttons.push(self.layer_control(cx)),
                 None => {
                     if !buttons.is_empty() {
                         group = group.child(pill(std::mem::take(&mut buttons)));
@@ -254,7 +256,6 @@ impl SheetView {
             ToolbarItem::LineWidth => self.width_control(cx),
             ToolbarItem::LineStyle => self.style_control(cx),
             ToolbarItem::Colour => self.colour_control(cx),
-            ToolbarItem::Layer => self.layer_control(cx),
             _ => div().into_any_element(),
         }
     }

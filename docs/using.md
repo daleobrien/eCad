@@ -28,9 +28,10 @@ One row along the top, as in the Swift app. There are two layouts: the
   **Not Connected** (`no-connect`);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
-- PCB: **Route**, **Via** (place vias; while routing, drop one), **Pour**, the **copper layer** for new
-  tracks, **View from Below**, the footprint pad and drawing tools, **Rotate**, **Other Side**,
-  **Delete** tracks and vias, **Layers** (`layers`) and **PCB Settings**.
+- PCB: **Route**, **Via** (place vias; while routing, drop one), **Pour**, **text** on the board; the **copper layer** for new
+  tracks with **View from Below**; the footprint pad and drawing tools, **Rotate**, **Other Side**
+  and **Delete** tracks and vias. The layers and the board's settings are in the Layers
+  activity (**La**).
 
 At the right end, a **focus chip** shows which layout you have: `(Board: Top)`
 with the active layer, or `(Schematic)`. Click it to switch by hand; going back
@@ -1166,9 +1167,8 @@ the same control: a grey strip with the chosen option raised in white.
   board's edge. It's printed in the same place. Text on the bottom face reads backwards from above, as it's made,
   and the right way round when you look from below. Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
   layers) are off until you show them in the Layers card (below).
-- **Layers** is an activity (its **La** button in the activity bar); the **Layers**
-  button beside PCB Settings in the PCB toolbar opens it in the left panel,
-  its Layers card unfolded (or folds that again). It has three cards, and
+- **Layers** is an activity: its **La** button in the activity bar opens it in
+  the left panel. It has three cards, and
   each folds away with a click on its name: **View**, how the layers are
   drawn; **Layers**, which show and which you're working on; and **Board**,
   what's set once for the board. Rest the pointer on a picture to see what

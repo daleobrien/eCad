@@ -391,10 +391,21 @@ impl BoardCopper {
         pads.chain(tracks).chain(vias).collect()
     }
 
-    /// Whether a new via `radius` round at `at` would touch a pad where vias
-    /// aren't to go in pads ([`BoardCopper::vias_in_pads`]).
-    pub fn bars_via(&self, at: Pt, radius: f64) -> bool {
-        !self.vias_in_pads && self.via_in_pad(at, radius)
+    /// Whether a new via of `net`, `radius` round at `at`, isn't to go there
+    /// for a pad: one it would touch, where vias aren't to go in pads
+    /// ([`BoardCopper::vias_in_pads`]), or one of its own net that it isn't
+    /// in and is nearer than `pad_gap` ([`crate::tuning::Topo`]).
+    pub fn bars_via(&self, net: Option<usize>, at: Pt, radius: f64) -> bool {
+        let gap = crate::tuning::current().topo.pad_gap;
+        self.pads.iter().filter(|pad| !pad.unplated).any(|pad| {
+            let gap = if net.is_some() && pad.net == net {
+                gap
+            } else {
+                0.0
+            };
+            let may_be_in = self.vias_in_pads && (gap <= 0.0 || pad.contains(at));
+            !may_be_in && pad.distance_to_segment(at, at) - radius < gap - 1e-6
+        })
     }
 
     /// Whether a via `radius` round at `at` touches a pad.

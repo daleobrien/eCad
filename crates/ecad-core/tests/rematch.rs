@@ -10,12 +10,14 @@ use std::collections::HashMap;
 use common::{board_of, errors, pour_board, pour_footprints, SMD};
 use ecad_core::band::Style;
 use ecad_core::footprint::Footprint;
+use ecad_core::laid::fingerprint;
 use ecad_core::model::Drawing;
 use ecad_core::pour::fill_board;
 use ecad_core::rules::set_board_style;
 use ecad_core::suggest::{
     plan_route, put, reroute, Loosened, Rematch, Rematched, Request, Reroute,
 };
+use ecad_core::tuning::Tuning;
 use ecad_core::{Board, BoardCopper, CopperLayer, Netlist, Pt, Via};
 use uuid::Uuid;
 
@@ -131,7 +133,7 @@ fn routes_sharing_a_via_in_a_pad_move_together() {
 
 #[test]
 fn a_via_beside_a_pad_goes_in_only_once_that_is_newly_allowed() {
-    let (mut drawing, footprints) = laid(&[RIGHT, BELOW], false, Style::Diagonal);
+    let (mut drawing, footprints) = laid(&[RIGHT], false, Style::Diagonal);
     assert_eq!(in_pads(&drawing, &footprints), 0);
     assert_eq!(counts(&drawing, &footprints, VIAS), (0, 0, 0));
     board_mut(&mut drawing).vias_in_pads = true;
@@ -141,10 +143,65 @@ fn a_via_beside_a_pad_goes_in_only_once_that_is_newly_allowed() {
         "nothing goes against the options"
     );
     let list = found(&drawing, &footprints, VIAS);
-    assert_eq!((list.against(), list.shorter()), (0, 2));
+    assert_eq!((list.against(), list.shorter()), (0, 1));
     let done = run(&drawing, &footprints, &list);
-    assert_eq!(done.relaid, 2);
+    assert_eq!(done.relaid, 1);
     assert!(in_pads(&done.drawing, &footprints) > 0);
+}
+
+/// The least gap between a via and a pad of `drawing`, all one net.
+fn least_gap(drawing: &Drawing, footprints: &Fps) -> f64 {
+    let copper = BoardCopper::new(drawing, footprints);
+    let gaps = copper.vias.iter().flat_map(|v| {
+        let pads = copper.pads.iter();
+        pads.map(|p| p.distance_to_segment(v.at, v.at) - v.diameter / 2.0)
+    });
+    gaps.fold(f64::INFINITY, f64::min)
+}
+
+#[test]
+fn a_via_kept_out_of_pads_stands_off_them_and_a_track_joins_it() {
+    let gap = Tuning::default().topo.pad_gap;
+    let (drawing, footprints) = laid(&[RIGHT, BELOW], false, Style::Diagonal);
+    assert!(least_gap(&drawing, &footprints) >= gap - 1e-6);
+    // Without its tracks each pad is on its own: no via joins one by touch.
+    let mut bare = drawing.clone();
+    board_mut(&mut bare).tracks.clear();
+    assert_eq!(open(&bare, &footprints), 2);
+}
+
+#[test]
+fn a_route_whose_via_only_touches_its_pad_is_laid_again_with_a_gap() {
+    let gap = Tuning::default().topo.pad_gap;
+    for in_pads in [false, true] {
+        let (mut drawing, footprints) = laid(&[RIGHT], false, Style::AnyAngle);
+        let board = board_mut(&mut drawing);
+        board.vias_in_pads = in_pads;
+        // The via and the ends of the tracks on it, up against the pad.
+        let was = board.vias[0].at;
+        let pad = [TOP, RIGHT]
+            .into_iter()
+            .min_by(|a, b| a.distance(was).total_cmp(&b.distance(was)))
+            .unwrap();
+        let off = least_gap(&drawing, &footprints);
+        let to = was + (pad - was).unit().unwrap() * off;
+        let board = board_mut(&mut drawing);
+        board.vias[0].at = to;
+        for p in board.tracks.iter_mut().flat_map(|t| &mut t.points) {
+            if p.distance(was) < 1e-6 {
+                *p = to;
+            }
+        }
+        let route = &mut board.routes[0];
+        route.fingerprint = fingerprint(&board.tracks, &board.vias);
+        let list = found(&drawing, &footprints, Loosened::default());
+        assert_eq!(list.against(), 1, "vias in pads {in_pads}");
+        let done = run(&drawing, &footprints, &list);
+        assert_eq!(done.relaid, 1);
+        let least = least_gap(&done.drawing, &footprints);
+        // Or in the pad, where it may be.
+        assert!(least >= gap - 1e-6 || (in_pads && least < -0.2), "{least}");
+    }
 }
 
 #[test]

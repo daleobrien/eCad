@@ -1910,3 +1910,14 @@ Entries up to 2026-12-19 are in
 - The arc filling a sharp wedge has twice the track's width as its radius, or 1.5, 1, a half or a quarter of it where that doesn't fit (`teardrop::ARCS`). It was the width at most, which still looked notched on 36Keys-2-layer.
 - A wide fill can reach round copper of another net that sits in the gap, with its edge clear of it: `teardrop::surrounds` turns that size down.
 - No saved field. Tests: `teardrop.rs`.
+
+### 2026-12-31 — A gap between a via and its own net's pad, joined by a track
+
+- With vias kept out of pads, a new via had only to clear its own net's pads by nothing, so the router put them edge to edge. A touch counts as joined, so a pad could be connected by its via's rim with no track: 36Keys-2-layer had 21 of its 72 vias within 0.03 mm of a pad.
+- A new via now stands `tuning.topo.pad_gap`, 0.2 mm, off a pad of its own net, so only a track joins them. Where vias may go in pads, one with its middle on the pad (`Router::may_be_in`) is as before, but one over the pad's edge or just beside it isn't allowed. `Router::via_needs` has the gap, so both engines, PathFinder and pour stubs keep it; pushing asks `Router::crowds_own_pad`, and stitching `BoardCopper::bars_via`, which takes the via's net.
+- **Re-route to match** counts a via nearer than that as against the options, so it puts right boards routed before. Vias placed by hand aren't held to it.
+- 36Keys-2-layer routed afresh, 1,000 steps: all 81 connections with and without the gap, Route 77 → 75 vias and 1,445 → 1,460 mm, Improve 77 both ways and 1,354 → 1,355 mm. None is nearer than 0.15 mm, where 40 and 29 pairs of via and pad were.
+- Measured with Route, 1,000 steps, against a gap of 0 (the old rule there, as the corpus allows vias in pads). `quick`: clean 17 → 20, open 141 → 143; 0.1 mm gave 18 and 142. `core`: open 230 → 192, clean 36 → 35, no rules broken, quality ratio 1.016, 4,911 → 5,259 vias.
+- Four `core` boards went from clean to open. At 5,000 steps `ghoul` is clean again, but `BLDCM-Power`, `door_bell` and `reflow-hot-plate` each have one connection left that needs the closer via. A smaller gap where nothing else gets through would be the fix; not done. `trellis_core` stays clean with 31% worse quality (63 → 122 vias); not looked into.
+- `baseline.json` wasn't run again: it's a 5,000-step run of five routers made on EC2.
+- No saved field. Tests: `tests/rematch.rs` (`a_via_kept_out_of_pads_stands_off_them_and_a_track_joins_it`, `a_route_whose_via_only_touches_its_pad_is_laid_again_with_a_gap`), `tests/pour_link.rs`.

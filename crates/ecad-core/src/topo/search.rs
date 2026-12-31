@@ -433,7 +433,7 @@ const WAYS_OUT: usize = 8;
 fn beside_pads(router: &Router, start: Start, end: Pt, radius: f64) -> Vec<Pt> {
     /// Just clear of the pad, millimetres.
     const CLEAR: f64 = 0.01;
-    if !router.in_barred_pad(start, end, radius) {
+    if router.copper().vias_in_pads || !router.crowds_own_pad(start, end, radius) {
         return Vec::new();
     }
     (0..WAYS_OUT)
@@ -441,7 +441,7 @@ fn beside_pads(router: &Router, start: Start, end: Pt, radius: f64) -> Vec<Pt> {
             let angle = std::f64::consts::TAU * k as f64 / WAYS_OUT as f64;
             let way = Pt::new(angle.cos(), angle.sin());
             // Far enough out to be clear, then halved down to the edge.
-            let barred = |d: f64| router.in_barred_pad(start, end + way * d, radius);
+            let barred = |d: f64| router.crowds_own_pad(start, end + way * d, radius);
             let mut far = radius.max(CLEAR);
             while barred(far) {
                 far *= 2.0;

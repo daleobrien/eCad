@@ -2013,14 +2013,17 @@ the same control: a grey strip with the chosen option raised in white.
   fills and caps it, which costs more. Kept out, no via the router lays,
   pushes aside or suggests for stitching touches a pad of its own net,
   through-hole pads included; pads back to back on opposite faces are
-  joined by a via beside them. It's for the whole board, saved with the
+  joined by a via beside them. Either way, a via the router puts beside a
+  pad of its own net stands 0.2 mm or more off it, joined to it by a track,
+  never just by touching it. It's for the whole board, saved with the
   drawing, and one undo. Vias already in pads stay (a route to such a pad
   still uses the one there) until you click **Re-route … to match** (below),
   and you can put one there by hand. It's also **Vias in Pads On or
   Off** in ⌘K.
 - **Re-route … to match**, in the **Actions** card, is there
   when routes laid earlier don't go by the options as they are now: a via in
-  a pad with vias kept out, or a track at another angle on a net kept to
+  a pad with vias kept out, a via touching a pad's edge or nearer than
+  0.2 mm to a pad of its net, or a track at another angle on a net kept to
   0/90° or 0/45/90°. Click it to lay just those again, with the engine chosen, as one
   undo. When you loosen an option (vias allowed in pads, or more angles) it
   offers the routes that might now be shorter, once, and changes only those

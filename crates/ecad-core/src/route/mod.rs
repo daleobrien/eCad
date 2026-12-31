@@ -600,7 +600,8 @@ impl Router {
     /// own ([`Self::own_via_in_the_way`]).
     pub(crate) fn via_clear(&self, start: Start, at: Pt, radius: f64) -> bool {
         let reach = radius + self.limits.widest_gap().max(self.limits.fab.hole_gap);
-        let area = Rect::from_corners(at, at).inset(reach.max(radius + self.limits.fab.via_gap));
+        let own = (self.limits.fab.via_gap).max(crate::tuning::current().topo.pad_gap);
+        let area = Rect::from_corners(at, at).inset(reach.max(radius + own));
         !self.index.any_near(u32::MAX, area, |shape| {
             let drilled = self.pad_hole(shape);
             if drilled.is_some_and(|(hole, least)| hole.distance(at) < least - 1e-6) {
@@ -611,7 +612,9 @@ impl Router {
                 let b = shape.bounds;
                 let x = (b.min_x() - at.x).max(at.x - b.max_x());
                 let y = (b.min_y() - at.y).max(at.y - b.max_y());
-                x.max(y) - radius < needs && shape.distance_to(at) - radius < needs - 1e-6
+                x.max(y) - radius < needs
+                    && shape.distance_to(at) - radius < needs - 1e-6
+                    && !self.may_be_in(start, shape, at)
             })
         })
     }
@@ -619,7 +622,7 @@ impl Router {
     /// The gap a new via `radius` round, of a route started on `start`, needs
     /// from `shape`: from other nets' copper (the hole of each by the fab's
     /// `plated_hole` too), and from the vias of its own
-    /// (and to be clear of its pads, where vias aren't to go in pads).
+    /// and pads (but for a pad it's in: [`Router::may_be_in`]).
     /// `None` when it needs none; keep-outs aren't counted
     /// ([`Router::via_in_the_way`]).
     pub(crate) fn via_needs(&self, start: Start, shape: &Shape, radius: f64) -> Option<f64> {
@@ -627,7 +630,13 @@ impl Router {
         let needs = match shape.item {
             Item::Keepout(_) => return None,
             Item::Via(_) if start.owns(shape) => via_gap,
-            Item::Pad(_) if start.owns(shape) && !self.copper.vias_in_pads => 0.0,
+            Item::Pad(_) if start.owns(shape) => {
+                let gap = crate::tuning::current().topo.pad_gap;
+                if self.copper.vias_in_pads && gap <= 0.0 {
+                    return None;
+                }
+                gap
+            }
             _ if start.owns(shape) => return None,
             _ if self.squeezes(shape) => self.needs(start, shape),
             Item::Pad(p) if self.copper.pads[p].unplated => self.needs(start, shape).max(via_gap),
@@ -640,20 +649,30 @@ impl Router {
         Some(needs.max(self.hole_needs(shape, radius)))
     }
 
+    /// Whether `shape` is a pad of the route's own net that a via at `at` is
+    /// in (its middle on the pad), where vias may go in pads: it needs no gap
+    /// from that one.
+    pub(crate) fn may_be_in(&self, start: Start, shape: &Shape, at: Pt) -> bool {
+        self.copper.vias_in_pads
+            && matches!(shape.item, Item::Pad(_))
+            && start.owns(shape)
+            && shape.distance_to(at) <= 0.0
+    }
+
     /// Whether a via `radius` round at `at`, of a route started on `start`,
-    /// would touch a pad of its own net where vias aren't to go in pads.
-    pub(crate) fn in_barred_pad(&self, start: Start, at: Pt, radius: f64) -> bool {
-        !self.copper.vias_in_pads
-            && self
-                .index
-                .near(u32::MAX, Rect::from_corners(at, at).inset(radius))
-                .into_iter()
-                .map(|s| &self.index.shapes[s])
-                .any(|shape| {
-                    matches!(shape.item, Item::Pad(_))
-                        && start.owns(shape)
-                        && shape.distance_to(at) < radius - 1e-6
-                })
+    /// would be too near a pad of its own net, or in one where vias aren't to
+    /// go in pads.
+    pub(crate) fn crowds_own_pad(&self, start: Start, at: Pt, radius: f64) -> bool {
+        let reach = radius + crate::tuning::current().topo.pad_gap;
+        let area = Rect::from_corners(at, at).inset(reach);
+        self.index.any_near(u32::MAX, area, |shape| {
+            matches!(shape.item, Item::Pad(_))
+                && start.owns(shape)
+                && !self.may_be_in(start, shape, at)
+                && self
+                    .via_needs(start, shape, radius)
+                    .is_some_and(|needs| shape.distance_to(at) - radius < needs - 1e-6)
+        })
     }
 
     /// The gap between the copper of a new via `radius` round and `shape`
@@ -696,7 +715,7 @@ impl Router {
         })
     }
 
-    /// The worst clash of a via `radius` round at `at` with a via of the
+    /// The worst clash of a via `radius` round at `at` with a via or pad of the
     /// route's own copper (`start`'s net or group). Same-net copper is no
     /// obstacle to a track, but two vias of one net still need the fab's
     /// `via_gap` between them, and `hole_gap` between their holes: closer,
@@ -706,11 +725,13 @@ impl Router {
     pub(crate) fn own_via_in_the_way(&self, start: Start, at: Pt, radius: f64) -> Option<Clash> {
         let via_gap = self.limits.fab.via_gap;
         let index = &self.index;
-        let reach = radius + via_gap.max(self.limits.fab.hole_gap);
+        let pad_gap = crate::tuning::current().topo.pad_gap;
+        let reach = radius + via_gap.max(self.limits.fab.hole_gap).max(pad_gap);
         index
             .near(u32::MAX, Rect::from_corners(at, at).inset(reach))
             .into_iter()
             .filter(|&s| start.owns(&index.shapes[s]))
+            .filter(|&s| !self.may_be_in(start, &index.shapes[s], at))
             .filter_map(|s| {
                 let needs = self.via_needs(start, &index.shapes[s], radius)?;
                 let has = index.shapes[s].distance_to(at) - radius;

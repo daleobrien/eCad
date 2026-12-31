@@ -24,6 +24,7 @@ use crate::band::Style;
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::rows::Near;
+use crate::copper_index::Item;
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::keepout::via_clear;
 use crate::laid::Laying;
@@ -366,9 +367,14 @@ pub(crate) fn no_vias(job: &Job, start: Start, radius: f64, window: &Window) -> 
             continue;
         };
         let grow = needs + radius;
-        let rows = shape.rows(grow - 1e-6, &mut sides);
+        // A pad a via may be in blocks only round it, which rows can't tell.
+        let may_be_in =
+            router.copper().vias_in_pads && matches!(shape.item, Item::Pad(_)) && start.owns(shape);
+        let rows = (!may_be_in)
+            .then(|| shape.rows(grow - 1e-6, &mut sides))
+            .flatten();
         block_near(&mut blocked, window, shape.bounds, grow, rows, |c| {
-            shape.distance_to(c) - radius < needs - 1e-6
+            shape.distance_to(c) - radius < needs - 1e-6 && !router.may_be_in(start, shape, c)
         });
     }
     blocked

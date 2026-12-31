@@ -983,8 +983,8 @@ impl Shove<'_> {
         if !crate::keepout::via_clear(&self.work.copper().keepouts, to, vr) {
             return refuse("a keep-out is there");
         }
-        if self.work.in_barred_pad(start, to, vr) {
-            return refuse("it would be in a pad");
+        if self.work.crowds_own_pad(start, to, vr) {
+            return refuse("it would be too near a pad");
         }
         let was = self
             .board

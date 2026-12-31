@@ -44,8 +44,6 @@ const TRIES: usize = 4;
 /// track: it wants filling at the fab, so a short stub to a via beside the
 /// pad goes first.
 const IN_PAD: f64 = 2.0;
-/// How far a via beside a pad stands off its copper, millimetres.
-const STAND_OFF: f64 = 0.1;
 
 /// The pours' fills on a board being routed in turn, and its copper with
 /// them: worked out when first asked for, and again once a route has been
@@ -583,7 +581,7 @@ impl End<'_> {
                 .fold(0.0, f64::max),
             None => pad.radius,
         };
-        let first = edge + self.setup.via.0 / 2.0 + STAND_OFF;
+        let first = edge + self.setup.via.0 / 2.0 + tuning::current().topo.pad_gap;
         let rings = ((REACH / RING).ceil() as usize).max(1);
         (0..rings)
             .flat_map(|r| {

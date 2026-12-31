@@ -12,7 +12,7 @@
 //!   the tests' `TOP`, `BOTTOM` and `HALF`.
 //! - Tolerances, distances small enough to mean "the same point" or "just
 //!   clear" (`ON`, `MEET`, `NEAR`, `CLEAR`, `ROOM`, `KEEPOUT_ROOM`,
-//!   `ON_ROOM`, `STAND_OFF`, `LEAST_STEP`): changing one fixes
+//!   `ON_ROOM`, `LEAST_STEP`): changing one fixes
 //!   or breaks geometry, it doesn't price a choice.
 //! - Memo and table sizes (`SPACE_CORNERS_KEPT`, `MARK_KEYS`, `CORNERS_KEPT`), and
 //!   how many tries Improve makes at once (`AHEAD`): they change speed, not
@@ -149,6 +149,10 @@ pub struct Topo {
     /// What a via costs, as millimetres of track: enough that a route only
     /// changes layer when it saves going a long way round.
     pub via_cost: f64,
+    /// The least gap between a new via and a pad of its own net that it
+    /// isn't in, millimetres: just touching the pad, it would count as joined
+    /// with no track. 0 for a via anywhere on or beside a pad.
+    pub pad_gap: f64,
     /// The most triangles a search looks at before giving up.
     pub search_limit: usize,
     /// How far apart a step's cost is sampled when a search is steered,
@@ -160,6 +164,7 @@ impl Default for Topo {
     fn default() -> Self {
         Self {
             via_cost: 3.0,
+            pad_gap: 0.2,
             search_limit: 200_000,
             steer_sample: 0.5,
         }

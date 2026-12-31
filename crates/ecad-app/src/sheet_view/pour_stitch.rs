@@ -126,7 +126,11 @@ impl SheetView {
         let fills = self.pour_fills_shown();
         let mut points = suggest(&fills, zone, &outline, &taken, plan);
         if let Some(copper) = derived.copper.as_ref() {
-            points.retain(|&at| !copper.bars_via(at, diameter / 2.0));
+            let zones = self.board_ref().map(|board| &board.zones);
+            let net = zones
+                .and_then(|zones| zones.iter().position(|z| z.id == zone))
+                .and_then(|z| copper.zone_nets.get(z).copied().flatten());
+            points.retain(|&at| !copper.bars_via(net, at, diameter / 2.0));
         }
         self.stitch_preview = Some(Suggested {
             zone,

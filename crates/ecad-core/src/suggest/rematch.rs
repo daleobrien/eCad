@@ -1,6 +1,7 @@
 //! **Re-route to match**: the routes laid before a routing option changed,
 //! laid again to go by it. With vias kept out of pads, that's the routes
-//! with a via in one; with a net's tracks at 0, 45 and 90° only, those with
+//! with a via in one; either way, those with a via beside a pad and nearer
+//! than its `pad_gap` ([`crate::tuning::Topo`]); with a net's tracks at 0, 45 and 90° only, those with
 //! a piece at another angle. These go against the options, so they're laid
 //! again whatever that costs. An option loosened leaves nothing wrong, but
 //! may make a route shorter: one with a via just outside a pad, now vias
@@ -74,7 +75,7 @@ struct Group {
 pub struct Rematch {
     groups: Vec<Group>,
     loosened: Loosened,
-    /// Vias in pads, where they aren't to be, that stay: met by a track
+    /// Vias in pads where they aren't to be, or too near one, that stay: met by a track
     /// drawn by hand, or on a net with a pair or a length to keep.
     pub held: usize,
 }
@@ -134,7 +135,8 @@ impl Rematch {
         let mut shorter = vec![false; routes.len()];
         for via in &board.vias {
             let in_pad = copper.via_in_pad(via.at, via.diameter / 2.0);
-            let barred = in_pad && !board.vias_in_pads;
+            let net = nets.get(&via.id).copied();
+            let barred = copper.bars_via(net, via.at, via.diameter / 2.0);
             let mut meet: Vec<usize> = of_via.get(&via.id).copied().into_iter().collect();
             if barred && via.net.is_none() && !recorded.contains(&via.id) {
                 if let Some(net) = nets.get(&via.id).filter(|net| !kept.contains(net)) {
@@ -462,12 +464,12 @@ pub(super) fn breaks_options(
     };
     let netlist = Netlist::new(drawing);
     let copper = BoardCopper::with_netlist(drawing, footprints, None, &netlist);
+    let nets = nets_of(&copper);
     let mut own_vias = board.vias.iter().filter(|v| vias.contains(&v.id));
-    if own_vias.any(|v| copper.bars_via(v.at, v.diameter / 2.0)) {
+    if own_vias.any(|v| copper.bars_via(nets.get(&v.id).copied(), v.at, v.diameter / 2.0)) {
         return true;
     }
     let style_of = style_of(drawing, &netlist);
-    let nets = nets_of(&copper);
     let mut own_tracks = board.tracks.iter().filter(|t| tracks.contains(&t.id));
     own_tracks.any(|t| match nets.get(&t.id).map(|net| style_of(*net)) {
         Some(Style::Diagonal) => off_angle(t),

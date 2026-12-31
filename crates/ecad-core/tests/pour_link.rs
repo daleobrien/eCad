@@ -262,19 +262,21 @@ fn a_through_hole_pad_beside_the_pour_reaches_it_on_the_pours_layer() {
 fn a_pad_boxed_in_takes_a_via_in_the_pad() {
     // Another net's tracks round pad A on the top, too close for a stub
     // to get out, with a gap the tracks don't reach for room at the pad.
-    let r = 1.6;
-    let corners = [
-        Pt::new(A.x - r, A.y - r),
-        Pt::new(A.x + r, A.y - r),
-        Pt::new(A.x + r, A.y + r),
-        Pt::new(A.x - r, A.y + r),
-    ];
-    let ring = Track::new(
-        CopperLayer::Top,
-        0.25,
-        vec![corners[0], corners[1], corners[2], corners[3], corners[0]],
-    );
-    let drawing = board(&[(SMD, A), (SMD, B)], true, vec![ring]);
+    let boxed = |r: f64| {
+        let corners = [
+            Pt::new(A.x - r, A.y - r),
+            Pt::new(A.x + r, A.y - r),
+            Pt::new(A.x + r, A.y + r),
+            Pt::new(A.x - r, A.y + r),
+        ];
+        let ring = Track::new(
+            CopperLayer::Top,
+            0.25,
+            vec![corners[0], corners[1], corners[2], corners[3], corners[0]],
+        );
+        board(&[(SMD, A), (SMD, B)], true, vec![ring])
+    };
+    let drawing = boxed(1.6);
     let laying = plan(&drawing, A, B);
     assert!(
         laying.vias.iter().any(|v| v.at.distance(A) < 1e-6),
@@ -284,14 +286,19 @@ fn a_pad_boxed_in_takes_a_via_in_the_pad() {
     let (_, joined) = joins(&drawing, &laying, A, B);
     assert!(joined);
     // With vias kept out of pads it goes down beside the pad, in the corner
-    // of the box where one just fits.
-    let mut barred = drawing.clone();
+    // of a box a little larger, where one just fits with its gap.
+    let mut barred = boxed(1.8);
     board_of(&mut barred).vias_in_pads = false;
     let laying = plan(&barred, A, B);
     let copper = copper_of(&barred);
     assert!(!laying.vias.is_empty());
     for via in &laying.vias {
-        assert!(!copper.bars_via(via.at, via.diameter / 2.0), "{:?}", via.at);
+        let net = copper.pads[0].net;
+        assert!(
+            !copper.bars_via(net, via.at, via.diameter / 2.0),
+            "{:?}",
+            via.at
+        );
     }
 }
 

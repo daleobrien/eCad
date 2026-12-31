@@ -1229,7 +1229,11 @@ the same control: a grey strip with the chosen option raised in white.
     the board is dark; inner layers are, from the front, green, violet,
     orange, teal, pink and olive, then those again; and what goes through the
     board, through-hole pads and vias, is gold.
-  - Pads take their layer's colour. Pours lie under their layer's tracks and
+  - In eCad's own, surface pads are gold too where the solder mask leaves
+    their copper bare, on the face in front: the one you're working on, or the
+    one you're looking at while you work on an inner layer. The other face's
+    pads, and any the mask covers, take their layer's colour, as all surface
+    pads do in the other themes. Pours lie under their layer's tracks and
     pads and the silkscreen; eCad's are a darker shade of their layer's
     colour. The back's silkscreen has a colour of its own in most themes.
   - Yellow marks a step refused or a crossing, and pink a keep-out area.

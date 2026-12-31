@@ -2015,3 +2015,8 @@ Entries up to 2026-12-19 are in
 - No saved field. Tests: `render/board.rs`, `layer_look.rs`, `edit_tests.rs` (`turning_the_board_over_works_on_the_face_looked_at`, `a_layer_picked_while_routing_is_reached_by_one_via`, `the_layer_button_switches_two_layers_and_lists_more`, `the_layer_button_takes_the_mouse`), `layer_menu.rs`.
 - The toolbar's Layers and PCB Settings buttons are gone: both only opened the Layers activity, as **La** does. A saved toolbar layout that names them skips them.
 - The folded Layers card's dots go under its title, wrapping, when there are more than nine (`layers_panel.rs`, `DOTS_BESIDE`). On one line they ran over the title and off the card with many layers.
+
+### 2026-12-31 — Gold pads again
+
+- In eCad's theme a surface pad's bare copper is gold (`BoardColours::exposed`, `BoardToSheet::layer_pad` and `pad_copper`), as it was before the themes. Only on the face in front, as `coats` has it (`front_layer`), so the other face's pads can be told apart; and not where the solder mask covers it (`Pad::no_mask`) or when its layer is in grey. The other themes have none.
+- No saved field. Tests: `render/board.rs` (`bare_pads_on_the_face_in_front_are_gold`).

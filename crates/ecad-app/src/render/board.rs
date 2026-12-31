@@ -253,12 +253,22 @@ impl BoardToSheet<'_> {
         faded(self.look.drawing_color(layer, bottom), strength)
     }
 
-    /// A pad's colour as the user has copper look: its face's, as its tracks
-    /// have (the bottom's when `on_bottom`), or for a `through_hole` one,
-    /// which is on every layer, [`Self::plated`].
-    pub(crate) fn pad_copper(&self, on_bottom: bool, through_hole: bool) -> Rgba {
-        if through_hole {
+    /// The colour of a surface pad's bare copper, if the theme has one: for a
+    /// `pad` the solder mask leaves open, on the face `in_front`.
+    fn exposed(&self, pad: &Pad, in_front: bool) -> Option<Rgba> {
+        let color = self.colours().exposed?;
+        (in_front && !pad.no_mask).then(|| self.strength(color))
+    }
+
+    /// A pad's colour as the user has copper look, with the face looked at in
+    /// front: [`Self::plated`] for a through-hole one, which is on every
+    /// layer, or [`Self::exposed`], or its face's, as its tracks have (the
+    /// bottom's when `on_bottom`).
+    pub(crate) fn pad_copper(&self, pad: &Pad, on_bottom: bool) -> Rgba {
+        if pad.drill.is_some() {
             self.strength(self.plated())
+        } else if let Some(color) = self.exposed(pad, on_bottom == self.from_below) {
+            color
         } else if on_bottom {
             self.copper(CopperLayer::Bottom)
         } else {
@@ -303,15 +313,25 @@ impl BoardToSheet<'_> {
         }
     }
 
-    /// A pad's colour ([`Self::pad_copper`]) as `shown`, in colour or grey.
-    pub(crate) fn layer_pad(&self, on_bottom: bool, through_hole: bool, shown: &LayerView) -> Rgba {
-        if through_hole {
-            self.strength(self.layer_plated(shown))
-        } else if on_bottom {
-            self.layer_copper(CopperLayer::Bottom, shown)
-        } else {
-            self.layer_copper(CopperLayer::Top, shown)
+    /// A pad's colour ([`Self::pad_copper`]) as `shown`, in colour or grey,
+    /// with the face worked on in front, or else the one looked at.
+    pub(crate) fn layer_pad(&self, pad: &Pad, on_bottom: bool, shown: &LayerView) -> Rgba {
+        if pad.drill.is_some() {
+            return self.strength(self.layer_plated(shown));
         }
+        let layer = if on_bottom {
+            CopperLayer::Bottom
+        } else {
+            CopperLayer::Top
+        };
+        let in_front = match front_layer(shown.active) {
+            Some(CopperLayer::Top) => !on_bottom,
+            Some(CopperLayer::Bottom) => on_bottom,
+            _ => on_bottom == self.from_below,
+        };
+        self.exposed(pad, in_front)
+            .filter(|_| !shown.greys(BoardLayer::Copper(layer)))
+            .unwrap_or_else(|| self.layer_copper(layer, shown))
     }
 
     /// `color`, solid or see-through.
@@ -321,6 +341,17 @@ impl BoardToSheet<'_> {
         } else {
             faded(color, board_colors::SEE_THROUGH)
         }
+    }
+}
+
+/// The copper brought to the front by working on `active`: drawing on a face
+/// brings the whole face.
+fn front_layer(active: BoardLayer) -> Option<CopperLayer> {
+    match active {
+        BoardLayer::Copper(layer) => Some(layer),
+        BoardLayer::Front(_) => Some(CopperLayer::Top),
+        BoardLayer::Back(_) => Some(CopperLayer::Bottom),
+        _ => None,
     }
 }
 
@@ -465,13 +496,7 @@ pub fn paint_board(
         stroke_circle(c, 3.0, 1.0, rgb(palette::ACCENT), window);
     }
 
-    // Drawing on a face brings the whole face to the front.
-    let active = match overlay.shown.active {
-        BoardLayer::Copper(layer) => Some(layer),
-        BoardLayer::Front(_) => Some(CopperLayer::Top),
-        BoardLayer::Back(_) => Some(CopperLayer::Bottom),
-        _ => None,
-    };
+    let active = front_layer(overlay.shown.active);
     let spots = reference_spots(board, footprints, |placement| {
         let (reference, value) = labels.get(&placement.part)?;
         Some((reference.as_str(), value.as_str()))
@@ -847,7 +872,7 @@ fn draw_pads(
         };
         let alpha = if unfitted { alpha * 0.25 } else { alpha };
         let color = faded(
-            bs.layer_pad(pad.on_bottom(placement), pad.drill.is_some(), overlay.shown),
+            bs.layer_pad(pad, pad.on_bottom(placement), overlay.shown),
             alpha,
         );
         let on_board = |p: Pt| bs.pt(placement.world(p));
@@ -1058,7 +1083,7 @@ mod tests {
     use super::{coats, gentle_runs, BoardToSheet, Coat, CopperLook};
     use crate::board_theme::BoardTheme;
     use crate::settings::board as board_colors;
-    use ecad_core::{Board, Pt};
+    use ecad_core::{Board, Pad, Pt};
     use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerMode, LayerView};
     use gpui::Rgba;
 
@@ -1069,6 +1094,15 @@ mod tests {
             opaque: true,
             theme: BoardTheme::Ecad,
         }
+    }
+
+    /// A surface pad, and one with a hole through the board.
+    fn pads() -> (Pad, Pad) {
+        let through = Pad {
+            drill: Some(0.9),
+            ..Pad::default()
+        };
+        (Pad::default(), through)
     }
 
     const STACK: [CopperLayer; 4] = [
@@ -1107,6 +1141,7 @@ mod tests {
     #[test]
     fn opaque_changes_only_the_transparency() {
         let board = Board::default();
+        let (surface, through) = pads();
         for theme in BoardTheme::ALL {
             let bs = |opaque| {
                 let look = CopperLook {
@@ -1117,11 +1152,12 @@ mod tests {
                 BoardToSheet::new(&board, false, look)
             };
             assert!(bs(false).copper(CopperLayer::Top).a < 1.0);
-            assert!(bs(false).pad_copper(true, false).a < 1.0);
+            assert!(bs(false).pad_copper(&surface, true).a < 1.0);
             let [front, back] = theme.colours().faces;
             assert_eq!(bs(true).copper(CopperLayer::Top), front);
             assert_eq!(bs(true).copper(CopperLayer::Bottom), back);
-            assert_eq!(bs(true).pad_copper(false, true), bs(true).plated());
+            assert!(bs(false).pad_copper(&surface, false).a < 1.0);
+            assert_eq!(bs(true).pad_copper(&through, false), bs(true).plated());
         }
     }
 
@@ -1130,13 +1166,60 @@ mod tests {
         let board = Board::default();
         let colours = BoardTheme::Ecad.colours();
         let [front, back] = colours.faces;
+        let (surface, through) = pads();
+        let covered = Pad {
+            no_mask: true,
+            ..surface
+        };
         for (flipped, top, bottom) in [(false, front, back), (true, back, front)] {
             let bs = BoardToSheet::new(&board, flipped, look(flipped));
             assert_eq!(bs.copper(CopperLayer::Top), top);
             assert_eq!(bs.copper(CopperLayer::Bottom), bottom);
-            assert_eq!(bs.pad_copper(false, false), top);
-            assert_eq!(bs.pad_copper(true, false), bottom);
-            assert_eq!(Some(bs.pad_copper(true, true)), colours.plated);
+            // Covered by the solder mask, so as its tracks are.
+            assert_eq!(bs.pad_copper(&covered, false), top);
+            assert_eq!(bs.pad_copper(&covered, true), bottom);
+            assert_eq!(Some(bs.pad_copper(&through, true)), colours.plated);
+        }
+    }
+
+    #[test]
+    fn bare_pads_on_the_face_in_front_are_gold() {
+        let board = Board::default();
+        let gold = BoardTheme::Ecad.colours().exposed.expect("gold");
+        let [front, back] = BoardTheme::Ecad.colours().faces;
+        let (pad, _) = pads();
+        let working_on = |active| LayerView {
+            active,
+            ..LayerView::default()
+        };
+        let (top, bottom) = (CopperLayer::Top, CopperLayer::Bottom);
+        for from_below in [false, true] {
+            let bs = BoardToSheet::new(&board, from_below, look(false));
+            // The face worked on, from either side.
+            for active in [
+                BoardLayer::Copper(top),
+                BoardLayer::Front(FootprintLayer::Silk),
+            ] {
+                assert_eq!(bs.layer_pad(&pad, false, &working_on(active)), gold);
+                assert_eq!(bs.layer_pad(&pad, true, &working_on(active)), back);
+            }
+            let shown = working_on(BoardLayer::Copper(bottom));
+            assert_eq!(bs.layer_pad(&pad, false, &shown), front);
+            assert_eq!(bs.layer_pad(&pad, true, &shown), gold);
+            // Inside the board, the face looked at.
+            let shown = working_on(BoardLayer::Copper(CopperLayer::Inner(1)));
+            assert_eq!(bs.layer_pad(&pad, from_below, &shown), gold);
+            assert_ne!(bs.layer_pad(&pad, !from_below, &shown), gold);
+            assert_eq!(bs.pad_copper(&pad, from_below), gold);
+            assert_ne!(bs.pad_copper(&pad, !from_below), gold);
+            // The other programs' themes have pads in their layer's colour.
+            let kicad = CopperLook {
+                theme: BoardTheme::Kicad,
+                ..look(false)
+            };
+            let bs = BoardToSheet::new(&board, from_below, kicad);
+            let copper = bs.copper(if from_below { bottom } else { top });
+            assert_eq!(bs.pad_copper(&pad, from_below), copper);
         }
     }
 
@@ -1166,6 +1249,7 @@ mod tests {
             mode: LayerMode::Grey,
             ..LayerView::default()
         };
+        let (surface, _) = pads();
         for theme in BoardTheme::ALL {
             let look = CopperLook {
                 theme,
@@ -1174,10 +1258,11 @@ mod tests {
             let bs = BoardToSheet::new(&board, false, look);
             let [front, back] = theme.colours().faces;
             assert_eq!(bs.layer_copper(CopperLayer::Bottom, &shown), back);
-            assert_eq!(bs.layer_pad(true, false, &shown), back);
+            let bare = theme.colours().exposed.unwrap_or(back);
+            assert_eq!(bs.layer_pad(&surface, true, &shown), bare);
             let grey = theme.colours().quiet(front);
             assert_eq!(bs.layer_copper(CopperLayer::Top, &shown), grey);
-            assert_eq!(bs.layer_pad(false, false, &shown), grey);
+            assert_eq!(bs.layer_pad(&surface, false, &shown), grey);
             // What's on every layer keeps its colour, or has the layer's.
             let plated = theme.colours().plated.unwrap_or(back);
             assert_eq!(bs.layer_plated(&shown), plated);

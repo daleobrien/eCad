@@ -1,6 +1,10 @@
 use super::*;
 use crate::reference_spot::{drawing_spots, silk_pen};
 
+/// How far silkscreen keeps from a solder-mask opening, millimetres, so a mask
+/// or print a little out of line puts none on the pad.
+pub(crate) const SILK_MARGIN: f64 = 0.1;
+
 pub struct Output {
     pub files: Vec<(String, String)>,
     pub notes: Vec<String>,
@@ -208,13 +212,15 @@ pub fn manufacturing(
             silk.stroke(&run, text.pen());
         }
     }
-    // None of it on bare copper: the mask's openings are cleared from it.
+    // None of it on bare copper: the mask's openings are cleared from it, and
+    // a margin round them.
     for (silk, layer) in [
         (&mut top_silk, CopperLayer::Top),
         (&mut bottom_silk, CopperLayer::Bottom),
     ] {
         if !silk.is_empty() {
-            silk.clear_pads(mask_openings(&copper, layer));
+            let openings = mask_openings(&copper, layer);
+            silk.clear_pads(openings.map(|(site, grow)| (site, grow + SILK_MARGIN)));
         }
     }
     files.push((format!("{name}-F_SilkS.gbr"), top_silk.text()));

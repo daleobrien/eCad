@@ -1922,6 +1922,13 @@ Entries up to 2026-12-19 are in
 - `baseline.json` wasn't run again: it's a 5,000-step run of five routers made on EC2.
 - No saved field. Tests: `tests/rematch.rs` (`a_via_kept_out_of_pads_stands_off_them_and_a_track_joins_it`, `a_route_whose_via_only_touches_its_pad_is_laid_again_with_a_gap`), `tests/pour_link.rs`.
 
+### 2026-12-31 — A margin between silkscreen and pads
+
+- The silkscreen was cut exactly at the solder mask's openings, so a print slightly out of line could still land on a pad. It's now cleared `SILK_MARGIN`, 0.1 mm, further out (`gerber/manufacturing.rs`): 0.15 mm from a pad with the usual 0.05 mm mask margin. The mask files are unchanged.
+- References eCad places already kept that far from an opening; `reference_spot.rs` now uses the same constant.
+- The board view still stops silkscreen at the pad's edge.
+- No saved field. Tests: `gerber/mod.rs` (`silk_is_cleared_where_the_mask_is_open`).
+
 ### 2026-12-31 — A via may go nearer its pad where nothing else gets through
 
 - A connection with no other way is tried again with its via nearer its own net's pad: `tuning.topo.pad_gap_least`, 0.05 mm, in place of `pad_gap`'s 0.2. It still never touches, so a track always joins them. `Router::crowding` is the router that allows it, used by `plan_connection_in` before a smaller via is tried.

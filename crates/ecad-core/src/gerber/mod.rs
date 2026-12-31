@@ -390,8 +390,9 @@ mod tests {
         // Nothing is drawn again once clearing starts.
         assert!(cleared.ends_with("%LPD*%\nM02*\n"), "{cleared}");
         assert_eq!(cleared.matches("%LPD*%").count(), 1);
-        // The openings are the mask's own size.
-        assert!(file("test-F_SilkS.gbr").contains("R,1.100000X0.700000"));
+        // Cleared 0.1 mm further out than the mask's opening, on every side.
+        assert!(file("test-F_SilkS.gbr").contains("R,1.300000X0.900000"));
+        assert!(!file("test-F_SilkS.gbr").contains("R,1.100000X0.700000"));
         assert!(file("test-F_Mask.gbr").contains("R,1.100000X0.700000"));
     }
 

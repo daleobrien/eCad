@@ -9,13 +9,11 @@ use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement, Footprint, FootprintLayer};
 use crate::geometry::{polygon_contains, Pt, Rect};
-use crate::gerber::silk_strokes;
+use crate::gerber::{silk_strokes, SILK_MARGIN};
 use crate::model::Drawing;
 
 /// The least height a reference is printed at, and the most, millimetres.
 const SIZES: (f64, f64) = (0.8, 1.5);
-/// How far a reference keeps from a solder-mask opening.
-const FROM_PADS: f64 = 0.1;
 /// How far one beside its part keeps from it, and from the board's edge.
 const BESIDE: f64 = 0.25;
 /// Places tried across a part, each way, for one with no room beside it.
@@ -62,7 +60,7 @@ fn openings(placement: &BoardPlacement, footprint: &Footprint, bottom: bool) -> 
             points
                 .map(|p| Rect::new(p.x, p.y, 0.0, 0.0))
                 .reduce(|a, b| a.union(b))
-                .map(|r| r.inset(grow + FROM_PADS))
+                .map(|r| r.inset(grow + SILK_MARGIN))
         })
         .collect()
 }

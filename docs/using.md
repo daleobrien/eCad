@@ -1100,7 +1100,8 @@ Under **File ▸ Export**:
   and the footprints' text, as the board view shows it, mirrored on the
   bottom) and board edge; an Excellon drill file; positions and BOM
   CSVs; and a fabrication note. Silkscreen is left off wherever the solder
-  mask is open, so none is printed on a pad's bare copper. Circles and arcs on the silkscreen, and the
+  mask is open and for 0.1 mm round it, so none is printed on a pad's bare
+  copper even if the print is a little out of line. Circles and arcs on the silkscreen, and the
   corners of round-cornered pads, are true arcs rather than short lines, and
   filled shapes are filled. The BOM gives the LCSC numbers JLCPCB orders by:
   a part's own **LCSC** number if it has one, or else one eCad knows for a
@@ -1150,7 +1151,7 @@ the same control: a grey strip with the chosen option raised in white.
   turn over with it, so the face you're looking at is always red;
   **From below** in the View card has each layer keep its own instead.
 - Silkscreen goes under the pads the solder mask leaves bare, any part's, as
-  it isn't printed on them.
+  it isn't printed on them. The Gerbers leave a small gap round them too, which isn't shown here.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
   face you're looking at, fainter on the far one. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The

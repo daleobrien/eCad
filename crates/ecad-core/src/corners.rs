@@ -1,18 +1,20 @@
 //! Rounded corners: each bend in a track drawn as an arc. A finish, worked
-//! out from the copper when the board's `round_corners` is on, like the
-//! teardrops: exported to Gerber, drawn on the board, and what pours, Design
+//! out from the copper when the board's `round_corners` is on, or for the
+//! nets drawn with arcs ([`crate::band::Style::Arcs`]), like the teardrops: exported to Gerber, drawn on the board, and what pours, Design
 //! Check and the nets' lengths go by. The tracks keep their sharp corners,
 //! which is what's saved, dragged and routed round.
 //!
-//! An arc's radius is [`RADIUS`] times the track's width, less where the
-//! pieces either side are short. It cuts inside the bend, so one that would
+//! An arc's radius is [`RADIUS`] times the track's width, or up to
+//! [`SWEEP`] times for a net drawn with arcs, less where the pieces either side are short. It cuts inside the bend, so one that would
 //! come too near another net's copper or the board's edge is made tighter,
 //! and a corner is left sharp where even [`TIGHTEST`] doesn't fit, or where
 //! its own net's copper joins it. Two tracks that meet end to end share
 //! the arc, half each.
 //!
-//! First the bends at pads' and vias' edges are moved out, so tracks meet
-//! them square ([`crate::square_entry`]).
+//! With `round_corners` on, the bends at pads' and vias' edges are first
+//! moved out, so tracks meet them square ([`crate::square_entry`]). Tracks
+//! with arcs on a board without it go straight for the middle, as any-angle
+//! ones do.
 
 use std::collections::HashMap;
 
@@ -28,12 +30,17 @@ use crate::rules::NetLimits;
 use crate::teardrop::landing;
 
 /// An arc's radius along the middle of the track, in track widths.
-const RADIUS: f64 = 3.0;
+pub(crate) const RADIUS: f64 = 3.0;
+/// The same for a net drawn with arcs: as wide as there's room for, up to
+/// this.
+pub(crate) const SWEEP: f64 = 20.0;
 /// The tightest arc worth having, in track widths: the inside of the bend
 /// is then still a point.
-const TIGHTEST: f64 = 0.5;
+pub(crate) const TIGHTEST: f64 = 0.5;
+/// What a wide arc that doesn't fit is made next, of its radius.
+const FIT: f64 = 0.8;
 /// Turns gentler or sharper than these are left alone, radians.
-const TURNS: (f64, f64) = (0.02, 2.4);
+pub(crate) const TURNS: (f64, f64) = (0.02, 2.4);
 
 /// A board's copper as it's made, its tracks' corners rounded.
 pub struct Finished {
@@ -55,26 +62,63 @@ impl Finished {
 }
 
 /// `copper`, `board`'s, with its corners rounded; `None` when the board has
-/// them sharp.
+/// them sharp and no net is drawn with arcs.
 pub fn for_board(board: &Board, copper: &BoardCopper, limits: &NetLimits) -> Option<Finished> {
-    board
-        .round_corners
-        .then(|| round(copper, limits, &board.outline, board.teardrops))
+    let (outline, teardrops) = (&board.outline, board.teardrops);
+    if board.round_corners {
+        Some(round(copper, limits, outline, teardrops))
+    } else {
+        limits
+            .any_arcs()
+            .then(|| rounded(copper, &[], limits, outline, teardrops, false))
+    }
 }
 
 /// `copper`'s tracks square to their pads and their corners rounded, inside
 /// `outline`, with room left at pads and vias for `teardrops`.
 fn round(copper: &BoardCopper, limits: &NetLimits, outline: &[Pt], teardrops: bool) -> Finished {
     let (copper, squared) = crate::square_entry::squared(copper, limits, outline);
-    let copper = &copper;
-    let mut corners = corners(copper, limits, teardrops);
+    rounded(&copper, &squared, limits, outline, teardrops, true)
+}
+
+/// `copper` with its corners rounded: `all` of them, or those of nets drawn
+/// with arcs. Its tracks `squared` were changed already.
+fn rounded(
+    copper: &BoardCopper,
+    squared: &[usize],
+    limits: &NetLimits,
+    outline: &[Pt],
+    teardrops: bool,
+    all: bool,
+) -> Finished {
+    let mut corners = corners(copper, limits, teardrops, all);
+    // A wide arc is first made to fit what's there, in small steps: each
+    // time round below is slow, and halves it. It's widened from the corner,
+    // so it can't pass the far side of what its track goes round.
+    if corners.iter().any(|c| c.sweeps) {
+        let router = Router::from_parts(copper.clone(), limits.clone(), Vec::new());
+        for corner in corners.iter_mut().filter(|c| c.sweeps) {
+            let mut radii = Vec::new();
+            while corner.radius > 0.0 {
+                radii.push(corner.radius);
+                corner.tighten(FIT);
+            }
+            for radius in radii.into_iter().rev() {
+                let was = std::mem::replace(&mut corner.radius, radius);
+                if !corner.clear(&router, copper, outline) {
+                    corner.radius = was;
+                    break;
+                }
+            }
+        }
+    }
     // Two arcs can come nearer each other than either does to the other's
     // corner, or keep clear only while both are round: so all are tried at
     // once, and those in the way made tighter until none is.
     loop {
         let mut finished = with_corners(copper, &corners);
         // Those changed with no bend left to round.
-        for &t in &squared {
+        for &t in squared {
             if let Some(path) = ArcPath::lines(&copper.tracks[t].points) {
                 finished.paths.entry(t).or_insert(path);
             }
@@ -82,22 +126,8 @@ fn round(copper: &BoardCopper, limits: &NetLimits, outline: &[Pt], teardrops: bo
         let router = Router::from_parts(finished.copper.clone(), limits.clone(), Vec::new());
         let mut settled = true;
         for corner in corners.iter_mut().filter(|c| c.radius > 0.0) {
-            let points = corner.arc().flat();
-            let last = points[points.len() - 1];
-            let layer = copper.tracks[corner.arms[0].track].layer;
-            let clear = router
-                .in_the_way(
-                    corner.start,
-                    layer,
-                    corner.half,
-                    points[0],
-                    &points[1..],
-                    last,
-                )
-                .is_none()
-                && clear_of_edge(outline, &points, corner.half + limits.fab.edge);
-            if !clear {
-                corner.tighten();
+            if !corner.clear(&router, copper, outline) {
+                corner.tighten(0.5);
                 settled = false;
             }
         }
@@ -141,6 +171,8 @@ struct Corner {
     start: Start,
     /// Its arc's radius; 0 when it stays sharp.
     radius: f64,
+    /// Its net is drawn with arcs, so it may be wide.
+    sweeps: bool,
 }
 
 impl Corner {
@@ -188,9 +220,21 @@ impl Corner {
         }
     }
 
-    /// Half the radius, or sharp when that's too tight.
-    fn tighten(&mut self) {
-        self.radius /= 2.0;
+    /// Whether its arc is clear of what `router` knows and of the board's
+    /// edge, `outline`.
+    fn clear(&self, router: &Router, copper: &BoardCopper, outline: &[Pt]) -> bool {
+        let points = self.arc().flat();
+        let last = points[points.len() - 1];
+        let layer = copper.tracks[self.arms[0].track].layer;
+        router
+            .in_the_way(self.start, layer, self.half, points[0], &points[1..], last)
+            .is_none()
+            && clear_of_edge(outline, &points, self.half + router.limits().fab.edge)
+    }
+
+    /// `by` times the radius, or sharp when that's too tight.
+    fn tighten(&mut self, by: f64) {
+        self.radius *= by;
         if self.radius < 2.0 * self.half * TIGHTEST - 1e-9 {
             self.radius = 0.0;
         }
@@ -204,7 +248,8 @@ fn spot(p: Pt) -> (i64, i64) {
 
 /// The corners that can be rounded, each as wide as its arms and its own
 /// net's copper let it.
-fn corners(copper: &BoardCopper, limits: &NetLimits, teardrops: bool) -> Vec<Corner> {
+/// `all` of them, or those of nets drawn with arcs.
+fn corners(copper: &BoardCopper, limits: &NetLimits, teardrops: bool, all: bool) -> Vec<Corner> {
     let router = Router::from_parts(copper.clone(), limits.clone(), Vec::new());
     let index = CopperIndex::new(copper, 0.0);
     let nets = copper.net_of_group();
@@ -279,6 +324,11 @@ fn corners(copper: &BoardCopper, limits: &NetLimits, teardrops: bool) -> Vec<Cor
 
     let mut out = Vec::new();
     for (a, b) in inside.chain(shared) {
+        let start = start_of(a.0);
+        let sweeps = limits.arcs(start.net);
+        if !(all || sweeps) {
+            continue;
+        }
         let (Some(a), Some(b)) = (arm(a.0, a.1, a.2), arm(b.0, b.1, b.2)) else {
             continue;
         };
@@ -294,8 +344,10 @@ fn corners(copper: &BoardCopper, limits: &NetLimits, teardrops: bool) -> Vec<Cor
             arms: [a, b],
             half,
             turn,
-            start: start_of(a.track),
-            radius: (track.width * RADIUS).min(room / (turn / 2.0).tan()),
+            start,
+            sweeps,
+            radius: (track.width * if sweeps { SWEEP } else { RADIUS })
+                .min(room / (turn / 2.0).tan()),
         };
         if corner.radius < track.width * TIGHTEST {
             continue;
@@ -318,7 +370,7 @@ fn corners(copper: &BoardCopper, limits: &NetLimits, teardrops: bool) -> Vec<Cor
             })
         };
         while corner.radius > 0.0 && joined_on(&corner) {
-            corner.tighten();
+            corner.tighten(if sweeps { FIT } else { 0.5 });
         }
         if corner.radius > 0.0 {
             out.push(corner);
@@ -445,6 +497,30 @@ mod tests {
         let length = crate::geometry::path_length(points);
         let exact = 20.0 - 1.2 + 0.6 * std::f64::consts::FRAC_PI_2;
         assert!((length - exact).abs() < 0.002, "{length} {exact}");
+    }
+
+    #[test]
+    fn a_net_drawn_with_arcs_has_wide_ones_on_a_board_with_sharp_corners() {
+        let board = Board {
+            outline: Vec::new(),
+            round_corners: false,
+            ..Board::default()
+        };
+        // A second track, of net 1, that stays sharp.
+        let mut c = ell(&[]);
+        c.pads.push(pad("C", 0.0, 20.0, 1));
+        c.tracks
+            .push(track(&[(0.0, 20.0), (20.0, 20.0), (20.0, 0.0)]));
+        c.group = vec![0, 0, 1, 0, 1];
+        assert!(for_board(&board, &c, &limits()).is_none());
+        let mut with_arcs = limits();
+        with_arcs.set_arcs(0);
+        let done = for_board(&board, &c, &with_arcs).unwrap();
+        assert_eq!(done.paths.keys().collect::<Vec<_>>(), [&0]);
+        let Piece::Arc { end, center, .. } = arcs(&done.paths[&0])[0] else {
+            unreachable!()
+        };
+        assert!((end.distance(center) - 0.2 * SWEEP).abs() < 1e-9);
     }
 
     #[test]

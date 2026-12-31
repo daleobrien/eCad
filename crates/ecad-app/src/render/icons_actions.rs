@@ -326,6 +326,24 @@ pub(crate) fn action_shape(
             icon_dot(fill, sp.pt(a.0, a.1), 2.2 * sp_scale(sp));
             icon_dot(fill, sp.pt(b.0, b.1), 2.2 * sp_scale(sp));
         }
+        Icon::AngleArcs => {
+            // Two straight pieces and a curve that runs from one to the
+            // other, bent towards where they'd meet.
+            let (from, corner, to) = ((7.1_f32, 5.8_f32), (14.0, 7.0), (15.1, 13.9));
+            let mut way = vec![(3.0, 5.0)];
+            way.extend((0..=8).map(|k| {
+                let t = k as f32 / 8.0;
+                let (a, b, c) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t);
+                (
+                    a * from.0 + b * corner.0 + c * to.0,
+                    a * from.1 + b * corner.1 + c * to.1,
+                )
+            }));
+            way.push((16.0, 20.0));
+            icon_poly(stroke, sp, &way, false);
+            icon_dot(fill, sp.pt(3.0, 5.0), 2.2 * sp_scale(sp));
+            icon_dot(fill, sp.pt(16.0, 20.0), 2.2 * sp_scale(sp));
+        }
         Icon::PushAside | Icon::PushNot => {
             // An arrow from the left at an upright track, which gives way
             // round its tip, or stays straight and stops it.

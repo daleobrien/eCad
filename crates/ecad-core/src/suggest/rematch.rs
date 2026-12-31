@@ -189,7 +189,7 @@ impl Rematch {
                     // Laid square, before 45° was allowed.
                     shorter[i] |= loosened.angles && bent && !slants;
                 }
-                Style::AnyAngle => shorter[i] |= loosened.angles && bent && !off,
+                Style::AnyAngle | Style::Arcs => shorter[i] |= loosened.angles && bent && !off,
             }
         }
         for g in 0..items.len() {

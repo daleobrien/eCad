@@ -70,6 +70,8 @@ pub enum Icon {
     Angles90,
     /// A track at any angle.
     AnyAngle,
+    /// A track at any angle, its bend an arc.
+    AngleArcs,
     /// A track pushing another into a bend round it: push copper aside.
     PushAside,
     /// A track stopped by another: leave copper where it is.
@@ -232,6 +234,7 @@ impl Icon {
             Icon::Angles90 => "0/90° tracks",
             Icon::Angles45 => "0/45/90° tracks",
             Icon::AnyAngle => "Any-angle tracks",
+            Icon::AngleArcs => "Any-angle tracks with arcs",
             Icon::PushAside => "Push copper aside",
             Icon::PushNot => "Leave copper where it is",
             Icon::ViaInPad => "Vias in pads",
@@ -615,6 +618,7 @@ pub fn paint_icon(
         | Icon::Angles45
         | Icon::Angles90
         | Icon::AnyAngle
+        | Icon::AngleArcs
         | Icon::PushAside
         | Icon::PushNot
         | Icon::ViaInPad

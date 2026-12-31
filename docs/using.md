@@ -1666,12 +1666,13 @@ the same control: a grey strip with the chosen option raised in white.
   as it was, and the note says why. It changes layer by vias where that's
   shorter than going round. Its tracks follow the net's width, and its
   style comes from the net's class: each class in the **Rules** card has a
-  **90°**/**45°**/**Any** switch (click for the next; bold when set on the class,
+  **90°**/**45°**/**Any**/**Arcs** switch (click for the next; bold when set on the class,
   plain when it follows its base), and a **narrows**/**full width** one
   (below). **Track angles**, in the **Route** activity's
   **Options** card, sets every class at once: 0/90° (a track in level and
-  upright pieces), 0/45/90° (45° pieces too) or any angle (a slanting
-  track); none is lit when the classes differ. At 0/45/90° every piece is
+  upright pieces), 0/45/90° (45° pieces too), any angle (a slanting
+  track) or any angle with arcs (the same, with a curve at each bend, see
+  [below](#arcs)); none is lit when the classes differ. At 0/45/90° every piece is
   level, upright or 45°: where no two-piece bend gets round the copper in the
   way, the track steps along in shorter ones. At 0/90° nothing the router
   lays ever slants: a connection with no way in level and upright pieces is
@@ -1682,6 +1683,19 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
+- <a id="arcs"></a>**Any angle with arcs.** Tracks take the shortest way at any
+  angle, and each bend is an arc, up to twenty times the track's width in
+  radius. Bends close together, as round a pad's corners, are made one where
+  there's room, and a bend hard by a pad is moved out a little so its arc can go
+  round. Where room is tight the arc is tighter, and a bend stays sharp where
+  none fits or where a pad, via or another track of its net joins it. Arcs are
+  true arcs in the Gerbers, and pours, Design Check and lengths go by them. Every
+  track of a net in this style has them, those you draw yourself too, whatever
+  **Corners** in the Board card says. Tracks laid in another style get arcs as
+  soon as you pick this one, but tighter ones: clear them and **Route** again for
+  wide curves. Pick another style and they're drawn sharp again. While you draw
+  a track, and in suggestions not yet laid, the bends still show sharp. An
+  older eCad can't open a drawing that uses this style.
 - <a id="narrow-ends"></a>**Narrow ends.** A pad can be too tight for its
   net's track width: a 0.5 mm track doesn't leave a 0.5 mm pitch pin
   without touching the next one. Where a connection has no way at its

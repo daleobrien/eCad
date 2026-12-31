@@ -2027,3 +2027,14 @@ Entries up to 2026-12-19 are in
 - It moves on when the button is let go without a drag (`board_press_was_click`). A piece of a track is picked before going on from the track. A footprint clicked through to is what a drag moves, not a track over it.
 - `board_copper_at`, `board_text_at`, `pour_at` and `keepout_at` have forms that give all there (`board_coppers_at`, `board_texts_at`, `pours_at`, `keepouts_at`).
 - No saved field. Tests: `edit_tests.rs` (`clicking_again_goes_through_everything_there`, `a_part_clicked_through_to_is_dragged`, `a_second_click_picks_the_via_in_a_pad`).
+
+### 2027-01-01 — Any angle with arcs
+
+- A fourth track style, `Style::Arcs`: the shortest way at any angle, its bends arcs. Picked in **Track angles** (`engine_row.rs`, `Icon::AngleArcs`) or for a class in the Rules card.
+- The arcs are the finish that rounded corners are (`corners::for_board`), for nets in this style whatever the board's Corners say (`NetLimits::arcs`), up to `SWEEP` (20) widths in radius against 3. The saved points stay sharp corners. An arc is widened from the corner until it's not clear, so it can't pass the far side of a small pad. Without Corners on, tracks aren't squared to their pads.
+- A tight path bends right at the copper it goes round, so there was no room for its arcs. `band/arcs.rs` makes close bends that turn the same way one, and moves a bend out as far as its arc needs, 2 widths at most. A bend with room for an arc of 8 widths is left, so laying it again doesn't move it further.
+- Measured on 36 boards (the examples and 36Keys-2-layer), each connection once: any angle 201 open, 776 vias, 25,777 mm; arcs 186, 766, 25,928. The middle board's typical arc is 8.2 widths, from 4.0 for tight paths only rounded.
+- Route at 300 steps on 8 of them: all routed and no rules broken in either style. Lengths and vias are close, but 36Keys-2-layer has 99 vias, not 79, and 12% more track, in twice the time.
+- The other styles are as they were: Route on `quick`, 200 steps, 27 boards, gives the same connections, lengths and vias on every board as `bef5511`.
+- Seen, not changed: a track narrow all the way between two tight pads may be 6 mm (`neck::narrow_all_the_way`), but Design Check allows 3 (`BoardCopper::is_pad_end`), so it warns of it, in any style.
+- Drawing revision 15; an app from before can't open a drawing that uses it. Tests: `band/tests.rs`, `corners.rs`, `tests/corners.rs`, `tests/format.rs`.

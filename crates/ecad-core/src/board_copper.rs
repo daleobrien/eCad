@@ -324,23 +324,31 @@ impl BoardCopper {
     /// whose centre, or a track with a corner, inside it, or whose copper
     /// reaches over its edge.
     pub(crate) fn touching(&self, piece: &[Vec<Pt>], layer: CopperLayer) -> Vec<usize> {
-        self.touching_near(&FiledPiece::new(piece), layer, &ItemBoxes::of(self))
+        self.touching_near(
+            &FiledPiece::new(piece),
+            layer,
+            &ItemBoxes::of(self),
+            &|_| true,
+        )
     }
 
     /// [`BoardCopper::touching`] for one of many pieces, with the box round
-    /// each piece of copper worked out already.
+    /// each piece of copper worked out already, and only of the copper `may`
+    /// lets by: asked first, for most is another net's.
     fn touching_near(
         &self,
         filed: &FiledPiece<'_>,
         layer: CopperLayer,
         boxes: &ItemBoxes,
+        may: &dyn Fn(usize) -> bool,
     ) -> Vec<usize> {
         let inside = |p: Pt| filed.contains(p);
         let area = filed.area;
         // Copper reaching over the piece's edge (a thermal spoke ending
         // on a pad's side, as KiCad fills them).
         let crosses = |near: Bounds, reach: &dyn Fn(Pt, Pt) -> bool| filed.crosses(&near, reach);
-        let base = self.track_base();
+        let track_base = self.track_base();
+        let via_base = track_base + self.tracks.len();
         let pads = self
             .pads
             .iter()
@@ -349,6 +357,7 @@ impl BoardCopper {
                 let near = boxes.pads[*i];
                 near.intersects(&area)
                     && pad.has_layer(layer)
+                    && may(*i)
                     && (inside(pad.center)
                         || (!pad.unplated
                             && crosses(near, &|a, b| pad.distance_to_segment(a, b) <= 0.0)))
@@ -362,6 +371,7 @@ impl BoardCopper {
                 let near = boxes.tracks[*t];
                 near.intersects(&area)
                     && track.layer == layer
+                    && may(track_base + *t)
                     && (track.points.iter().any(|p| inside(*p))
                         || track.points.windows(2).any(|w| {
                             // Piece by piece: the box round a whole
@@ -372,8 +382,7 @@ impl BoardCopper {
                             })
                         }))
             })
-            .map(|(t, _)| base + t);
-        let base = base + self.tracks.len();
+            .map(|(t, _)| track_base + t);
         let vias = self
             .vias
             .iter()
@@ -382,12 +391,13 @@ impl BoardCopper {
                 let near = boxes.vias[*v];
                 near.intersects(&area)
                     && via.on(layer)
+                    && may(via_base + *v)
                     && (inside(via.at)
                         || crosses(near, &|a, b| {
                             Geometry::distance_to_segment(via.at, a, b) <= via.diameter / 2.0
                         }))
             })
-            .map(|(v, _)| base + v);
+            .map(|(v, _)| via_base + v);
         pads.chain(tracks).chain(vias).collect()
     }
 
@@ -1091,18 +1101,16 @@ fn pads_overlap(a: &PadSite, b: &PadSite) -> bool {
 /// Whether two pieces of fill (each an outline then its holes) touch or
 /// overlap: a corner of one in the other, or edges crossing.
 fn pieces_touch(a: &FiledPiece<'_>, b: &FiledPiece<'_>) -> bool {
-    let corner_in = |x: &FiledPiece<'_>, y: &FiledPiece<'_>| {
-        x.piece
-            .first()
-            .is_some_and(|c| c.iter().any(|p| y.contains(*p)))
-    };
-    if corner_in(a, b) || corner_in(b, a) {
-        return true;
-    }
-    a.filed().edges.iter().any(|&(p, q)| {
+    let crossing = a.filed().edges.iter().any(|&(p, q)| {
         let near = Bounds::round([p, q], 1e-6);
         near.intersects(&b.area) && b.crosses(&near, &|r, t| segment_distance(p, q, r, t) <= 1e-6)
-    })
+    });
+    // With no edges meeting, all of one's outline is in the other, or none.
+    let corner_in = |x: &FiledPiece<'_>, y: &FiledPiece<'_>| {
+        let corner = x.piece.first().and_then(|c| c.first());
+        corner.is_some_and(|p| y.contains(*p))
+    };
+    crossing || corner_in(a, b) || corner_in(b, a)
 }
 
 #[cfg(test)]

@@ -69,9 +69,9 @@ pub(super) fn links(
         let shapes = fills.iter().find(|f| f.zone == zone.id);
         for shape in shapes.iter().flat_map(|f| &f.shapes) {
             let piece = FiledPiece::new(shape);
-            let members = copper.touching_near(&piece, zone.layer, &boxes);
-            let own = |m: &usize| nets.get(&copper.group[*m]) == Some(&net);
-            out.extend(members.into_iter().filter(own).map(|m| (m, count)));
+            let own = |m: usize| nets.get(&copper.group[m]) == Some(&net);
+            let members = copper.touching_near(&piece, zone.layer, &boxes, &own);
+            out.extend(members.into_iter().map(|m| (m, count)));
             pieces.push((count, zone.layer, net, piece));
             count += 1;
         }
@@ -348,13 +348,26 @@ impl Groups {
             let net = netlist.nets.iter().position(|n| n.name == zone.net);
             copper.zone_nets.push(net);
             let filled = fills.and_then(|fills| fills.iter().find(|f| f.zone == zone.id));
+            // Another net's copper isn't joined, so needn't be asked about.
+            let may: Vec<bool> = match (filled, net) {
+                (Some(_), Some(net)) => {
+                    (0..copper.track_base() + copper.tracks.len() + copper.vias.len())
+                        .map(|m| {
+                            let root = self.find(m);
+                            self.net.get(&root).is_none_or(|theirs| *theirs == net)
+                        })
+                        .collect()
+                }
+                _ => Vec::new(),
+            };
+            let may = |m: usize| may.get(m).copied().unwrap_or(true);
             let pieces: Vec<(Option<FiledPiece<'_>>, Vec<usize>)> = match filled {
                 Some(fill) => fill
                     .shapes
                     .iter()
                     .map(|piece| {
                         let piece = FiledPiece::new(piece);
-                        let members = copper.touching_near(&piece, zone.layer, &boxes);
+                        let members = copper.touching_near(&piece, zone.layer, &boxes, &may);
                         (Some(piece), members)
                     })
                     .collect(),

@@ -1,10 +1,15 @@
 //! Filling one pour: its area, less what other nets need room from, with
-//! thermal spokes to its own pads and islands taken out. Only copper that
-//! reaches its area counts, and [`FillMemo`] keeps a pour's last fill while
-//! that stays the same (a board being routed refills after each route). On a
-//! board of many pours nearly all stay the same, so what's too far from one
-//! is left out before its shape is made ([`Near`]). One filled again keeps
-//! the parts of it nothing new is near ([`super::cutout`]).
+//! thermal spokes to its own pads and islands taken out. It's cut back
+//! further than that by the radius its corners are rounded to, then grown
+//! again ([`super::rounding`]), and once more by less where its thin necks
+//! may matter ([`super::necks`]).
+//!
+//! Only copper that reaches its area counts, and [`FillMemo`] keeps a pour's
+//! last fill while that stays the same (a board being routed refills after
+//! each route). On a board of many pours nearly all stay the same, so what's
+//! too far from one is left out before its shape is made ([`Near`]). One
+//! filled again keeps the parts of it nothing new is near
+//! ([`super::cutout`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,14 +17,18 @@ use std::sync::Arc;
 use i_overlay::core::overlay_rule::OverlayRule;
 use uuid::Uuid;
 
-use super::cutout::{capsule_cut, circle_cut, cut_out, less, rectangle_cut, steady_grid, Cut};
-use super::outlines::{edge_strips, overlay, polygon, shape_area, shape_contains, spoke, Contour};
-use super::{cutout, outline_of, Fill, SPOKE};
+use super::cutout::{
+    capsule_cut, circle_cut, cut_out, edge_cuts, less, rounded_cut, steady_grid, Cut, Grid,
+};
+use super::dead::{anchors, Anchor};
+use super::necks::{with_necks, INTO};
+use super::outlines::{edge_strips, overlay, polygon, spoke, Contour};
+use super::{cutout, outline_of, piece_area, ring_holds, rounding, unite, Fill, SPOKE};
 use crate::board::{Board, Zone};
 use crate::board_copper::{BoardCopper, PadSite};
 use crate::fast_hash::FastMap;
-use crate::geometry::{Geometry, Pt};
-use crate::pad_polygon::room_round;
+use crate::geometry::Pt;
+use crate::pad_polygon::{edge_distance, room_round};
 use crate::rules::NetLimits;
 
 /// Pieces of copper, each an outline then its holes.
@@ -38,157 +47,207 @@ pub(super) fn fill_zone(
     net: Option<usize>,
     above: &[&Zone],
     teardrops: &[crate::teardrop::Teardrop],
-    mut memo: Option<&mut FillMemo>,
+    memo: Option<&mut FillMemo>,
 ) -> Fill {
-    let net_at = |i: usize| nets.get(&copper.group[i]).copied();
-    let ours = |other: Option<usize>| net.is_some() && other == net;
-    let gap_to = |other: Option<usize>| limits.gap_between(net, other).max(zone.gap.unwrap_or(0.0));
-    // Its own clearance is in place of the nets' gaps, not of the pour's.
-    let gap_to_pad = |pad: &PadSite, other: Option<usize>| {
-        limits
-            .gap_by_pad(net, other, pad.clearance)
-            .max(zone.gap.unwrap_or(0.0))
+    let around = Around {
+        board,
+        copper,
+        nets,
+        limits,
+        zone,
+        net,
+        above,
+        teardrops,
     };
-    let layer = zone.layer;
-
-    let area = area_of(board, zone, limits.fab.edge, memo.as_deref_mut());
-    // Only what reaches its area can take from it: the rest of the board's
-    // copper on this layer is left out, so a pour costs what's near it.
-    let reach = bounds(area.iter().flatten());
-    let near = Near(reach);
-
-    // Room for everything not on its net (`others`), and round its own
-    // pads (`rings`, which its spokes cross).
-    let mut others: Vec<Arc<Cut>> = Vec::new();
-    let mut rings: Vec<Arc<Cut>> = Vec::new();
-    let mut own_pads: Vec<&PadSite> = Vec::new();
-    for (p, pad) in copper.pads.iter().enumerate() {
-        if pad.unplated {
-            if let Some(drill) = pad.drill {
-                let gap = gap_to_pad(pad, None).max(limits.fab.bare_hole.unwrap_or(0.0));
-                let grow = drill / 2.0 + gap;
-                others.push(match pad.slot {
-                    Some((a, b)) => capsule_cut(a, b, grow),
-                    None => circle_cut(pad.hole, grow),
-                });
-            }
-            continue;
-        }
-        if !pad.has_layer(layer) {
-            continue;
-        }
-        let other = net_at(p);
-        // Its own pads' holes may be as near as their rings let them.
-        let hole = match pad.ring() {
-            Some(ring) if !ours(other) => limits.fab.past_ring(ring),
-            _ => 0.0,
-        };
-        // Round its own pads it's the pour's gap that a spoke crosses.
-        let mut gap = if ours(other) {
-            gap_to(other)
-        } else {
-            gap_to_pad(pad, other)
-        };
-        if !ours(other) && !near.pad(pad, gap.max(limits.fab.hole_track).max(hole)) {
-            continue;
-        }
-        if pad.drill.is_some() {
-            gap = gap.max(limits.fab.hole_track).max(hole);
-        }
-        if ours(other) {
-            rings.extend(grown_pad(pad, gap));
-            own_pads.push(pad);
-        } else {
-            others.extend(grown_pad(pad, gap));
-        }
-    }
-    let base = copper.track_base();
-    for (t, track) in copper.tracks.iter().enumerate() {
-        let other = net_at(base + t);
-        if track.layer != layer || ours(other) {
-            continue;
-        }
-        let radius = track.width / 2.0 + gap_to(other);
-        for (a, b) in track.segments() {
-            if near.line(a, b, radius) {
-                others.push(capsule_cut(a, b, radius));
-            }
-        }
-    }
-    let base = base + copper.tracks.len();
-    for (v, via) in copper.vias.iter().enumerate() {
-        let other = net_at(base + v);
-        if ours(other) || !via.on(layer) {
-            continue;
-        }
-        let gap = gap_to(other).max(limits.fab.via_gap);
-        let radius = via.diameter / 2.0 + gap.max(limits.fab.past_ring(via.ring()));
-        if near.line(via.at, via.at, radius) {
-            others.push(circle_cut(via.at, radius));
-        }
-    }
-    // Other nets' teardrops, grown by the gap.
-    for drop in teardrops {
-        if drop.layer != layer || ours(drop.net) {
-            continue;
-        }
-        let gap = gap_to(drop.net);
-        others.push(Cut::new(polygon(&drop.outline)));
-        let n = drop.outline.len();
-        for i in 0..n {
-            let (a, b) = (drop.outline[i], drop.outline[(i + 1) % n]);
-            if near.line(a, b, gap) {
-                others.push(capsule_cut(a, b, gap));
-            }
-        }
-    }
-    // Keep-outs that keep pours out, on its layer.
-    for keepout in &board.keepouts {
-        if keepout.pours && keepout.is_area() && keepout.on(layer) {
-            others.push(Cut::new(polygon(&keepout.outline)));
-        }
-    }
-    for higher in above {
-        let (outline, gap) = (outline_of(higher, board), gap_to(None));
-        if !near.outline(outline, gap) {
-            continue;
-        }
-        others.extend(room_round(outline, gap).iter().cloned());
-    }
-    others.retain(|c| meets(c, reach));
-    rings.retain(|c| meets(c, reach));
-    // Thermal spokes from its own pads out into the fill.
-    let width = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
-    let spoke_shapes: Vec<Contour> = own_pads
-        .iter()
-        .flat_map(|pad| spokes(pad, gap_to(net) + width, width))
-        .collect();
-    let anchors = if !zone.keep_islands && net.is_some() {
-        Some(anchors(copper, &own_pads, net, nets, layer))
-    } else {
-        None
-    };
+    let spoke = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
+    let (wide, thin) = rounding::radii(limits.fab.track, spoke);
+    let mut none = FillMemo::default();
+    let memo = memo.unwrap_or(&mut none);
     // The same inputs fill the same: the last fill, when nothing near the
     // pour has changed since.
-    let inputs = Inputs {
-        layer,
-        net,
-        area,
-        others,
-        rings,
-        spokes: spoke_shapes,
-        anchors,
-    };
-    if let Some((was, fill)) = memo.as_deref().and_then(|m| m.fills.get(&zone.id)) {
+    let inputs = around.cut_back(thin - INTO, thin, memo);
+    if let Some((was, fill)) = memo.fills.get(&zone.id) {
         if *was == inputs {
             return fill.clone();
         }
     }
-    let fill = fill_from(zone, &inputs);
-    if let Some(memo) = memo {
-        memo.fills.insert(zone.id, (inputs, fill.clone()));
-    }
+    let fill = fill_from(zone, &around.cut_back(wide, wide, memo), &inputs);
+    memo.fills.insert(zone.id, (inputs, fill.clone()));
     fill
+}
+
+/// What a pour is filled round, as [`fill_zone`] is given it.
+struct Around<'a> {
+    board: &'a Board,
+    copper: &'a BoardCopper,
+    nets: &'a FastMap<usize, usize>,
+    limits: &'a NetLimits,
+    zone: &'a Zone,
+    net: Option<usize>,
+    above: &'a [&'a Zone],
+    teardrops: &'a [crate::teardrop::Teardrop],
+}
+
+impl Around<'_> {
+    /// What the pour is filled from, cut back `round` further than the gaps it
+    /// keeps, to be grown again by `grow` ([`super::rounding`]).
+    fn cut_back(&self, grow: f64, round: f64, memo: &mut FillMemo) -> Inputs {
+        let Self {
+            board,
+            copper,
+            nets,
+            limits,
+            zone,
+            net,
+            above,
+            teardrops,
+        } = *self;
+        let net_at = |i: usize| nets.get(&copper.group[i]).copied();
+        let ours = |other: Option<usize>| net.is_some() && other == net;
+        let gap_to =
+            |other: Option<usize>| limits.gap_between(net, other).max(zone.gap.unwrap_or(0.0));
+        // Its own clearance is in place of the nets' gaps, not of the pour's.
+        let gap_to_pad = |pad: &PadSite, other: Option<usize>| {
+            limits
+                .gap_by_pad(net, other, pad.clearance)
+                .max(zone.gap.unwrap_or(0.0))
+        };
+        let layer = zone.layer;
+
+        let width = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
+
+        let area = area_of(board, zone, limits.fab.edge, round, memo);
+        // Only what reaches its area can take from it: the rest of the board's
+        // copper on this layer is left out, so a pour costs what's near it.
+        let reach = bounds(area.iter().flatten());
+        let near = Near(reach);
+
+        // Room for everything not on its net (`others`), and round its own
+        // pads (`rings`, which its spokes cross).
+        let mut others: Vec<Arc<Cut>> = Vec::new();
+        let mut rings: Vec<Arc<Cut>> = Vec::new();
+        let mut own_pads: Vec<(usize, &PadSite)> = Vec::new();
+        for (p, pad) in copper.pads.iter().enumerate() {
+            if pad.unplated {
+                if let Some(drill) = pad.drill {
+                    let gap = gap_to_pad(pad, None).max(limits.fab.bare_hole.unwrap_or(0.0));
+                    let grow = drill / 2.0 + gap + round;
+                    others.push(match pad.slot {
+                        Some((a, b)) => capsule_cut(a, b, grow),
+                        None => circle_cut(pad.hole, grow),
+                    });
+                }
+                continue;
+            }
+            if !pad.has_layer(layer) {
+                continue;
+            }
+            let other = net_at(p);
+            // Its own pads' holes may be as near as their rings let them.
+            let hole = match pad.ring() {
+                Some(ring) if !ours(other) => limits.fab.past_ring(ring),
+                _ => 0.0,
+            };
+            // Round its own pads it's the pour's gap that a spoke crosses.
+            let mut gap = if ours(other) {
+                gap_to(other)
+            } else {
+                gap_to_pad(pad, other)
+            };
+            if !ours(other) && !near.pad(pad, gap.max(limits.fab.hole_track).max(hole) + round) {
+                continue;
+            }
+            if pad.drill.is_some() {
+                gap = gap.max(limits.fab.hole_track).max(hole);
+            }
+            if ours(other) {
+                rings.extend(grown_pad(pad, gap + round));
+                own_pads.push((p, pad));
+            } else {
+                others.extend(grown_pad(pad, gap + round));
+            }
+        }
+        let base = copper.track_base();
+        for (t, track) in copper.tracks.iter().enumerate() {
+            let other = net_at(base + t);
+            if track.layer != layer || ours(other) {
+                continue;
+            }
+            let radius = track.width / 2.0 + gap_to(other) + round;
+            for (a, b) in track.segments() {
+                if near.line(a, b, radius) {
+                    others.push(capsule_cut(a, b, radius));
+                }
+            }
+        }
+        let base = base + copper.tracks.len();
+        for (v, via) in copper.vias.iter().enumerate() {
+            let other = net_at(base + v);
+            if ours(other) || !via.on(layer) {
+                continue;
+            }
+            let gap = gap_to(other).max(limits.fab.via_gap);
+            let radius = via.diameter / 2.0 + gap.max(limits.fab.past_ring(via.ring())) + round;
+            if near.line(via.at, via.at, radius) {
+                others.push(circle_cut(via.at, radius));
+            }
+        }
+        // Other nets' teardrops, grown by the gap.
+        for drop in teardrops {
+            if drop.layer != layer || ours(drop.net) {
+                continue;
+            }
+            let gap = gap_to(drop.net) + round;
+            others.push(Cut::new(polygon(&drop.outline)));
+            let n = drop.outline.len();
+            for i in 0..n {
+                let (a, b) = (drop.outline[i], drop.outline[(i + 1) % n]);
+                if near.line(a, b, gap) {
+                    others.push(capsule_cut(a, b, gap));
+                }
+            }
+        }
+        // Keep-outs that keep pours out, on its layer.
+        for keepout in &board.keepouts {
+            if keepout.pours && keepout.is_area() && keepout.on(layer) {
+                others.push(Cut::new(polygon(&keepout.outline)));
+                others.extend(edge_cuts(&keepout.outline, round));
+            }
+        }
+        for higher in above {
+            let (outline, gap) = (outline_of(higher, board), gap_to(None) + round);
+            if !near.outline(outline, gap) {
+                continue;
+            }
+            others.extend(room_round(outline, gap).iter().cloned());
+        }
+        others.retain(|c| meets(c, reach));
+        rings.retain(|c| meets(c, reach));
+        // Thermal spokes from its own pads out into the fill.
+        let spoke_shape = SpokeShape {
+            gap: gap_to(net),
+            width,
+            round,
+            outline: (zone.outline.len() >= 3).then_some(&zone.outline),
+        };
+        let spoke_shapes: Vec<Spoke> = own_pads
+            .iter()
+            .flat_map(|(_, pad)| spokes(pad, &spoke_shape))
+            .collect();
+        let anchors = net
+            .filter(|_| !zone.keep_islands)
+            .map(|net| anchors(copper, own_pads.iter().copied(), net, nets, layer));
+        Inputs {
+            layer,
+            net,
+            grow,
+            area,
+            others,
+            rings,
+            spokes: spoke_shapes,
+            anchors,
+        }
+    }
 }
 
 /// What a pour's fill is made from, so a fill can be kept while they stay
@@ -197,6 +256,8 @@ pub(super) fn fill_zone(
 struct Inputs {
     layer: crate::board::CopperLayer,
     net: Option<usize>,
+    /// How far it's grown once it's cut.
+    grow: f64,
     /// Where it may fill.
     area: Shapes,
     /// What it and its spokes keep clear of: other nets' copper and the
@@ -204,9 +265,9 @@ struct Inputs {
     others: Vec<Arc<Cut>>,
     /// The room round its own pads, but for the spokes.
     rings: Vec<Arc<Cut>>,
-    spokes: Vec<Contour>,
+    spokes: Vec<Spoke>,
     /// What a piece must reach to stay; `None` when islands are kept.
-    anchors: Option<Vec<Pt>>,
+    anchors: Option<Vec<Anchor>>,
 }
 
 /// The last fill of each pour and what it was made from, kept across
@@ -215,20 +276,22 @@ struct Inputs {
 #[derive(Default)]
 pub struct FillMemo {
     fills: HashMap<Uuid, (Inputs, Fill)>,
-    /// Where each may fill, and what that was worked out from.
-    areas: HashMap<Uuid, (AreaOf, Shapes)>,
+    /// Where each may fill, cut back by so much (as bits), and what that was
+    /// worked out from.
+    areas: HashMap<(Uuid, u64), (AreaOf, Shapes)>,
 }
 
 /// What a pour's area is worked out from: its outline, the board's, and how
-/// far it keeps from the edge.
-type AreaOf = (Vec<Pt>, Vec<Pt>, f64);
+/// far it keeps from the board's edge and from its own.
+type AreaOf = (Vec<Pt>, Vec<Pt>, [f64; 2]);
 
 /// Where `zone` may fill: its outline on the board, `edge` clear of the
-/// board's edge; kept from `memo` while those stay the same.
-fn area_of(board: &Board, zone: &Zone, edge: f64, memo: Option<&mut FillMemo>) -> Shapes {
+/// board's edge, and cut back by `round` from both; kept from `memo` while
+/// those stay the same.
+fn area_of(board: &Board, zone: &Zone, edge: f64, round: f64, memo: &mut FillMemo) -> Shapes {
     let outline = outline_of(zone, board);
-    if let Some((of, area)) = memo.as_deref().and_then(|m| m.areas.get(&zone.id)) {
-        if of.0 == outline && of.1 == board.outline && of.2 == edge {
+    if let Some((of, area)) = memo.areas.get(&(zone.id, round.to_bits())) {
+        if of.0 == outline && of.1 == board.outline && of.2 == [edge, round] {
             return area.clone();
         }
     }
@@ -238,15 +301,14 @@ fn area_of(board: &Board, zone: &Zone, edge: f64, memo: Option<&mut FillMemo>) -
         &vec![polygon(outline)],
         OverlayRule::Intersect,
     );
-    let area: Shapes = overlay(
-        &area,
-        &edge_strips(&board.outline, edge),
-        OverlayRule::Difference,
-    );
-    if let Some(memo) = memo {
-        let of = (outline.to_vec(), board.outline.clone(), edge);
-        memo.areas.insert(zone.id, (of, area.clone()));
+    let mut strips = edge_strips(&board.outline, edge + round);
+    if !zone.outline.is_empty() {
+        strips.extend(edge_strips(outline, round));
     }
+    let area: Shapes = overlay(&area, &strips, OverlayRule::Difference);
+    let of = (outline.to_vec(), board.outline.clone(), [edge, round]);
+    memo.areas
+        .insert((zone.id, round.to_bits()), (of, area.clone()));
     area
 }
 
@@ -284,66 +346,74 @@ impl Near {
     }
 }
 
-/// `zone` filled from `inputs`.
-fn fill_from(zone: &Zone, inputs: &Inputs) -> Fill {
-    let Inputs {
-        layer,
-        net,
-        area,
-        others,
-        rings,
-        spokes,
-        anchors,
-    } = inputs;
-    let area: Vec<Contour> = area.concat();
-    let cuts = others.iter().chain(rings).map(|cut| cut.bounds());
-    let grid = steady_grid(area.iter().chain(spokes).map(cutout::bounds).chain(cuts));
-    // Its rings are cut out but where a spoke crosses them, and the rest
-    // wherever it is, spoke or not. The rings and spokes stay as they are
-    // while a board is routed.
-    let mut clip = others.clone();
-    let rings: Vec<Contour> = rings.iter().map(|ring| ring.contour().clone()).collect();
-    clip.extend(less(grid.clone(), &rings, spokes).into_iter().map(Cut::new));
-    let mut filled: Shapes = cut_out(grid, &area, &clip);
+/// `zone` filled from `wide`, what it's cut from for its corners to be
+/// rounded, with the necks that matter from `thin`, for all the fab can make.
+fn fill_from(zone: &Zone, wide: &Inputs, thin: &Inputs) -> Fill {
+    // Room for all of it to grow, and to be added up.
+    let more = wide.grow + INTO + unite::ROUND;
+    let area = wide.area.iter().chain(&thin.area).flatten();
+    let spokes = wide.spokes.iter().chain(&thin.spokes).map(|s| &s.contour);
+    let cuts = [wide, thin].into_iter().flat_map(|inputs| {
+        let cuts = inputs.others.iter().chain(&inputs.rings);
+        cuts.map(|cut| cut.bounds())
+    });
+    let boxes = area.chain(spokes).map(cutout::bounds).chain(cuts);
+    let grid = steady_grid(boxes.map(|b| rounding::wider(b, more)));
+    // A spoke that something else is in the way of would only stick out of
+    // its pad.
+    let blocked: Vec<bool> = thin
+        .spokes
+        .iter()
+        .map(|s| thin.others.iter().any(|cut| cut.holds(s.out)))
+        .collect();
+    let filled = |inputs: &Inputs| cut_from(grid.clone(), inputs, &blocked);
+    let (filled, islands) = with_necks(grid.clone(), filled(wide), thin.anchors.as_deref(), || {
+        filled(thin)
+    });
 
-    // Islands: pieces that reach none of its pads, tracks or vias.
-    let mut islands = 0;
-    if let Some(anchors) = anchors {
-        let before = filled.len();
-        filled.retain(|shape| anchors.iter().any(|a| reaches(shape, *a)));
-        islands = before - filled.len();
-    }
-
-    let area = filled.iter().map(|s| shape_area(s)).sum();
+    let shapes: Vec<Vec<Vec<Pt>>> = filled
+        .into_iter()
+        .map(|shape| {
+            let contours = shape.into_iter();
+            contours
+                .map(|c| c.into_iter().map(|[x, y]| Pt::new(x, y)).collect())
+                .collect()
+        })
+        .collect();
+    let area = shapes.iter().map(|s| piece_area(s)).sum();
     Fill {
         zone: zone.id,
-        layer: *layer,
-        net: *net,
+        layer: thin.layer,
+        net: thin.net,
         priority: 0,
-        shapes: filled
-            .into_iter()
-            .map(|shape| {
-                shape
-                    .into_iter()
-                    .map(|c| c.into_iter().map(|[x, y]| Pt::new(x, y)).collect())
-                    .collect()
-            })
-            .collect(),
+        shapes,
         islands,
         area,
     }
 }
 
-/// Whether a piece of fill reaches `p`: it's in it, or on its edge, where
-/// which side it falls is down to rounding.
-fn reaches(shape: &[Contour], p: Pt) -> bool {
-    /// A few steps of the grid fills are worked out on, millimetres.
-    const ON: f64 = 1e-6;
-    let on_edge = |c: &Contour| {
-        let point = |i: usize| Pt::new(c[i % c.len()][0], c[i % c.len()][1]);
-        (0..c.len()).any(|i| Geometry::distance_to_segment(p, point(i), point(i + 1)) < ON)
-    };
-    shape_contains(shape, p) || shape.iter().any(on_edge)
+/// What's left of a pour cut from `inputs`, grown back, without the spokes
+/// that are `blocked`.
+fn cut_from(grid: Grid, inputs: &Inputs, blocked: &[bool]) -> Shapes {
+    let spokes: Vec<Contour> = (inputs.spokes.iter().zip(blocked))
+        .filter(|(_, blocked)| !**blocked)
+        .map(|(s, _)| s.contour.clone())
+        .collect();
+    let area: Vec<Contour> = inputs.area.concat();
+    // Its rings are cut out but where a spoke crosses them, and the rest
+    // wherever it is, spoke or not. The rings and spokes stay as they are
+    // while a board is routed.
+    let mut clip = inputs.others.clone();
+    let rings: Vec<Contour> = (inputs.rings.iter())
+        .map(|ring| ring.contour().clone())
+        .collect();
+    clip.extend(
+        less(grid.clone(), &rings, &spokes)
+            .into_iter()
+            .map(Cut::new),
+    );
+    let left = cut_out(grid.clone(), &area, &clip);
+    rounding::grown_back(grid, left, inputs.grow)
 }
 
 /// The box round `contours`, as (least x, least y, most x, most y); `None`
@@ -372,14 +442,37 @@ fn meets(cut: &Cut, reach: Option<[f64; 4]>) -> bool {
 fn grown_pad(pad: &PadSite, gap: f64) -> Vec<Arc<Cut>> {
     match pad.corners {
         Some(_) if !pad.polygon.is_empty() => room_round(&pad.polygon, gap).to_vec(),
-        Some(corners) => vec![rectangle_cut(corners, gap)],
+        Some(corners) => vec![rounded_cut(corners, gap)],
         None => vec![circle_cut(pad.center, pad.radius + gap)],
     }
 }
 
-/// Four spokes from a pad's centre, along its own axes, reaching `beyond`
-/// past its edge.
-fn spokes(pad: &PadSite, beyond: f64, width: f64) -> Vec<Contour> {
+/// How far past the room round its pad a spoke is asked for, millimetres:
+/// more than round shapes are drawn outside by.
+const PAST: f64 = 0.02;
+
+/// A thermal spoke.
+#[derive(PartialEq)]
+struct Spoke {
+    contour: Contour,
+    /// Where it comes out of the room round its pad.
+    out: Pt,
+}
+
+/// How a pour's spokes are made.
+struct SpokeShape<'a> {
+    /// The room round its pads that they cross.
+    gap: f64,
+    width: f64,
+    /// How much narrower they're drawn on each side, to be grown back.
+    round: f64,
+    /// The pour's own outline, if it has one.
+    outline: Option<&'a [Pt]>,
+}
+
+/// Four spokes from a pad's centre, along its own axes, reaching a spoke's
+/// width into the fill.
+fn spokes(pad: &PadSite, of: &SpokeShape) -> Vec<Spoke> {
     let along = Pt::new(pad.rotation.cos(), pad.rotation.sin());
     let up = Pt::new(-along.y, along.x);
     // How far its copper goes from its centre that way.
@@ -399,36 +492,32 @@ fn spokes(pad: &PadSite, beyond: f64, width: f64) -> Vec<Contour> {
         (-up, half_h),
     ]
     .into_iter()
-    .map(|(way, half)| spoke(pad.center, way, reach(way, half) + beyond, width))
+    .map(|(way, half)| {
+        let out = reach(way, half) + of.gap;
+        let from = pad.center + aside(pad.center + way * out, way, of);
+        Spoke {
+            contour: spoke(from, way, out + of.width, of.width - 2.0 * of.round),
+            out: from + way * (out + of.round + PAST),
+        }
+    })
     .collect()
 }
 
-/// Points on the pour's net that a piece of fill must reach to stay: its
-/// pads' centres (the spokes start there), and its tracks' and vias'
-/// points on this layer.
-fn anchors(
-    copper: &BoardCopper,
-    own_pads: &[&PadSite],
-    net: Option<usize>,
-    nets: &FastMap<usize, usize>,
-    layer: crate::board::CopperLayer,
-) -> Vec<Pt> {
-    let Some(net) = net else {
-        return Vec::new();
+/// How far to the side a spoke going `way` moves to be whole where it meets
+/// the fill at `end`: a pour drawn from a pad's middle has its edge along a
+/// spoke, which would leave half of it.
+fn aside(end: Pt, way: Pt, of: &SpokeShape) -> Pt {
+    let Some(outline) = of.outline else {
+        return Pt::ORIGIN;
     };
-    let on_net = |i: usize| nets.get(&copper.group[i]) == Some(&net);
-    let mut points: Vec<Pt> = own_pads.iter().map(|pad| pad.center).collect();
-    let base = copper.track_base();
-    for (t, track) in copper.tracks.iter().enumerate() {
-        if track.layer == layer && on_net(base + t) {
-            points.extend(track.points.iter().copied());
-        }
-    }
-    let base = base + copper.tracks.len();
-    for (v, via) in copper.vias.iter().enumerate() {
-        if on_net(base + v) {
-            points.push(via.at);
-        }
-    }
-    points
+    let half = of.width / 2.0;
+    let whole = |by: &Pt| {
+        let at = end + *by;
+        ring_holds(outline, at) && edge_distance(outline, at) > half - 1e-6
+    };
+    let left = Pt::new(-way.y, way.x) * half;
+    [Pt::ORIGIN, left, -left]
+        .into_iter()
+        .find(whole)
+        .unwrap_or(Pt::ORIGIN)
 }

@@ -1473,8 +1473,13 @@ the same control: a grey strip with the chosen option raised in white.
   board, less a strip along the edge (the fab's edge margin), less every
   other net's copper grown by the gap between the nets, and less room round
   pours of higher priority. Its own
-  net's pads join it by four **thermal spokes**, and pieces of fill that
-  reach none of its net (**islands**) are taken out. Pours refill by
+  net's pads join it by four **thermal spokes** (one with something in its
+  way is left off). Sharp corners are rounded, and places narrower than
+  0.25 mm are left empty, but for one the fab can still make that joins two
+  parts of the pour or is all that reaches a pad, track or via; one thinner
+  than the fab's narrowest track always goes. Then dead copper (**islands**:
+  pieces that reach none of their net, or only vias and tracks that lead to
+  none of its pads, and scraps under 1 mm² at a single pad) is taken out. Pours refill by
   themselves in the background whenever the board changes; until the new
   fill is ready the last one shows, fainter, and the card says *updating…*.
   Until a refill lands the last fill counts (a new pour, or one whose net or

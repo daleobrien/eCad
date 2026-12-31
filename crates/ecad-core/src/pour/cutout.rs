@@ -27,7 +27,9 @@ use i_overlay::float::overlay::FloatOverlay;
 use i_overlay::i_float::adapter::FloatPointAdapter;
 use i_overlay::i_float::float::rect::FloatRect;
 
-use super::outlines::{capsule, circle, grown_rectangle, shape_contains, signed_area, Contour};
+use super::outlines::{
+    capsule, circle, grown_rectangle, rounded_rectangle, shape_contains, signed_area, Contour,
+};
 use crate::fast_hash::FastMap;
 use crate::geometry::Pt;
 use crate::threads::lock;
@@ -69,6 +71,13 @@ impl Cut {
 
     pub(crate) fn bounds(&self) -> [f64; 4] {
         self.bounds
+    }
+
+    /// Whether `p` is in it.
+    pub(crate) fn holds(&self, p: Pt) -> bool {
+        let [x0, y0, x1, y1] = self.bounds;
+        let near = p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1;
+        near && shape_contains(std::slice::from_ref(&self.contour), p)
     }
 
     /// Names `cuts`, in that order.
@@ -333,7 +342,7 @@ fn clusters<'a, 'b>(pieces: &'b [Piece<'a>], border: usize) -> BTreeMap<usize, V
     out
 }
 
-struct Cutter<'a> {
+pub(super) struct Cutter<'a> {
     area: &'a [Contour],
     grid: Grid,
     /// Names the grid.
@@ -342,7 +351,7 @@ struct Cutter<'a> {
 
 /// What a kept shape is.
 #[derive(Clone, Copy)]
-enum What {
+pub(super) enum What {
     /// The holes a cluster makes, and what's free inside them.
     Inside,
     /// What a cluster on the border leaves of the area.
@@ -351,10 +360,12 @@ enum What {
     Tile,
     /// What [`less`] leaves.
     Less,
+    /// A contour grown ([`super::rounding`]).
+    Grown,
 }
 
 impl<'a> Cutter<'a> {
-    fn new(grid: Grid, area: &'a [Contour]) -> Self {
+    pub(super) fn new(grid: Grid, area: &'a [Contour]) -> Self {
         let [x, y] = grid.offset();
         let key = [x, y, grid.dir_scale()];
         Self {
@@ -376,8 +387,13 @@ impl<'a> Cutter<'a> {
         self.area.iter().filter(round).count() % 2 == 1
     }
 
+    /// Names something of kind `what` on this grid.
+    pub(super) fn mark(&self, what: What) -> Mark {
+        self.key.and(what as u64)
+    }
+
     fn key(&self, what: What, pieces: &[&Piece]) -> Mark {
-        let start = self.key.and(what as u64).and(pieces.len() as u64);
+        let start = self.mark(what).and(pieces.len() as u64);
         pieces.iter().fold(start, |mark, p| mark.with(p.mark))
     }
 
@@ -436,12 +452,45 @@ impl<'a> Cutter<'a> {
             .collect()
     }
 
-    fn overlay<'c>(
+    pub(super) fn overlay<'c>(
         &self,
         subject: impl Iterator<Item = &'c Contour>,
         clip: impl Iterator<Item = &'c Contour>,
         rule: OverlayRule,
     ) -> Vec<Contour> {
+        self.overlay_by(subject, clip, rule, FillRule::NonZero)
+    }
+
+    pub(super) fn overlay_by<'c>(
+        &self,
+        subject: impl Iterator<Item = &'c Contour>,
+        clip: impl Iterator<Item = &'c Contour>,
+        rule: OverlayRule,
+        fill: FillRule,
+    ) -> Vec<Contour> {
+        self.laid_over(subject, clip)
+            .overlay(rule, fill)
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+
+    /// [`Self::overlay`], as shapes: an outline then its holes.
+    pub(super) fn shapes<'c>(
+        &self,
+        subject: impl Iterator<Item = &'c Contour>,
+        clip: impl Iterator<Item = &'c Contour>,
+        rule: OverlayRule,
+    ) -> Vec<Vec<Contour>> {
+        self.laid_over(subject, clip)
+            .overlay(rule, FillRule::NonZero)
+    }
+
+    fn laid_over<'c>(
+        &self,
+        subject: impl Iterator<Item = &'c Contour>,
+        clip: impl Iterator<Item = &'c Contour>,
+    ) -> FloatOverlay<[f64; 2]> {
         let solver = Solver::with_strategy_and_precision(Strategy::Frag, Precision::HIGH);
         let grid = self.grid.clone();
         let mut all = FloatOverlay::<[f64; 2]>::new_custom(grid, Default::default(), solver, 0);
@@ -451,16 +500,13 @@ impl<'a> Cutter<'a> {
         for contour in clip {
             all = all.unsafe_add_contour(contour, ShapeType::Clip);
         }
-        all.overlay(rule, FillRule::NonZero)
-            .into_iter()
-            .flatten()
-            .collect()
+        all
     }
 }
 
 /// `contours` as the shapes `i_overlay` gives: by the leftmost point of
 /// their outlines, each with the holes in it, by theirs.
-fn in_shapes(contours: Vec<Contour>) -> Vec<Vec<Contour>> {
+pub(super) fn in_shapes(contours: Vec<Contour>) -> Vec<Vec<Contour>> {
     let leftmost = |c: &Contour| {
         let points = c.iter().copied();
         points
@@ -610,6 +656,13 @@ pub(crate) fn rectangle_cut(corners: [Pt; 4], by: f64) -> Arc<Cut> {
     drawn(2, &of, || grown_rectangle(corners, by))
 }
 
+/// [`rounded_rectangle`], to cut out.
+pub(crate) fn rounded_cut(corners: [Pt; 4], by: f64) -> Arc<Cut> {
+    let [a, b, c, d] = corners;
+    let of = [a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y, by];
+    drawn(3, &of, || rounded_rectangle(corners, by))
+}
+
 /// [`edge_strips`](super::outlines::edge_strips), to cut out.
 pub(crate) fn edge_cuts(points: &[Pt], radius: f64) -> Vec<Arc<Cut>> {
     let next = |i: usize| points[(i + 1) % points.len()];
@@ -619,7 +672,7 @@ pub(crate) fn edge_cuts(points: &[Pt], radius: f64) -> Vec<Arc<Cut>> {
 }
 
 /// The shape `key` names, made if it isn't kept.
-fn kept(key: Mark, make: impl FnOnce() -> Vec<Contour>) -> Arc<Vec<Contour>> {
+pub(super) fn kept(key: Mark, make: impl FnOnce() -> Vec<Contour>) -> Arc<Vec<Contour>> {
     if let Some(shape) = lock(&KEPT).get(key) {
         return shape;
     }

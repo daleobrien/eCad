@@ -1975,3 +1975,13 @@ Entries up to 2026-12-19 are in
 - Measured at 1,000 steps against `3ebbc30`. Route on `core`: every board the same, quality ratio 0.999, no rules broken. Thorough on `quick`: as many routed and clean, quality ratio 0.997, 2 boards better and 1 worse: `pmw3360_pcb_jst` by 2.1% (8 → 9 vias, 187.5 → 190.2 mm), still clean. Its run was stopped by its steps and breeds other boards now; its picture wasn't looked into.
 - Design Check on 36Keys-2-layer as saved: no acid traps with corners rounded, from 1. Four other 36Keys boards have no more problems rounded than sharp.
 - No saved field. Tests: `improve/tests.rs` (`a_stub_and_the_via_it_ends_at_go_together`), `tests/spare_copper.rs` (`a_track_that_only_touches_a_via_goes_on_to_its_middle`), `square_entry.rs` (`a_track_round_its_pad_goes_in_at_the_near_corner_and_through`).
+
+### 2026-12-31 — Pours without slivers, sharp corners or dead copper
+
+- A pour is cut back further than its gaps by a radius, then grown again by it (`pour/rounding.rs`), so what's too thin goes and corners come out round. It only takes copper away, so gaps hold. The room round a rectangular pad has round corners too (`outlines::rounded_rectangle`).
+- Two widths. 0.25 mm (KiCad's own least) is what a pour looks like. A neck between that and the fab's narrowest track stays only where it joins two pieces, or is all that reaches a pad, track or via (`pour/necks.rs`). With 0.25 mm alone 36Keys-2-layer lost two connections, through necks of 0.1 to 0.15 mm.
+- Dead copper (`pour/dead.rs`): pieces that reach only vias and tracks leading to no pad go as well (`take_out_floating`), as do scraps under 1 mm² at one pad. A spoke with something in its way is left off. A piece crossed by the middle of a track now counts as reached, and a blind via only on its own layers. A pour drawn from a pad's middle gets whole spokes, moved inside its outline (`fill::aside`).
+- `pour/unite.rs` adds up only the contours that cross. `touching_near` skips other nets' copper before measuring, and `pieces_touch` asks of one corner, not all.
+- On 36Keys-2-layer sharp corners go from 337 to 14 on top and 267 to 19 on the bottom, with nothing opened.
+- Measured with Route on `quick`, 1,000 steps, against `ae58cb3`: no rules broken, 19 boards clean in both, slivers 16 → 11. On the 20 boards that want the same connections, open 18 → 19. The other seven want 47 more, as the old fill counted copper too thin to make as a join: open over all 144 → 167. CPU is up 29%, most of it the pours, each now cut twice. `baseline.json` wasn't run again.
+- No saved field. Tests: `pour/tests.rs`, `rounding.rs`, `unite.rs`.

@@ -1,6 +1,6 @@
 use super::outlines::{capsule, circle, shape_contains, signed_area};
 use super::*;
-use crate::board::Track;
+use crate::board::{Track, Via};
 use crate::rules::FabLimits;
 use crate::test_copper::{copper, hole, pad};
 
@@ -272,4 +272,137 @@ fn a_pour_keeps_a_pads_own_clearance() {
     // Its own net's pad keeps the pour's gap, for its spokes to cross.
     let by_own = |f: &Fill| filled_at(f, 10.0 + 0.6, 5.0 + 0.6);
     assert!(by_own(&plain) && by_own(&wide));
+}
+
+/// Two +3V3 tracks up the board at x = 10, one from each edge, that leave
+/// the pour a neck `wide` between their ends' room.
+fn necked(wide: f64) -> Vec<(Track, Option<usize>)> {
+    let end = 0.1 + GAP + wide / 2.0;
+    let up = |from: f64, to: f64| {
+        let points = vec![Pt::new(10.0, from), Pt::new(10.0, to)];
+        (Track::new(CopperLayer::Top, 0.2, points), Some(1))
+    };
+    vec![up(-1.0, 10.0 - end), up(10.0 + end, 21.0)]
+}
+
+fn pour_past(tracks: Vec<(Track, Option<usize>)>, right: Option<usize>) -> Fill {
+    let mut pads = vec![pad("R1", 4.0, 4.0, 0), pad("R2", 10.0, 2.0, 1)];
+    pads.extend(right.map(|net| pad("R3", 16.0, 16.0, net)));
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    fill(&b, copper(pads, tracks, Vec::new()), vec![Some(0)]).remove(0)
+}
+
+#[test]
+fn a_neck_too_thin_to_make_goes_and_one_that_joins_stays() {
+    let track = limits().fab.track;
+    // Under the fab's narrowest: the far side is cut off, so dead without a
+    // pad of its own.
+    let thin = pour_past(necked(track * 0.8), None);
+    assert!(!filled_at(&thin, 10.0, 10.0) && !filled_at(&thin, 16.0, 10.0));
+    assert_eq!((thin.shapes.len(), thin.islands), (1, 1));
+    let thin = pour_past(necked(track * 0.8), Some(0));
+    assert_eq!((thin.shapes.len(), thin.islands), (2, 0));
+    // One the fab can make joins the two sides, thin as it is.
+    let joins = pour_past(necked(track * 1.4), Some(0));
+    assert!(filled_at(&joins, 10.0, 10.0) && filled_at(&joins, 16.0, 10.0));
+    assert_eq!(joins.shapes.len(), 1);
+}
+
+#[test]
+fn a_thin_neck_that_joins_nothing_new_goes() {
+    // The same neck, and a wide way round.
+    let mut tracks = necked(limits().fab.track * 1.4);
+    tracks[1].0.points[1] = Pt::new(10.0, 15.0);
+    let round = pour_past(tracks, Some(0));
+    assert!(!filled_at(&round, 10.0, 10.0) && filled_at(&round, 10.0, 18.0));
+    assert_eq!(round.shapes.len(), 1);
+}
+
+#[test]
+fn a_pours_corners_are_rounded_and_keep_the_gap() {
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let f = &fill(&b, copper(Vec::new(), Vec::new(), Vec::new()), vec![None])[0];
+    let edge = limits().fab.edge;
+    let from_corner = |off: f64| filled_at(f, edge + off, edge + off);
+    assert!(!from_corner(0.02) && from_corner(0.05));
+    // No corner turns by more than a step of the arc.
+    let ring = &f.shapes[0][0];
+    let n = ring.len();
+    for i in 0..n {
+        let (a, b, c) = (ring[i], ring[(i + 1) % n], ring[(i + 2) % n]);
+        let (u, v) = ((b - a).unit().unwrap(), (c - b).unit().unwrap());
+        assert!(u.dot(v) > 0.9, "sharp at {b:?}");
+    }
+}
+
+#[test]
+fn a_blocked_spoke_is_left_off() {
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    // A +3V3 pad just right of the GND one, over the end of its spoke.
+    let pads = vec![pad("R1", 5.0, 5.0, 0), pad("R2", 6.4, 5.0, 1)];
+    let f = &fill(&b, copper(pads, Vec::new(), Vec::new()), vec![Some(0)])[0];
+    let ring = 0.5 + GAP / 2.0;
+    assert!(!filled_at(f, 5.0 + ring - 0.1, 5.0) && filled_at(f, 5.0 - ring, 5.0));
+}
+
+#[test]
+fn islands_only_vias_join_to_each_other_are_taken_out() {
+    // A fence cuts the right-hand side off on both faces, and a stitching
+    // via there joins the two.
+    let fence = |layer| {
+        let points = vec![Pt::new(15.0, -1.0), Pt::new(15.0, 21.0)];
+        (Track::new(layer, 0.5, points), Some(1))
+    };
+    let filled = |x: f64, bottom_fence: bool| {
+        let mut b = board(vec![
+            Zone::new("GND", CopperLayer::Top),
+            Zone::new("GND", CopperLayer::Bottom),
+        ]);
+        let stitch = |x| Via {
+            id: Uuid::new_v4(),
+            at: Pt::new(x, 10.0),
+            diameter: 0.6,
+            drill: 0.3,
+            span: None,
+            net: Some("GND".into()),
+        };
+        b.vias = vec![stitch(x), stitch(8.0)];
+        let mut tracks = vec![fence(CopperLayer::Top)];
+        if bottom_fence {
+            tracks.push(fence(CopperLayer::Bottom));
+        }
+        let mut other = pad("R2", 15.0, 10.0, 1);
+        other.layers |= 2;
+        let pads = vec![pad("R1", 4.0, 4.0, 0), other];
+        let mut c = copper(pads, tracks, b.vias.clone());
+        c.via_nets = vec![Some(0); 2];
+        fill(&b, c, vec![Some(0), Some(0)])
+    };
+    let dead = filled(18.0, true);
+    assert!(dead
+        .iter()
+        .all(|f| !filled_at(f, 18.0, 5.0) && f.islands == 1));
+    // The left side's bottom reaches the pad through the other via.
+    assert!(filled_at(&dead[1], 5.0, 15.0));
+    // With the bottom whole, the top's right side reaches it that way.
+    let alive = filled(18.0, false);
+    assert!(filled_at(&alive[0], 18.0, 5.0));
+}
+
+#[test]
+fn a_scrap_at_one_pad_is_taken_out() {
+    // A +3V3 track round the GND pad leaves it a pocket.
+    let round = [
+        (8.8, 8.8),
+        (11.2, 8.8),
+        (11.2, 11.2),
+        (8.8, 11.2),
+        (8.8, 8.8),
+    ];
+    let round = round.map(|(x, y)| Pt::new(x, y)).to_vec();
+    let pads = vec![pad("R1", 10.0, 10.0, 0), pad("R2", 8.8, 8.8, 1)];
+    let fence = (Track::new(CopperLayer::Top, 0.1, round), Some(1));
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let f = &fill(&b, copper(pads, vec![fence], Vec::new()), vec![Some(0)])[0];
+    assert!(f.shapes.is_empty() && f.islands >= 1, "{}", f.area);
 }

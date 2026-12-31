@@ -2,8 +2,9 @@
 //! when it has none of its own) on its layer, less every other net's copper
 //! grown by the gap between the nets, less a strip along the board's edge
 //! and room round higher-priority pours, with thermal spokes joining its
-//! own net's pads, and with islands (fill that reaches none of its net)
-//! taken out unless kept.
+//! own net's pads. Necks too thin to make are taken out and sharp corners
+//! rounded ([`rounding`], [`necks`]), then islands (fill that leads to no pad of its
+//! net, [`dead`]) are taken out unless kept.
 //!
 //! Pours fill in priority order: a pour's own, else by its net's kind,
 //! signal above power above ground, so a ground pour fills round the
@@ -11,12 +12,16 @@
 //! away from the screen ([`fill_board`]).
 
 pub(crate) mod cutout;
+mod dead;
 mod fill;
+mod necks;
 pub(crate) mod outlines;
+mod rounding;
 pub use fill::FillMemo;
 pub mod stitch;
 #[cfg(test)]
 mod tests;
+mod unite;
 
 use std::collections::HashMap;
 
@@ -66,6 +71,16 @@ pub fn piece_contains(piece: &[Vec<Pt>], p: Pt) -> bool {
         Some((outline, holes)) => ring_holds(outline, p) && !holes.iter().any(|h| ring_holds(h, p)),
         None => false,
     }
+}
+
+/// The area of a piece of fill: its outline's less its holes'.
+fn piece_area(piece: &[Vec<Pt>]) -> f64 {
+    let ring = |c: &Vec<Pt>| {
+        let side = |i: usize| (c[i], c[(i + 1) % c.len()]);
+        let twice = (0..c.len()).map(side).map(|(a, b)| a.x * b.y - b.x * a.y);
+        twice.sum::<f64>() / 2.0
+    };
+    piece.iter().map(ring).sum::<f64>().abs()
 }
 
 /// Whether `p` is inside `ring` (even-odd), worked out just as
@@ -140,7 +155,7 @@ fn fill_zones_with(
     let copper = rounded.as_ref().map_or(copper, |f| &f.copper);
     let drops = crate::teardrop::for_board(board, copper, limits);
     let nets = copper.net_of_group();
-    board
+    let mut fills: Vec<Fill> = board
         .zones
         .iter()
         .enumerate()
@@ -172,7 +187,9 @@ fn fill_zones_with(
             fill.priority = priorities[z];
             fill
         })
-        .collect()
+        .collect();
+    dead::take_out_floating(&mut fills, &board.zones, copper, &nets);
+    fills
 }
 
 /// A pour's priority: its own, else from its net's kind.

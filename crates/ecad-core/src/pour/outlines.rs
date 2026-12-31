@@ -87,6 +87,37 @@ pub(crate) fn grown_rectangle(corners: [Pt; 4], by: f64) -> Contour {
     ])
 }
 
+/// The area within `by` of the rectangle with corners `corners` (in order
+/// round it): [`grown_rectangle`] with round corners.
+pub(crate) fn rounded_rectangle(corners: [Pt; 4], by: f64) -> Contour {
+    let mut c = corners;
+    let (u, v) = (c[1] - c[0], c[2] - c[1]);
+    if u.x * v.y - u.y * v.x < 0.0 {
+        c.reverse();
+    }
+    let outside = by / (std::f64::consts::PI / STEPS as f64).cos();
+    let quarter = STEPS / 4;
+    // Points half a step off the sides, so the flats between two corners
+    // are along the sides, `by` away.
+    let step = std::f64::consts::TAU / STEPS as f64;
+    (0..4)
+        .flat_map(|i| {
+            let from = (c[(i + 1) % 4] - c[i])
+                .unit()
+                .or_else(|| (c[i] - c[(i + 3) % 4]).unit())
+                .map_or(0.0, Pt::angle);
+            let start = from - std::f64::consts::PI;
+            (0..quarter).map(move |k| {
+                let angle = start + step * (k as f64 + 0.5);
+                [
+                    c[i].x + outside * angle.cos(),
+                    c[i].y + outside * angle.sin(),
+                ]
+            })
+        })
+        .collect()
+}
+
 /// The area within `radius` of the segment `a`–`b`: a rectangle along it
 /// with a half circle at each end.
 pub(crate) fn capsule(a: Pt, b: Pt, radius: f64) -> Contour {

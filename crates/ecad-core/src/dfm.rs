@@ -9,9 +9,10 @@
 //! - **Sliver:** a piece of a pour thinner than the fab's narrowest track
 //!   (judged by twice its area over its perimeter, its width when long and
 //!   thin): it may peel off or not etch at all.
-//! - **Silkscreen on a pad:** a footprint's silkscreen line, or the user's
-//!   own text, over a pad on its face (its own or another part's): the fab clips it, or it gets in
-//!   the way of the solder.
+//! - **Silkscreen on a pad:** a footprint's silkscreen line over another
+//!   part's pad on its face, or the user's own text over any pad: it isn't
+//!   printed there, so some goes missing. A footprint's own pads are left out:
+//!   its drawing is always cut round them, and moving the part changes nothing.
 //! - **Copper near the edge:** a track, pad or via closer to the board's
 //!   outline than the fab's edge clearance: routing the edge can cut it.
 
@@ -276,6 +277,8 @@ fn pad_on(pad: &PadSite, bottom: bool) -> bool {
     pad.drill.is_some() || pad.bottom == bottom
 }
 
+/// Footprints' silkscreen over other parts' pads, one problem for each two
+/// parts.
 fn silk_on_pads(
     board: &Board,
     copper: &BoardCopper,
@@ -285,6 +288,7 @@ fn silk_on_pads(
     let bare = |pad: &PadSite, bottom| pad_on(pad, bottom) && pad.mask_grow.is_some();
     let mut out = Vec::new();
     for placement in &board.placements {
+        let bare = |pad: &PadSite, bottom| pad.placement != placement.id && bare(pad, bottom);
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
         };
@@ -342,11 +346,9 @@ fn silk_on_pads(
             } else {
                 numbers.join(", ")
             };
-            let whose = match (owner == placement.id, pads.len()) {
-                (true, 1) => format!("its pad {shown}"),
-                (true, n) => format!("{n} of its pads: {shown}"),
-                (false, 1) => format!("{} pad {shown}", pads[0].reference),
-                (false, n) => format!("{n} of {}'s pads: {shown}", pads[0].reference),
+            let whose = match pads.len() {
+                1 => format!("{} pad {shown}", pads[0].reference),
+                n => format!("{n} of {}'s pads: {shown}", pads[0].reference),
             };
             out.push(Problem {
                 tracks: Vec::new(),

@@ -2075,3 +2075,19 @@ Entries up to 2026-12-19 are in
 - `joints.rs` squares off a track that joins another part way along it, not only at a corner.
 - The amplifier's recipe now lays the tracks from the shared lines to the resistors that feed them, as the router took a second track to the pin and met the first at 45°. It lays a ground via beside four capacitors too, out of the gap each chip's supply comes through.
 - No saved field. Tests: `joints.rs`.
+
+### 2027-01-01 — make install
+
+- `make install` builds `eCad.app` and puts it in `/Applications`, in place of the one there (`INSTALL_DIR=` for another folder). It's copied in under another name and then swapped, so a copy that fails leaves the old app.
+- No code change and no tests.
+
+### 2027-01-01 — No warning for silkscreen over a part's own pads
+
+- Design Check's Silkscreen on pads warned of a footprint's drawing over its own pads (the XIAO's outline on 36Keys, 16 pads each), though the Gerbers and the board view already cut it there and moving the part can't mend it. `dfm::silk_on_pads` now looks only at other parts' pads. The user's own text is still judged against every pad.
+- No saved field. Tests: `tests/dfm.rs` (`silkscreen_over_another_parts_pad_is_found`).
+
+### 2027-01-01 — Manufacturing files in one zip
+
+- **Manufacturing Files…** asks where to save one zip, `<name> manufacturing.zip`, on the desktop as on the web, rather than for a folder to put a dozen files in (`export_manufacturing`, `zip::archive`). `file_dialogs::export_all` is gone.
+- The server's `export` still gives separate files, as `files` picks among them.
+- No saved field. No new tests; `zip.rs` has the archive's.

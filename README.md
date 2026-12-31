@@ -37,6 +37,7 @@ make quick   # the same, optimised: slower to build than make run, quicker than 
 make test    # unit and integration tests
 make check   # fmt, clippy and tests
 make app     # build eCad.app in the project folder (ad-hoc signed)
+make install # build it and put it in /Applications
 make macos   # the same app, on a disk image: build/ecad-macos-<arch>.dmg
 make linux   # on Linux: build/ecad-linux-<arch>.tar.gz, with an installer
 make cover   # redraw docs/cover.png from the library

@@ -292,18 +292,37 @@ fn copper_near_the_edge_is_found() {
     assert!(of(Rule::NearEdge, &found(&d, &f, None)).is_empty());
 }
 
+/// Another of R1, as R2, `by` from it.
+fn add_r2(d: &mut Drawing, by: Pt) {
+    let mut r2 = d.pages[0].parts[0].clone();
+    r2.id = Uuid::new_v4();
+    r2.info.as_mut().unwrap().index = Some(2);
+    let page = d.board_page_index().unwrap();
+    let placements = &mut d.pages[page].board.as_mut().unwrap().placements;
+    let mut placed = placements[0].clone();
+    placed.id = Uuid::new_v4();
+    placed.part = r2.id;
+    placed.offset += by;
+    placements.push(placed);
+    d.pages[0].parts.push(r2);
+}
+
 #[test]
-fn silkscreen_over_a_pad_is_found() {
+fn silkscreen_over_another_parts_pad_is_found() {
     let m = middle();
-    let (d, f) = drawing(
+    // A line over its own pad and on to 4 mm right of it.
+    let (mut d, f) = drawing(
         m,
-        vec![Pt::new(-2.0, 0.0), Pt::new(2.0, 0.0)],
+        vec![Pt::new(-2.0, 0.0), Pt::new(4.0, 0.0)],
         vec![],
         vec![],
     );
+    // Its own pad is cut out of it: nothing to mend.
+    assert!(of(Rule::SilkOnPad, &found(&d, &f, None)).is_empty());
+    add_r2(&mut d, Pt::new(4.0, 0.0));
     assert_eq!(
         of(Rule::SilkOnPad, &found(&d, &f, None)),
-        ["R1's silkscreen runs over its pad 1"]
+        ["R1's silkscreen runs over R2 pad 1"]
     );
     // Covered by the solder mask, the pad is printed on like the rest.
     let mut masked = f.clone();
@@ -312,12 +331,13 @@ fn silkscreen_over_a_pad_is_found() {
     }
     assert!(of(Rule::SilkOnPad, &found(&d, &masked, None)).is_empty());
     // Clear of the pad: nothing.
-    let (d, f) = drawing(
+    let (mut d, f) = drawing(
         m,
-        vec![Pt::new(-2.0, 1.5), Pt::new(2.0, 1.5)],
+        vec![Pt::new(-2.0, 1.5), Pt::new(4.0, 1.5)],
         vec![],
         vec![],
     );
+    add_r2(&mut d, Pt::new(4.0, 0.0));
     assert!(of(Rule::SilkOnPad, &found(&d, &f, None)).is_empty());
 }
 
@@ -372,12 +392,13 @@ fn a_thin_piece_of_pour_is_a_sliver() {
 #[test]
 fn design_check_lists_them() {
     let m = middle();
-    let (d, f) = drawing(
+    let (mut d, f) = drawing(
         m,
-        vec![Pt::new(-2.0, 0.0), Pt::new(2.0, 0.0)],
+        vec![Pt::new(-2.0, 0.0), Pt::new(4.0, 0.0)],
         vec![],
         vec![],
     );
+    add_r2(&mut d, Pt::new(4.0, 0.0));
     let report = ecad_core::checks::run(&d, &f, None);
     assert!(report
         .open

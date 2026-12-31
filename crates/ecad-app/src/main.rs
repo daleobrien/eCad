@@ -7,8 +7,8 @@
 //! cargo run -p ecad-app -- drawing.ecad
 //! ```
 //!
-//! It runs in a browser too (`make serve-web`, `docs/web_plan.md`), where
-//! there are no files yet: it opens on a sample drawing.
+//! It runs in a browser too (`make serve-web`), where its files are kept
+//! by the browser (`web_page.rs`) and the first visit opens a sample drawing.
 
 mod activity;
 #[cfg(any(target_family = "wasm", test))]

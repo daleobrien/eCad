@@ -5,7 +5,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 
 ## Rules
 
-- Follow the stage order in `docs/roadmap.md`. Open: `docs/web_plan.md` (W), W1 to W5 done.
+- Follow the stage order in `docs/roadmap.md`. No plan is open.
   Finished plans are deleted; leftovers go in the roadmap's Later list.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
@@ -65,11 +65,11 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `handler.rs` routes); `call` (`cli.rs`, for CI). `options.rs` takes
   `--root` and `--library`; `run.rs` runs a command by name for all three.
 - `web/` — the page eCad runs in as WebAssembly; `make web` builds it into
-  `build/web`, `make serve-web` serves it (`docs/web_plan.md`). There, use
+  `build/web`, `make serve-web` serves it. There, use
   `web_time::Instant`, not `std`'s; share work out with `threads::Team`
   (`ecad-core`), never `std::thread`, and take a lock the page's thread also
   takes with `threads::lock`. `ecad-package serve` sends the headers threads need, and `_headers` does on
-  Cloudflare; `make deploy-web` publishes `build/site` (`wrangler.jsonc`, W6). In
+  Cloudflare; `make deploy-web` publishes `build/site` (`web/wrangler.jsonc`). In
   `ecad-app`, `workers.rs`, `allocator.rs`, `hypot.rs` and `web_page.rs` (the page's
   files, dialogs and crashes, with `web/files.js`) are only for the web. Read and write files
   with `ecad_core::disk`, and ask for them with `file_dialogs.rs`, never `std::fs`

@@ -141,7 +141,7 @@ jobs:
             gh release create latest "$mac" "$linux" --target "$GITHUB_SHA" --title "$title" --notes "$notes"
           fi
 
-  # The app for the browser (docs/web_plan.md), so a change that only builds
+  # The app for the browser, so a change that only builds
   # on a Mac shows up. On Linux, whose minutes cost less. For main, the website
   # made from it is kept for `publish-web`.
   web:
@@ -179,7 +179,7 @@ jobs:
           path: build/site
           if-no-files-found: error
 
-  # The website, published at ecad.do.id.au (docs/web_plan.md, W6) once it's
+  # The website, published at ecad.do.id.au once it's
   # built and the app's tests pass.
   #
   # Set once in the repository's Settings → Secrets and variables → Actions: the

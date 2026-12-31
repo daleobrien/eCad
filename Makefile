@@ -139,7 +139,7 @@ eval-ec2: ## Run the routing eval on EC2 spot (NAME= ARGS= HOURS= TYPE= RESUME=1
 eval-ec2-sweep: ## Delete security groups earlier EC2 runs left to delete later
 	./scripts/aws/eval_ec2.sh --sweep-only
 
-# eCad in a browser (docs/web_plan.md), into build/web. The wasm-bindgen CLI
+# eCad in a browser, into build/web. The wasm-bindgen CLI
 # must be the version Cargo.lock has of the crate; both it and the wasm32
 # target are installed if they're missing. `rustup run` rather than plain
 # `cargo`, which can be Homebrew's, with no wasm32 to build for.

@@ -928,7 +928,7 @@ Entries up to 2026-12-19 are in
 
 ### 2026-12-25 — eCad runs in a browser, and has its own fonts (W1)
 
-- `make web` builds the app as WebAssembly into `build/web`, and `make serve-web` serves it. It opens a sample drawing; there are no files, menus or threads yet (W2 to W4). What each browser did is in `docs/web_plan.md`.
+- `make web` builds the app as WebAssembly into `build/web`, and `make serve-web` serves it. It opens a sample drawing; there are no files, menus or threads yet (W2 to W4). What each browser did is in the web plan (in git history).
 - Inter and JetBrains Mono are built in on every platform (`fonts.rs`), so the Mac app's text is no longer SF Pro and Menlo. Turned text uses them too, and SVG exports name them first.
 - `prompt.rs` asks the app's questions in its window where there's no system dialog: the web and Linux.
 - `web_time::Instant` for `std`'s, which panics in a browser, and `topo` works on one thread there.
@@ -948,7 +948,7 @@ Entries up to 2026-12-19 are in
 
 - The web version is built with shared memory, so GPUI runs our jobs on web workers and the page stays live, with progress and Stop as on the Mac. The site has to send two headers for it; `web/serve.py`, which `make serve-web` now uses, does.
 - `ecad-core/src/threads.rs`: a `Team` shares out the work inside a job, where `std::thread::scope` was used. On a desktop that's what it still is. In a browser it claims workers started with the page (`threads/pool.rs`, `workers.rs`) and never waits for more, so work inside work can't get stuck. `threads::lock` is for locks the screen takes too, as a page's thread may not wait.
-- Two things in the web's `std` made it slow, found with the browser's profiler: one lock round all memory (`allocator.rs` gives each thread its own stock), and a perfectly rounded `hypot` done in software (`hypot.rs`). A 122-connection board went from 22 s to 7 s; the Mac takes 5.4 s. The numbers are in `docs/web_plan.md`.
+- Two things in the web's `std` made it slow, found with the browser's profiler: one lock round all memory (`allocator.rs` gives each thread its own stock), and a perfectly rounded `hypot` done in software (`hypot.rs`). A 122-connection board went from 22 s to 7 s; the Mac takes 5.4 s. The numbers are in the web plan (in git history).
 - The page says so if the headers are missing, and warns if the browser can only route on the page's own thread.
 - The Connections list has ↔ between two parts for ⇄, which Inter hasn't got and a browser drew as a box.
 - Routing on the Mac is unchanged. No saved field. Tests: `threads.rs`, `threads/pool.rs`, `allocator.rs`, `hypot.rs`.
@@ -985,7 +985,7 @@ Entries up to 2026-12-19 are in
 
 ### 2026-12-25 — `wasm-opt` tried on the web version, and not used
 
-- It takes the wasm from 19.5 MB to 18.0, but what a visitor downloads grows by 2 to 3%, and routing is at best about 5% faster. The numbers are in `docs/web_plan.md`.
+- It takes the wasm from 19.5 MB to 18.0, but what a visitor downloads grows by 2 to 3%, and routing is at best about 5% faster. With brotli it's 4.30 MB as built, and 4.41 with `-Os`, `-O2` or `-O3`.
 - `make web` is unchanged. No saved field.
 
 ### 2026-12-25 — A drawing opens fitted to the window
@@ -2091,3 +2091,9 @@ Entries up to 2026-12-19 are in
 - **Manufacturing Files…** asks where to save one zip, `<name> manufacturing.zip`, on the desktop as on the web, rather than for a folder to put a dozen files in (`export_manufacturing`, `zip::archive`). `file_dialogs::export_all` is gone.
 - The server's `export` still gives separate files, as `files` picks among them.
 - No saved field. No new tests; `zip.rs` has the archive's.
+
+### 2027-01-01 — The web plan is finished (W6)
+
+- `using.md`'s In a browser gives the site's address, what the browser needs, where drawings are kept and what's different. It had grown with W2 to W5, but didn't say where the site is, or what happens in a browser that can't route in the background or won't keep drawings.
+- The web plan is deleted. What was never tried (Chrome, Safari and Firefox at length, a real phone) is in the roadmap's Later.
+- Docs and comments only. No saved field and no tests.

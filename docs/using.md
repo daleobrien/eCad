@@ -2305,16 +2305,40 @@ To take eCad off, delete that folder, `~/.local/bin/ecad` and the files named
 
 ## In a browser
 
-The web version is the same editor with its files kept in the browser. The
-menus are under the button at the left of the toolbar (on Linux too).
+The web version is at [ecad.do.id.au](https://ecad.do.id.au): the same editor,
+with nothing to install and its files kept in the browser. There's no account,
+and your drawings aren't sent anywhere. The menus are under the button at the
+left of the toolbar (on Linux too).
+
+What it needs:
+
+- A browser with WebGPU or WebGL 2 turned on. The page says so if it has neither.
+- A computer or a tablet: a phone's screen is too small for the panels. A phone
+  is told so, and can open it anyway.
+- Some browsers can't route in the background, and the page warns of it. There
+  it stops until each run ends, and Stop doesn't work.
+
+Where drawings are kept:
 
 - Drawings are saved as you work, a new one included, and are there when you
   come back. They're kept in that browser on that computer only, and
   **clearing the site's data clears them**: the copy that's yours for good is
   the one **Save** (**⌘S**) downloads. It opens in the Mac app, and the other
   way round.
+- If the browser won't keep drawings, a bar along the page says so. Then save a
+  copy before you close it.
 - **Open…** (**⌘O**) lists the drawings kept in the browser, each with a
   **Delete** button, and **Open a File…** brings one in from your computer.
+- With one drawing open in two tabs, a save in one shows in the other with the
+  same **Reload** and **Keep Mine** as a file changed by something else.
+- If eCad crashes the page says so. **Reload** goes on with the drawing as it was
+  last kept, a moment before. If it crashes again, **Start a New Drawing** opens
+  without it, and it's still in the Open list.
+- The library is the browser's own copy. When the site brings a newer starter
+  library, parts you've changed or deleted stay as you left them.
+
+What's different:
+
 - **Examples…** has the same boards as the Mac app.
 - Exports, and **Print…**, download.
 - There's one drawing at a time: **File ▸ New Drawing** takes this one's place,
@@ -2323,17 +2347,11 @@ menus are under the button at the left of the toolbar (on Linux too).
   **⌘W**.
 - **New Part from Pin Table** may make the browser ask whether eCad can read the
   clipboard.
-- If eCad crashes the page says so. **Reload** goes on with the drawing as it was
-  last kept, a moment before. If it crashes again, **Start a New Drawing** opens
-  without it, and it's still in the Open list.
-- It needs a computer or a tablet: a phone's screen is too small for the panels.
-- The library is the browser's own copy. When the site brings a newer starter
-  library, parts you've changed or deleted stay as you left them.
 - To import a KiCad board with its project's rules, pick its `.kicad_pcb` and
   `.kicad_pro` together.
-- With one drawing open in two tabs, a save in one shows in the other with the
-  same **Reload** and **Keep Mine** as a file changed by something else.
 - Comparing with commits needs the Mac app; comparing with another file works.
+- There's no library folder to choose or show, and a datasheet can be a web link
+  but not a PDF on your computer.
 
 ## Running eCad without a window
 

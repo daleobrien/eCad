@@ -6,8 +6,7 @@ evals (K, E), the part store (L), the server (A), the demand map (D),
 breeding boards (G), the web (W), the starter library (M), neat
 tracks (N) and choosing tries (T).
 Stages 1 to 13 are done and their plans deleted (they are in git history, as
-are those since: D, G, M, N and T); only [`web_plan.md`](web_plan.md) is open.
-What's left over is
+are those since: D, G, M, N, T and W); none is open. What's left over is
 under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
@@ -186,10 +185,11 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 16: eCad on the web
 
-- [ ] **W1–W6** (W1 to W5 done)**:** the same app in a browser, as WebAssembly on GPUI's web
-  backend, published as a static site. It runs, and routes on web workers;
-  files, menus and publishing are what's to do. The plan is
-  [`web_plan.md`](web_plan.md).
+- [x] **W1–W6:** the same app in a browser, as WebAssembly on GPUI's web
+  backend, published as a static site at [ecad.do.id.au](https://ecad.do.id.au)
+  by each push to main. It keeps its files in the browser and routes on web
+  workers. Done 2027-01-01 and its plan deleted; what wasn't tried is under
+  Later.
 
 ## Stage 17: a starter library for home projects
 
@@ -263,6 +263,11 @@ Left over from the finished plans, each to be planned when wanted:
   the title bar on GNOME with Wayland, scaling, file dialogs, graphics drivers,
   ⌘ and ⌥ in hints), and for ARM; Finder previews (Quick Look and
   thumbnails); PNG export.
+- **Web:** twenty minutes of use and ten Route runs in each of Chrome, Safari and
+  Firefox, as only the desktop app's built-in browser (Chromium) has had them;
+  in those, a real download, file picker and paste, and composing Chinese or
+  Japanese; a real phone and tablet. Not planned: accounts, drawings kept on a
+  server, sharing by link, working together on a drawing.
 - **Neat tracks:** an allowance, a little quality given up for the neater of two
   whole boards (N4's other half; each must be neatened before it's judged, and
   it may choose only what's handed over); a Neaten action on tracks drawn by

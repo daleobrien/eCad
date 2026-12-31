@@ -1891,3 +1891,9 @@ Entries up to 2026-12-19 are in
 - It's Too close, so in the eval's gate. `core`, Route and PathFinder, 1,000 steps: none on any board. None of the 77 boards KiCad has clean breaks it.
 - Made on 2026-12-30 on a branch and merged now. The eval was run before pads kept their own clearance, and not again; where a pad has one it's in place of the nets' gaps here too, and the fab's still hold.
 - No saved field. Test: `copper_index/tests.rs`, `spacing_keeps_a_vias_copper_from_other_nets_pads`.
+
+### 2026-12-31 — Publish the web app from CI
+
+- `build.yml`'s new `publish-web` job puts the web app at `ecad.do.id.au` on each push to main, once the `web` job has built it and the `linux` job's tests pass. It publishes the site that `web` built, kept with the run as `website`. Pull requests build the site but don't publish it.
+- It takes the place of `web.yml`, which ran only by hand. Its one run, on 2026-12-26, did publish, then waited on `web/check_site.sh` until it was cancelled: Cloudflare answers GitHub's machines with 403. So a 403 there is now a warning, and the site's headers have to be checked from elsewhere. `make deploy-web` still publishes from this computer.
+- Not run on GitHub yet. No saved field.

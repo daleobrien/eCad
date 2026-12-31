@@ -1,6 +1,6 @@
 // ecad.do.id.au: a Cloudflare Worker that only serves build/site (`make site`).
 // Cloudflare compresses the .js and .wasm itself, and _headers has the headers.
-// Deployed by `make deploy-web` or .github/workflows/web.yml.
+// Deployed by `make deploy-web` or, on a push to main, .github/workflows/build.yml.
 {
   "name": "ecad",
   "compatibility_date": "2026-11-01",

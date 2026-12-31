@@ -78,7 +78,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   pull request (`src/main.rs`): core tests on x86 and ARM, and `make web`.
   Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well,
   and puts the Linux and Mac packages (`make linux`, `make macos`) of each push to main
-  on the GitHub release `latest`.
+  on the GitHub release `latest`, and the web app at ecad.do.id.au.
 - `crates/ecad-font/` — makes the silkscreen's stroke font, `ecad-core/src/gerber/glyphs.rs`,
   from NewStroke, fitting arcs to it (`fit_arcs.rs`); `gerber/font.rs` lays text out.
 - `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`).

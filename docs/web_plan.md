@@ -246,13 +246,13 @@ Maze's way, with its scripts copied:
   would keep separate drawings for each.
 - [x] `make deploy-web` publishes from this computer, then `web/check_site.sh`
   asks the live site for its page, script and wasm and checks their headers.
-  `.github/workflows/web.yml` does the same by hand from the Actions tab
-  (written, not run yet).
+  Each push to main publishes too, by `publish-web` in
+  `.github/workflows/build.yml`, once the web build and the app's tests pass.
 - [x] Tried on this computer with `wrangler dev`: the sample opens, with shared
   memory and its workers.
 - [x] The first publish, by hand on 2026-12-25, of a build made while W2 was
   under way. The live site passes `web/check_site.sh`.
-- [ ] By you: the secret `CLOUDFLARE_API_TOKEN` and the variable
+- [x] By you: the secret `CLOUDFLARE_API_TOKEN` and the variable
   `CLOUDFLARE_ACCOUNT_ID` in this repository, as in maze's.
 - [ ] A section in `using.md`: what the web version does and doesn't do, and
   where drawings are kept.

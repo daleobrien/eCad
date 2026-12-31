@@ -1,7 +1,7 @@
 # The app for Linux and for the browser, on every push to main and every pull
 # request, and for the Mac on pushes to main. A push to main also
-# puts the Linux and Mac packages on the repository's Releases page. The Rust
-# it uses is the one in rust-toolchain.toml.
+# puts the Linux and Mac packages on the repository's Releases page, and the web
+# app at ecad.do.id.au. The Rust it uses is the one in rust-toolchain.toml.
 name: Build
 
 on:
@@ -142,7 +142,8 @@ jobs:
           fi
 
   # The app for the browser (docs/web_plan.md), so a change that only builds
-  # on a Mac shows up. On Linux, whose minutes cost less.
+  # on a Mac shows up. On Linux, whose minutes cost less. For main, the website
+  # made from it is kept for `publish-web`.
   web:
     runs-on: ubuntu-latest
     steps:
@@ -168,5 +169,49 @@ jobs:
         with:
           tool: wasm-bindgen@${{ steps.bindgen.outputs.version }}
 
-      - name: Build the web app
-        run: make web
+      - name: Build the website
+        run: make site
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: website
+          path: build/site
+          if-no-files-found: error
+
+  # The website, published at ecad.do.id.au (docs/web_plan.md, W6) once it's
+  # built and the app's tests pass.
+  #
+  # Set once in the repository's Settings → Secrets and variables → Actions: the
+  # secret CLOUDFLARE_API_TOKEN (Workers Scripts: Edit, and Zone → Workers
+  # Routes: Edit for do.id.au) and the variable CLOUDFLARE_ACCOUNT_ID.
+  publish-web:
+    if: github.event_name == 'push'
+    needs: [linux, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: website
+          path: build/site
+
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --config web/wrangler.jsonc
+
+      # Cloudflare may refuse GitHub's machines (403), which says nothing about
+      # the site, so that's only a warning: run the check from elsewhere.
+      - name: Check the site
+        run: |
+          site=https://ecad.do.id.au
+          status=$(curl -s -o /dev/null -w '%{http_code}' "$site/" || true)
+          if [ "$status" = 403 ]; then
+            echo "::warning::Published, but Cloudflare refused this machine, so the site wasn't checked. Run web/check_site.sh $site from another."
+          else
+            web/check_site.sh "$site"
+          fi

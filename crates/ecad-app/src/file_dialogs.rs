@@ -103,29 +103,6 @@ mod shown {
         })
         .detach();
     }
-
-    /// Ask for a folder, and write `files` in it. A browser gets an archive
-    /// called `name`.
-    pub(crate) fn export_all(
-        prompt: &'static str,
-        _name: &str,
-        files: Vec<(String, Vec<u8>)>,
-        cx: &App,
-    ) {
-        let folder = pick_folder(prompt, cx);
-        cx.spawn(async move |cx| {
-            let Some(folder) = folder.await else {
-                return;
-            };
-            for (name, bytes) in &files {
-                if let Err(error) = write_atomic(folder.join(name), bytes) {
-                    problems::tell(format!("Could not write {name}: {error}"));
-                    cx.update(|cx| cx.refresh_windows());
-                }
-            }
-        })
-        .detach();
-    }
 }
 
 #[cfg(target_family = "wasm")]
@@ -168,16 +145,6 @@ mod shown {
     /// Download an export called `name`.
     pub(crate) fn export(_folder: &Path, name: &str, bytes: Vec<u8>, _cx: &App) {
         web_page::give(name, &bytes);
-    }
-
-    /// Download `files` as an archive called `name`.
-    pub(crate) fn export_all(
-        _prompt: &'static str,
-        name: &str,
-        files: Vec<(String, Vec<u8>)>,
-        _cx: &App,
-    ) {
-        web_page::give(&format!("{name}.zip"), &ecad_core::zip::archive(&files));
     }
 }
 

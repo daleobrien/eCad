@@ -1097,7 +1097,8 @@ Under **File ▸ Export**:
   the title block filled in. It uses the standard PDF fonts (Helvetica and
   Courier), so nothing is embedded; Ω is written "Ohm", as those fonts lack
   it.
-- **Manufacturing Files…** — for a PCB: Gerber copper (per layer, with
+- **Manufacturing Files…** — for a PCB, all in one zip, ready to send to the
+  board maker: Gerber copper (per layer, with
   the pours exactly as filled), solder mask, paste, silkscreen (outlines
   and the footprints' text, as the board view shows it, mirrored on the
   bottom) and board edge; an Excellon drill file; positions and BOM
@@ -1109,7 +1110,9 @@ Under **File ▸ Export**:
   a part's own **LCSC** number if it has one, or else one eCad knows for a
   common value or part (1 % resistors, capacitors rated 16 V or more). Check
   them before ordering; the rest are blank (see Ordering in
-  [`library.md`](library.md)). Mounting holes and test points aren't listed.
+  [`library.md`](library.md)). For assembly, take the positions and BOM CSVs
+  out of the zip if the board maker asks for them on their own. Mounting holes
+  and test points aren't listed.
 
 **File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
 system's PDF viewer), ready to print with its Print command.
@@ -2313,7 +2316,7 @@ menus are under the button at the left of the toolbar (on Linux too).
 - **Open…** (**⌘O**) lists the drawings kept in the browser, each with a
   **Delete** button, and **Open a File…** brings one in from your computer.
 - **Examples…** has the same boards as the Mac app.
-- Exports, and **Print…**, download. The manufacturing files come as one zip.
+- Exports, and **Print…**, download.
 - There's one drawing at a time: **File ▸ New Drawing** takes this one's place,
   which stays in the Open list.
 - Shortcuts are the same, but for those a browser keeps, such as **⌘N** and

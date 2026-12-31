@@ -2077,3 +2077,9 @@ Entries up to 2026-12-19 are in
 
 - Design Check's Silkscreen on pads warned of a footprint's drawing over its own pads (the XIAO's outline on 36Keys, 16 pads each), though the Gerbers and the board view already cut it there and moving the part can't mend it. `dfm::silk_on_pads` now looks only at other parts' pads. The user's own text is still judged against every pad.
 - No saved field. Tests: `tests/dfm.rs` (`silkscreen_over_another_parts_pad_is_found`).
+
+### 2027-01-01 — Manufacturing files in one zip
+
+- **Manufacturing Files…** asks where to save one zip, `<name> manufacturing.zip`, on the desktop as on the web, rather than for a folder to put a dozen files in (`export_manufacturing`, `zip::archive`). `file_dialogs::export_all` is gone.
+- The server's `export` still gives separate files, as `files` picks among them.
+- No saved field. No new tests; `zip.rs` has the archive's.

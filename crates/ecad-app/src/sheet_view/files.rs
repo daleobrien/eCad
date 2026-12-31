@@ -460,6 +460,7 @@ impl SheetView {
         }
     }
 
+    /// The board's Gerbers, drill files and the rest, as one zip.
     pub(crate) fn export_manufacturing(&mut self, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
         let footprints = ecad_core::footprints::found(&self.footprint_cache);
@@ -477,15 +478,14 @@ impl SheetView {
             ));
             cx.notify();
         }
-        let files = output.files.into_iter();
-        file_dialogs::export_all(
-            "Choose a folder for the manufacturing files",
-            &format!("{} manufacturing", self.display_name),
-            files
-                .map(|(name, text)| (name, text.into_bytes()))
-                .collect(),
-            cx,
-        );
+        let files: Vec<(String, Vec<u8>)> = output
+            .files
+            .into_iter()
+            .map(|(name, text)| (name, text.into_bytes()))
+            .collect();
+        let folder = file_dialogs::folder_of(self.file.path.as_deref());
+        let name = format!("{} manufacturing.zip", self.display_name);
+        file_dialogs::export(&folder, &name, ecad_core::zip::archive(&files), cx);
     }
 
     pub(crate) fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {

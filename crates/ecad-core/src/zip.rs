@@ -1,5 +1,5 @@
-//! Zip archives, for giving a browser several files as one download. The
-//! files go in as they are, not compressed.
+//! Zip archives, for exporting the manufacturing files as one. The files
+//! go in as they are, not compressed.
 
 /// An archive of `files`, by name. Its dates are all 1 January 1980, zip's
 /// first day, so the same files always make the same archive.

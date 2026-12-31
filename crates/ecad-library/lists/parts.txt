@@ -798,3 +798,76 @@ part ICs/Drivers/PCA9685
   pin 28 VDD power
   ports named
   fact supply 2.3..5.5V on VDD | rev. 4, table 14
+
+part ICs/Audio/TAS5825M
+  description Digital input amplifier, two channels, up to 38 W each, 4.5 to 26.4 V, takes I2S or TDM; set up over I2C. ADR to ground through 0, 1, 4.7 or 15 kΩ makes it 0x4C, 0x4D, 0x4E or 0x4F
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/tas5825m.pdf
+  checked SLASEH7H, table 6-1, pages 4 and 5
+  in VQFN-32 5x5
+  pin 1 BST_A+ passive
+  pin 2 OUT_A+ output
+  pin 3 PVDD power
+  pin 4 PVDD power
+  pin 5 DGND ground
+  pin 6 DVDD power
+  pin 7 VR_DIG passive
+  pin 8 ADR passive
+  pin 9 GPIO0 i/o
+  pin 10 GPIO1 i/o
+  pin 11 GPIO2 i/o
+  pin 12 LRCLK input
+  pin 13 SCLK input
+  pin 14 SDIN input
+  pin 15 SDA i/o
+  pin 16 SCL input
+  pin 17 /PDN input
+  pin 18 GVDD passive
+  pin 19 AVDD passive
+  pin 20 AGND ground
+  pin 21 PVDD power
+  pin 22 PVDD power
+  pin 23 OUT_B+ output
+  pin 24 BST_B+ passive
+  pin 25 PGND ground
+  pin 26 PGND ground
+  pin 27 OUT_B- output
+  pin 28 BST_B- passive
+  pin 29 BST_A- passive
+  pin 30 OUT_A- output
+  pin 31 PGND ground
+  pin 32 PGND ground
+  pin 33 PAD ground
+  ports named
+  fact supply 4.5..26.4V on PVDD | SLASEH7H section 7.3
+  fact supply 1.62..3.63V on DVDD | SLASEH7H section 7.3
+  fact 100nF on DVDD | SLASEH7H table 10-2
+  fact 100nF on PVDD | SLASEH7H table 10-2
+  fact 1uF on VR_DIG | SLASEH7H table 10-2
+  fact 1uF on GVDD | SLASEH7H table 10-2
+  fact 1uF on AVDD | SLASEH7H table 10-2
+
+part ICs/Interface/AM26LV32E
+  description Four RS-422 receivers, to 32 MHz, 3.3 V: turns pairs in a long cable back into logic signals
+  maker Texas Instruments
+  datasheet https://www.ti.com/lit/ds/symlink/am26lv32e.pdf
+  checked SLLS849E, table 5-1, page 3
+  in SOIC-16, TSSOP-16
+  pin 1 1B input
+  pin 2 1A input
+  pin 3 1Y output
+  pin 4 G input
+  pin 5 2Y output
+  pin 6 2A input
+  pin 7 2B input
+  pin 8 GND ground
+  pin 9 3B input
+  pin 10 3A input
+  pin 11 3Y output
+  pin 12 /G input
+  pin 13 4Y output
+  pin 14 4A input
+  pin 15 4B input
+  pin 16 VCC power
+  fact supply 3..3.6V on VCC | SLLS849E section 6.3
+  fact 100nF on VCC | usual

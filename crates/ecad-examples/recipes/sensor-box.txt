@@ -1,0 +1,84 @@
+title Sensor Box
+board 70 68
+power VBUS 3V3 VCO2
+width VBUS=0.6 3V3=0.4 VCO2=0.4
+current VBUS=1 3V3=0.6 VCO2=0.25
+keepout Antenna 13 62.6 44 5.4
+keepout-top Humidity 63.6 6.4 0.8 1.2
+
+group USB-C
+note Power, and loading programs. U7 guards against static.
+J1 usbc @ L0.5 42 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 D+=D+ D-=D- SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+U7 ICs/Protection/USBLC6-2SC6.SOT-23-6 near J1.D+ : IO1=D- IO2=D+ GND=GND VBUS=VBUS
+
+group 3.3 V
+U8 ICs/Regulators/AP2112K-3.3.SOT-23-5 : VIN=VBUS EN=VBUS GND=GND VOUT=3V3
+C1 c0603 = 1µF near U8.VIN : VBUS GND
+C2 c0603 = 1µF near U8.VOUT : 3V3 GND
+
+group CO2 supply
+note The CO2 sensor's bursts would upset the others, so it has its own.
+U9 ICs/Regulators/AP2112K-3.3.SOT-23-5 : VIN=VBUS EN=VBUS GND=GND VOUT=VCO2
+C3 c0603 = 1µF near U9.VIN : VBUS GND
+C4 c0603 = 1µF near U9.VOUT : VCO2 GND
+
+group ESP32-C6
+note Hold Boot and press Reset to load a program the first time.
+U1 Modules/Espressif/ESP32-C6-MINI-1 @ 35 T : GND=GND 3V3=3V3 EN=EN IO9=BOOT IO8=IO8 IO12/USB_D-=D- IO13/USB_D+=D+
+  IO6=SDA IO7=SCL IO2=MIC_SCK IO3=MIC_WS IO1=MIC_SD IO14=LIGHT IO0=CARD
+  IO18/CS=CS IO19/MOSI=MOSI IO21/SCK=SCK IO20/MISO=MISO
+C5 c0805 = 22µF near U1.3V3 : 3V3 GND
+C6 c0603 = 100nF near U1.3V3 : 3V3 GND
+R3 r0603 = 10kΩ near U1.EN : 3V3 EN
+C7 c0603 = 1µF near U1.EN : EN GND
+R4 r0603 = 10kΩ near U1.IO8 : 3V3 IO8
+SW1 tiny-button : EN GND
+SW2 tiny-button : BOOT GND
+
+group CO2
+U2 Sensors/SCD41 @ 19 14 : VDD=VCO2 VDDH=VCO2 GND=GND SCL=SCL SDA=SDA
+C8 c0603 = 100nF near U2.VDD : VCO2 GND
+C16 c0805 = 10µF near U2.VDDH : VCO2 GND
+
+group Temperature and humidity
+note In the corner, far from everything that gets warm.
+U3 Sensors/SHT45 @ 64 7 : SDA=SDA SCL=SCL VDD=3V3 VSS=GND
+C9 c0603 = 100nF near U3.VDD : 3V3 GND
+
+group Air pressure
+U4 Sensors/BMP390 @ 49 19 : VDDIO=3V3 VDD=3V3 VSS=GND SCK=SCL SDI=SDA SDO=GND CSB=3V3
+C10 c0603 = 100nF near U4.VDD : 3V3 GND
+C11 c0603 = 100nF near U4.VDDIO : 3V3 GND
+
+group Light
+U5 Sensors/VEML7700 @ 35 28 : SCL=SCL VDD=3V3 GND=GND SDA=SDA
+C12 c0603 = 100nF near U5.VDD : 3V3 GND
+
+group Noise
+note It hears through a hole in the board. Keep the hole clear.
+U6 Sensors/ICS-43434 @ 34 17 : WS=MIC_WS LR=GND GND=GND SCK=MIC_SCK VDD=3V3 SD=MIC_SD
+C13 c0603 = 100nF near U6.VDD : 3V3 GND
+R5 r0603 = 100kΩ near U6.SD : MIC_SD GND
+
+group Memory card
+J2 Connectors/microSD @ R 40 r1 : DAT3/CS=CS CMD/DI=MOSI VDD=3V3 CLK=SCK VSS=GND DAT0/DO=MISO CD=CARD SHIELD=GND
+C14 c0805 = 10µF near J2.VDD : 3V3 GND
+C15 c0603 = 100nF near J2.VDD : 3V3 GND
+R6 r0603 = 10kΩ : 3V3 CS
+R7 r0603 = 10kΩ : 3V3 MISO
+
+group More sensors
+J3 qwiic @ 35 B-0.4 : GND 3V3 SDA SCL
+R8 r0603 = 4.7kΩ : 3V3 SDA
+R9 r0603 = 4.7kΩ : 3V3 SCL
+
+group Status
+R10 r0603 = 1kΩ : LIGHT LED
+D1 led : GND LED
+
+H1 Mechanical/Mounting Hole M2 @ 10.5 5
+H2 Mechanical/Mounting Hole M2 @ 59.5 5
+H3 Mechanical/Mounting Hole M2 @ 10.5 63
+H4 Mechanical/Mounting Hole M2 @ 59.5 63

@@ -496,6 +496,37 @@ board Modules/ESP32-C3-MINI-1
   pads 0.65 6.05 0.7 0.7 down 53
   antenna 0 0 13.2 5.4
 
+board Modules/ESP32-C6-MINI-1
+  description ESP32-C6-MINI-1 module, 48 pads, corners and the ground pad, 13.2 x 16.6 mm
+  from Espressif, ESP32-C6-MINI-1 datasheet v1.5, figure 11-1
+  size 13.2 16.6
+  pitch 0.8
+  pads 0.7 7 0.8 0.4 down 1..11
+  pads 1.8 15.9 0.4 0.8 right 12..24
+  pads 12.5 15 0.8 0.4 up 25..35
+  pads 11.4 6.1 0.4 0.8 left 36..48
+  pads 4.625 9.025 1.45 1.45 down 49
+  pads 6.6 9.025 1.45 1.45 down 49
+  pads 8.575 9.025 1.45 1.45 down 49
+  pads 4.625 11 1.45 1.45 down 49
+  pads 6.6 11 1.45 1.45 down 49
+  pads 8.575 11 1.45 1.45 down 49
+  pads 4.625 12.975 1.45 1.45 down 49
+  pads 6.6 12.975 1.45 1.45 down 49
+  pads 8.575 12.975 1.45 1.45 down 49
+  pads 12.55 6.05 0.7 0.7 down 50
+  pads 12.55 15.95 0.7 0.7 down 51
+  pads 0.65 15.95 0.7 0.7 down 52
+  pads 0.65 6.05 0.7 0.7 down 53
+  antenna 0 0 13.2 5.4
+
+board Modules/HLK-LD2410C
+  description Hi-Link LD2410C radar module, 5 pins, 22 x 16 mm
+  from Hi-Link, HLK-LD2410C manual v1.00, page 7; how far its pins are in from the edge is scaled from figure 6
+  size 22 16
+  pitch 2.54
+  holes 5.92 1.4 1.7 1 right 1..5
+
 board Modules/A4988_Carrier
   description Stepper driver module, Pololu A4988 carrier size, 15.2 x 20.3 mm
   from Pololu dimension diagram 0J1082; pins as printed on its underside

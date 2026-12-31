@@ -1,0 +1,49 @@
+title Microwave People Sensor
+board 40 62
+holes M2.5 3
+power VBUS 3V3
+width VBUS=0.6 3V3=0.5
+current VBUS=0.8 3V3=0.6
+keepout Antenna 0 56.6 40 5.4
+
+group USB-C
+note Power, and loading programs. U4 guards against static.
+J1 usbc @ L0.5 31 r3 : VBUS=VBUS GND=GND CC1=CC1 CC2=CC2 D+=D+ D-=D- SHIELD=GND
+R1 r0603 = 5.1kΩ near J1.CC1 : CC1 GND
+R2 r0603 = 5.1kΩ near J1.CC2 : CC2 GND
+U4 ICs/Protection/USBLC6-2SC6.SOT-23-6 near J1.D+ : IO1=D- IO2=D+ GND=GND VBUS=VBUS
+
+group 3.3 V
+U5 ICs/Regulators/AP2112K-3.3.SOT-23-5 : VIN=VBUS EN=VBUS GND=GND VOUT=3V3
+C1 c0603 = 1µF near U5.VIN : VBUS GND
+C2 c0603 = 1µF near U5.VOUT : 3V3 GND
+
+group ESP32-C6
+note Hold Boot and press Reset to load a program the first time.
+U1 Modules/Espressif/ESP32-C6-MINI-1 @ 20 T : GND=GND 3V3=3V3 EN=EN IO9=BOOT IO8=IO8 IO12/USB_D-=D- IO13/USB_D+=D+
+  IO2=RADAR_TX IO3=RADAR_RX IO1=PEOPLE IO6=SDA IO7=SCL IO14=LIGHT
+C3 c0805 = 22µF near U1.3V3 : 3V3 GND
+C4 c0603 = 100nF near U1.3V3 : 3V3 GND
+R3 r0603 = 10kΩ near U1.EN : 3V3 EN
+C5 c0603 = 1µF near U1.EN : EN GND
+R4 r0603 = 10kΩ near U1.IO8 : 3V3 IO8
+SW1 tiny-button : EN GND
+SW2 tiny-button : BOOT GND
+
+group Radar
+note Its aerials face up, into the room. Put no metal in front of it.
+U2 Modules/Sensors/HLK-LD2410C @ 20 B : TX=RADAR_TX RX=RADAR_RX OUT=PEOPLE GND=GND VCC=VBUS
+C6 c0805 = 10µF near U2.VCC : VBUS GND
+
+group Light sensor
+U3 Sensors/VEML7700 @ 34 24 r1 : SCL=SCL VDD=3V3 GND=GND SDA=SDA
+C7 c0603 = 100nF near U3.VDD : 3V3 GND
+R5 r0603 = 4.7kΩ : 3V3 SDA
+R6 r0603 = 4.7kΩ : 3V3 SCL
+
+group More sensors
+J2 qwiic @ R-0.4 38 r1 : GND 3V3 SDA SCL
+
+group Light
+R7 r0603 = 1kΩ : LIGHT LED
+D1 led : GND LED

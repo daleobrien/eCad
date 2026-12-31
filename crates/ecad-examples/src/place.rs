@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{ensure, Context, Result};
-use ecad_core::board::{Board, BoardPlacement, Zone};
+use ecad_core::board::{Board, BoardPlacement, Track, Via, Zone};
 use ecad_core::footprint::Footprint;
 use ecad_core::geometry::{Pt, Rect};
 use ecad_core::keepout::Keepout;
@@ -60,7 +60,25 @@ pub fn place(recipe: &Recipe, drawing: &mut Drawing, seed: u64) -> Result<()> {
         }
         let mut zone = Zone::new("GND", layer);
         zone.gap = recipe.gnd_gap;
+        zone.outline = recipe.ground.map_or(Vec::new(), corners);
         board.zones.push(zone);
+    }
+    for (net, at) in &recipe.vias {
+        board.vias.push(Via {
+            id: uuid::Uuid::new_v4(),
+            at: *at,
+            diameter: 0.6,
+            drill: 0.3,
+            span: None,
+            net: Some(net.clone()),
+        });
+    }
+    for (net, layer, points) in &recipe.tracks {
+        let mut widths = recipe.widths.iter();
+        let width = widths.find(|(n, _)| n == net).map(|(_, w)| *w);
+        let width = width.unwrap_or(board.track_width);
+        let track = Track::new(*layer, width, points.clone());
+        board.tracks.push(track);
     }
     let mut keepouts = Vec::new();
     for keepout in &recipe.keepouts {
@@ -81,12 +99,29 @@ pub fn place(recipe: &Recipe, drawing: &mut Drawing, seed: u64) -> Result<()> {
             extra: Default::default(),
         });
     }
+    // On a mains board, only what's put there goes on the other side.
+    if let (Some([x, y, w, h]), Some(_)) = (recipe.ground, &recipe.apart) {
+        let (right, top) = (x + w, y + h);
+        keepouts.extend([
+            Rect::new(0.0, 0.0, x, size.height()),
+            Rect::new(right, 0.0, size.width() - right, size.height()),
+            Rect::new(0.0, 0.0, size.width(), y),
+            Rect::new(0.0, top, size.width(), size.height() - top),
+        ]);
+        keepouts.retain(|k| k.w > 0.0 && k.h > 0.0);
+    }
     let mut props: BTreeMap<&str, NetProps> = BTreeMap::new();
     for (net, width) in &recipe.widths {
         props.entry(net).or_default().track_width = Some(*width);
     }
     for (net, amps) in &recipe.currents {
         props.entry(net).or_default().current = Some(*amps);
+    }
+    for (net, volts) in &recipe.voltages {
+        props.entry(net).or_default().voltage = Some(*volts);
+    }
+    for (net, gap) in &recipe.clearances {
+        props.entry(net).or_default().clearance = Some(*gap);
     }
     for (net, props) in props {
         drawing.set_net_props(net, props);
@@ -163,7 +198,8 @@ fn gathered(
     let mut prints: Vec<Footprint> = Vec::new();
     let mut numbers: Vec<HashMap<String, i32>> = Vec::new();
     for item in &items {
-        let found = drawing.pages[0].parts.iter().find(|p| {
+        let mut sheets = drawing.pages.iter().flat_map(|page| &page.parts);
+        let found = sheets.find(|p| {
             let info = p.info.as_ref();
             info.is_some_and(|i| i.reference() == item.reference)
         });

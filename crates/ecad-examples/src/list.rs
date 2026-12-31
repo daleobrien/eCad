@@ -1,19 +1,22 @@
 //! A folder of examples (the ecad-examples repo): `order.txt` names them in
 //! order, and each has a folder with `example.json` (what it says of itself),
 //! its drawing, its picture and a `README.md`. Everything is checked: each
-//! passes Check with nothing left to route and makes its manufacturing files.
+//! passes Check with nothing left to route and makes its manufacturing files,
+//! and one whose recipe has a barrier still keeps to it ([`barrier`]).
 //! Then its picture is drawn and [`INDEX`] written.
 
 use std::path::Path;
 
 use anyhow::{bail, ensure, Context, Result};
+use ecad_core::board_copper::BoardCopper;
 use ecad_core::examples::{read_index, write_index, Example, INDEX};
 use ecad_core::model::Drawing;
+use ecad_core::netlist::Netlist;
 use ecad_core::{checks, document, footprints, gerber, pour};
 use ecad_library::library_folder;
 use serde::Deserialize;
 
-use crate::picture;
+use crate::{barrier, picture, recipe};
 
 const ORDER: &str = "order.txt";
 
@@ -44,10 +47,11 @@ pub fn make(folder: &Path) -> Result<Vec<Made>> {
             bail!("{name} isn't in {ORDER}");
         }
     }
+    let recipes = recipe::all()?;
     let mut made = Vec::new();
     let mut examples = Vec::new();
     for id in ids {
-        let (example, picture) = one(folder, id).with_context(|| id.to_string())?;
+        let (example, picture) = one(folder, id, &recipes).with_context(|| id.to_string())?;
         made.push((example.picture.clone(), picture));
         examples.push(example);
     }
@@ -61,7 +65,7 @@ pub fn make(folder: &Path) -> Result<Vec<Made>> {
     Ok(made)
 }
 
-fn one(folder: &Path, id: &str) -> Result<(Example, String)> {
+fn one(folder: &Path, id: &str, recipes: &[recipe::Recipe]) -> Result<(Example, String)> {
     let at = |ending: &str| format!("{id}/{id}.{ending}");
     let about = std::fs::read(folder.join(id).join("example.json")).context("example.json")?;
     let about: About = serde_json::from_slice(&about).context("example.json")?;
@@ -70,6 +74,12 @@ fn one(folder: &Path, id: &str) -> Result<(Example, String)> {
     let bytes = std::fs::read(folder.join(at("ecad"))).context("its drawing")?;
     let format = document::inspect(&bytes)?;
     let picture = examine(id, &bytes)?;
+    // However it's been changed since it was drawn.
+    let recipe = recipes.iter().find(|recipe| recipe.id == id);
+    if let Some(apart) = recipe.and_then(|recipe| recipe.apart.as_ref()) {
+        let crossed = barrier::problems(&document::read_drawing(&bytes)?, apart);
+        ensure!(crossed.is_empty(), "{}", crossed.join("\n"));
+    }
 
     let example = Example {
         id: id.to_string(),
@@ -104,7 +114,15 @@ pub fn problems(drawing: &Drawing) -> Vec<String> {
     let fills = pour::fill_board(drawing, &footprints);
     let report = checks::run(drawing, &footprints, Some(&fills));
     let open = report.open.iter().map(|i| i.message.clone());
-    let left = (0..report.unrouted).map(|_| "a connection to route".to_string());
+    let nets = Netlist::new(drawing).nets;
+    let copper = BoardCopper::with_fills(drawing, &footprints, Some(&fills));
+    let left = copper.unrouted().into_iter().map(|line| {
+        let pad = |n: usize| format!("{} pad {}", copper.pads[n].reference, copper.pads[n].number);
+        let (from, to) = (pad(line.pads.0), pad(line.pads.1));
+        format!("{} to route, {from} to {to}", nets[line.net].name)
+    });
+    let left: Vec<String> = left.collect();
+    debug_assert_eq!(left.len(), report.unrouted);
     open.chain(left).collect()
 }
 

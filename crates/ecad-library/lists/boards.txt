@@ -1427,6 +1427,84 @@ part Modules/Espressif/ESP32-C3-MINI-1
   fact 100nF on 3V3 | datasheet v2.3, peripheral schematic
   fact pull-up 10k on EN | datasheet v2.3, peripheral schematic
 
+part Modules/Espressif/ESP32-C6-MINI-1
+  description ESP32-C6 module, Wi-Fi 6, Bluetooth LE, Thread and Zigbee, small, own antenna; keep copper off your board under and around the antenna
+  maker Espressif
+  datasheet https://documentation.espressif.com/esp32-c6-mini-1_mini-1u_datasheet_en.pdf
+  checked datasheet v1.5, table 3-1, pages 10 and 11; I2C and SPI on the Arduino core's usual pins (others can be used)
+  in ESP32-C6-MINI-1 as -
+  pin 1 GND ground
+  pin 2 GND ground
+  pin 3 3V3 power
+  pin 4 NC nc
+  pin 5 IO2 i/o
+  pin 6 IO3 i/o
+  pin 7 NC nc
+  pin 8 EN input
+  pin 9 IO4 i/o
+  pin 10 IO5 i/o
+  pin 11 GND ground
+  pin 12 IO0 i/o
+  pin 13 IO1 i/o
+  pin 14 GND ground
+  pin 15 IO6 i/o
+  pin 16 IO7 i/o
+  pin 17 IO12/USB_D- i/o
+  pin 18 IO13/USB_D+ i/o
+  pin 19 IO14 i/o
+  pin 20 IO15 i/o
+  pin 21 NC nc
+  pin 22 IO8 i/o
+  pin 23 IO9 i/o
+  pin 24 IO18/CS i/o
+  pin 25 IO19/MOSI i/o
+  pin 26 IO20/MISO i/o
+  pin 27 IO21/SCK i/o
+  pin 28 IO22/SCL i/o
+  pin 29 IO23/SDA i/o
+  pin 30 RXD0 i/o
+  pin 31 TXD0 i/o
+  pin 32 NC nc
+  pin 33 NC nc
+  pin 34 NC nc
+  pin 35 NC nc
+  pin 36 GND ground
+  pin 37 GND ground
+  pin 38 GND ground
+  pin 39 GND ground
+  pin 40 GND ground
+  pin 41 GND ground
+  pin 42 GND ground
+  pin 43 GND ground
+  pin 44 GND ground
+  pin 45 GND ground
+  pin 46 GND ground
+  pin 47 GND ground
+  pin 48 GND ground
+  pin 49 GND ground
+  pin 50 GND ground
+  pin 51 GND ground
+  pin 52 GND ground
+  pin 53 GND ground
+  ports named
+  fact supply 3..3.6V on 3V3 | datasheet v1.5, table 6-2
+  fact 100nF on 3V3 | datasheet v1.5, figure 9-1
+  fact pull-up 10k on EN | datasheet v1.5, figure 9-1
+
+part Modules/Sensors/HLK-LD2410C
+  description Radar that finds people, even sitting still, to about 5 m (24 GHz). Its aerials are on the side with the parts: face that at the room, with no metal in front
+  maker Hi-Link
+  datasheet https://www.sudo.is/docs/esphome/components/ld2410/HLK-LD2410C_manual_v1.00.pdf
+  checked manual v1.00, pages 7 and 8
+  in HLK-LD2410C as -
+  pin 1 TX output
+  pin 2 RX input
+  pin 3 OUT output
+  pin 4 GND ground
+  pin 5 VCC power
+  ports named
+  fact supply 5..12V on VCC | manual v1.00, page 7
+
 part Modules/Motor Drivers/A4988 Carrier
   description Stepper motor driver module (A4988, DRV8825 or TMC2209 of the same size), 8 to 35 V; put a big capacitor by VMOT
   maker Pololu

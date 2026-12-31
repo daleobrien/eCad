@@ -261,3 +261,32 @@ package SOT and TO/TO-263-5
   body 8.64 10.16
   left 1 2 3 4 5
   tab 6 6.99 10.8
+
+package Sensors/SHT4x
+  description Sensirion humidity sensor, 4 pads, 1.5 x 1.5 mm; keep copper out from under it
+  from Sensirion SHT4x, version 7.3, figures 17 and 18, pages 16 and 17
+  pins 4
+  pitch 0.8
+  rows 1.4
+  pad 0.5 0.3
+  body 1.5 1.5
+
+board ICs/VQFN-32 5x5
+  description VQFN, 32 pins, 0.5 mm pitch, 5 x 5 mm, with a pad under it and 9 vias to take its heat through the board
+  from TI RHB0032E, 4223442/B, in SLASEH7H, page 104; its vias are 0.2 mm there and 0.3 mm here, which any board maker drills
+  size 5 5
+  pitch 0.5
+  pads 0.1 0.75 0.6 0.25 down 1..8
+  pads 0.75 4.9 0.25 0.6 right 9..16
+  pads 4.9 4.25 0.6 0.25 up 17..24
+  pads 4.25 0.1 0.25 0.6 left 25..32
+  pads 2.5 2.5 3.45 3.45 right 33
+  holes 1.2 1.2 0.6 0.3 right 33
+  holes 2.5 1.2 0.6 0.3 right 33
+  holes 3.8 1.2 0.6 0.3 right 33
+  holes 1.2 2.5 0.6 0.3 right 33
+  holes 2.5 2.5 0.6 0.3 right 33
+  holes 3.8 2.5 0.6 0.3 right 33
+  holes 1.2 3.8 0.6 0.3 right 33
+  holes 2.5 3.8 0.6 0.3 right 33
+  holes 3.8 3.8 0.6 0.3 right 33

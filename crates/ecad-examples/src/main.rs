@@ -11,6 +11,7 @@
 //! - `ecad-examples cover LIBRARY OUT.png`, for `make cover`, draws the
 //!   README's picture from the library's parts (`cover.rs`).
 
+mod barrier;
 mod cover;
 mod draw;
 mod joints;

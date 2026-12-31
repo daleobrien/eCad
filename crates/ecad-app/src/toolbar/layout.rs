@@ -66,10 +66,10 @@ impl Layout {
                 slots.extend([LineWidth, LineStyle, Colour].map(Slot::Item));
             }
             ToolbarContext::Pcb => {
-                slots.extend([Route, Via, Pour, BoardText].map(Slot::Item));
-                slots.push(Slot::Space);
                 // Which side is worked on, and which is looked at.
                 slots.extend([Layer, ViewFromBelow].map(Slot::Item));
+                slots.push(Slot::Space);
+                slots.extend([Route, Via, Pour, BoardText].map(Slot::Item));
                 slots.push(Slot::Space);
                 slots.extend(
                     [
@@ -210,7 +210,7 @@ mod tests {
         );
         assert_eq!(segments[1], Segment::Gap);
         assert_eq!(
-            segments[2],
+            segments[4],
             Segment::Group(vec![
                 ToolbarItem::Route,
                 ToolbarItem::Via,
@@ -219,7 +219,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            segments[4],
+            segments[2],
             Segment::Group(vec![ToolbarItem::Layer, ToolbarItem::ViewFromBelow])
         );
         assert!(segments.contains(&Segment::Flexible));

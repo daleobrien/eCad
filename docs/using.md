@@ -28,8 +28,8 @@ One row along the top, as in the Swift app. There are two layouts: the
   **Not Connected** (`no-connect`);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
-- PCB: **Route**, **Via** (place vias; while routing, drop one), **Pour**, **text** on the board; the **copper layer** for new
-  tracks with **View from Below**; the footprint pad and drawing tools, **Rotate**, **Other Side**
+- PCB: the **copper layer** for new tracks with **View from Below**; **Route**, **Via** (place vias; while routing, drop one),
+  **Pour**, **text** on the board; the footprint pad and drawing tools, **Rotate**, **Other Side**
   and **Delete** tracks and vias. The layers and the board's settings are in the Layers
   activity (**La**).
 

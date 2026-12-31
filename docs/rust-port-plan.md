@@ -2011,6 +2011,6 @@ Entries up to 2026-12-19 are in
 - **From below** keeps each layer's colour at first (`LayerLook::turn_colours`). `layer-look.txt` says `turn-colours` for the other; a file with neither word is from before, when turning over was how it started, and now keeps them.
 - View from Below works on the face looked at (`work_on_near_face`), but for inner layers and anything half drawn.
 - `pick_layer`, for every way to pick one: with a route going, `route_to_layer` drops a via at the last corner, as V does, unless a via or plated hole is there. Before, the whole unfinished track changed layer. V's via is now the board's `new_via`, not always 0.6 mm.
-- Toolbar: colour dots on the layers (`layer_choices_with_colours`), in one group with View from Below (`toolbar_group`); the board's text button is with Route, Via and Pour. Page Up and Page Down pick the top and bottom.
+- Toolbar: colour dots on the layers (`layer_choices_with_colours`), in one group with View from Below (`toolbar_group`), first in the toolbar; the board's text button is with Route, Via and Pour. Page Up and Page Down pick the top and bottom.
 - No saved field. Tests: `render/board.rs`, `layer_look.rs`, `edit_tests.rs` (`turning_the_board_over_works_on_the_face_looked_at`, `a_layer_picked_while_routing_is_reached_by_one_via`).
 - The toolbar's Layers and PCB Settings buttons are gone: both only opened the Layers activity, as **La** does. A saved toolbar layout that names them skips them.

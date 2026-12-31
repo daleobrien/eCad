@@ -1,5 +1,5 @@
 //! Changing pours: adding one over the whole board, taking one away, and
-//! setting its net, layer, priority, gap, spoke width and islands. Each
+//! setting its net, layer, priority, gap, spoke width, least neck and islands. Each
 //! change is one undo; the pours refill by themselves (`pours`).
 
 use super::*;
@@ -99,6 +99,7 @@ impl SheetView {
             PourField::Priority => zone.priority.map(|p| p.to_string()).unwrap_or_default(),
             PourField::Gap => zone.gap.map(super::net_edit::number).unwrap_or_default(),
             PourField::Spoke => zone.spoke.map(super::net_edit::number).unwrap_or_default(),
+            PourField::Neck => zone.neck.map(super::net_edit::number).unwrap_or_default(),
         };
         self.drag = Drag::Idle;
         self.editing = Some(EditState {
@@ -135,6 +136,11 @@ impl SheetView {
             PourField::Spoke => {
                 if let Some(value) = parse_amount(text, "mm") {
                     zone.spoke = value;
+                }
+            }
+            PourField::Neck => {
+                if let Some(value) = parse_amount(text, "mm") {
+                    zone.neck = value;
                 }
             }
         }

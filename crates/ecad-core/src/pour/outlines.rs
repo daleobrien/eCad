@@ -31,6 +31,10 @@ pub(crate) fn overlay(
 /// few microns of the circle at pad sizes.
 const STEPS: usize = 32;
 
+/// The radius from which those of a circle to look at would show, millimetres,
+/// and it has twice as many: over any via's.
+const LARGE: f64 = 0.75;
+
 fn at(p: Pt) -> [f64; 2] {
     [p.x, p.y]
 }
@@ -61,10 +65,20 @@ pub(crate) fn polygon(points: &[Pt]) -> Contour {
 /// A circle of `radius` round `centre`, drawn outside the circle so it
 /// never covers less.
 pub(crate) fn circle(centre: Pt, radius: f64) -> Contour {
-    let outside = radius / (std::f64::consts::PI / STEPS as f64).cos();
-    (0..STEPS)
+    circle_of(centre, radius, STEPS)
+}
+
+/// [`circle`], with sides too short to see. It's inside that one.
+pub(crate) fn fine_circle(centre: Pt, radius: f64) -> Contour {
+    let steps = if radius < LARGE { STEPS } else { 2 * STEPS };
+    circle_of(centre, radius, steps)
+}
+
+fn circle_of(centre: Pt, radius: f64, steps: usize) -> Contour {
+    let outside = radius / (std::f64::consts::PI / steps as f64).cos();
+    (0..steps)
         .map(|i| {
-            let angle = std::f64::consts::TAU * i as f64 / STEPS as f64;
+            let angle = std::f64::consts::TAU * i as f64 / steps as f64;
             [
                 centre.x + outside * angle.cos(),
                 centre.y + outside * angle.sin(),

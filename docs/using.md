@@ -1474,10 +1474,11 @@ the same control: a grey strip with the chosen option raised in white.
   other net's copper grown by the gap between the nets, and less room round
   pours of higher priority. Its own
   net's pads join it by four **thermal spokes** (one with something in its
-  way is left off). Sharp corners are rounded, and places narrower than
+  way, or that would end where the pour doesn't reach, is left off). Corners
+  are rounded, up to 0.3 mm where there's room, and places narrower than
   0.25 mm are left empty, but for one the fab can still make that joins two
   parts of the pour or is all that reaches a pad, track or via; one thinner
-  than the fab's narrowest track always goes. Then dead copper (**islands**:
+  than the fab's narrowest track goes (0.01 mm under is let be). Then dead copper (**islands**:
   pieces that reach none of their net, or only vias and tracks that lead to
   none of its pads, and scraps under 1 mm² at a single pad) is taken out. Pours refill by
   themselves in the background whenever the board changes; until the new
@@ -1509,7 +1510,10 @@ the same control: a grey strip with the chosen option raised in white.
     its **Layer**; **Priority** (empty follows the net's kind: signal fills
     first, then power, then ground, which fills round the others); **Gap**
     (empty follows the nets' rules; a value only ever widens it); the
-    **Spokes**' width; whether **Islands** are removed or kept; and **Stitch
+    **Spokes**' width; **Min neck**, the narrowest the fill may be (empty is
+    the fab's narrowest track; anything thinner is taken out even where it
+    joins two parts, which may open a connection, and spokes are at least
+    this wide); whether **Islands** are removed or kept; and **Stitch
     every**, how far apart stitching vias go. At its foot are the pour's
     shape, the area it fills and the islands removed.
 - **Stitching vias** join a pour to its net's pours on other layers.

@@ -3,8 +3,8 @@
 //! grown by the gap between the nets, less a strip along the board's edge
 //! and room round higher-priority pours, with thermal spokes joining its
 //! own net's pads. Necks too thin to make are taken out and sharp corners
-//! rounded ([`rounding`], [`necks`]), then islands (fill that leads to no pad of its
-//! net, [`dead`]) are taken out unless kept.
+//! rounded ([`rounding`], [`necks`], [`smooth`]), then islands (fill that
+//! leads to no pad of its net, [`dead`]) are taken out unless kept.
 //!
 //! Pours fill in priority order: a pour's own, else by its net's kind,
 //! signal above power above ground, so a ground pour fills round the
@@ -17,6 +17,7 @@ mod fill;
 mod necks;
 pub(crate) mod outlines;
 mod rounding;
+mod smooth;
 pub use fill::FillMemo;
 pub mod stitch;
 #[cfg(test)]
@@ -100,17 +101,28 @@ pub(crate) fn ring_holds(ring: &[Pt], p: Pt) -> bool {
 
 /// Every pour on the board in `drawing`, filled, in the board's order.
 pub fn fill_board(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Vec<Fill> {
-    fill_board_with(drawing, footprints, &Netlist::new(drawing), None)
+    fill_board_as(drawing, footprints, &Netlist::new(drawing), None, true)
 }
 
 /// [`fill_board`] with the schematic's nets, `netlist`, already worked out,
 /// and with `memo`, the last fills, to keep those whose pours nothing has
-/// come near since.
+/// come near since. For working with, not to look at: its edges aren't made
+/// smooth ([`smooth`]), which joins nothing and takes time.
 pub fn fill_board_with(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     netlist: &Netlist,
     memo: Option<&mut FillMemo>,
+) -> Vec<Fill> {
+    fill_board_as(drawing, footprints, netlist, memo, false)
+}
+
+fn fill_board_as(
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    netlist: &Netlist,
+    memo: Option<&mut FillMemo>,
+    smooth: bool,
 ) -> Vec<Fill> {
     let Some(page) = drawing.board_page_index() else {
         return Vec::new();
@@ -129,7 +141,7 @@ pub fn fill_board_with(
         .zip(&copper.zone_nets)
         .map(|(zone, net)| priority(drawing, netlist, zone, *net))
         .collect();
-    fill_zones_with(board, &copper, &limits, &priorities, memo)
+    fill_zones_with(board, &copper, &limits, &priorities, memo, smooth)
 }
 
 /// The pours of `board`, filled with `copper` and `limits`, each with its
@@ -140,7 +152,7 @@ pub fn fill_zones(
     limits: &NetLimits,
     priorities: &[i32],
 ) -> Vec<Fill> {
-    fill_zones_with(board, copper, limits, priorities, None)
+    fill_zones_with(board, copper, limits, priorities, None, true)
 }
 
 /// [`fill_zones`] keeping what it can of `memo`'s last fills.
@@ -150,6 +162,7 @@ fn fill_zones_with(
     limits: &NetLimits,
     priorities: &[i32],
     mut memo: Option<&mut FillMemo>,
+    smooth: bool,
 ) -> Vec<Fill> {
     let rounded = crate::corners::for_board(board, copper, limits);
     let copper = rounded.as_ref().map_or(copper, |f| &f.copper);
@@ -183,6 +196,7 @@ fn fill_zones_with(
                 &above,
                 &drops,
                 memo.as_deref_mut(),
+                smooth,
             );
             fill.priority = priorities[z];
             fill

@@ -36,7 +36,7 @@ use crate::geometry::Pt;
 use crate::laid::{LaidRoute, Laying};
 use crate::model::Drawing;
 use crate::netlist::Netlist;
-use crate::pour::{fill_board, outline_of, piece_contains};
+use crate::pour::{fill_board_with, outline_of, piece_contains};
 use crate::topo::Steer;
 use crate::tuning;
 
@@ -623,7 +623,7 @@ fn own_way_worth(
         return 0.0;
     }
     let shared = |drawing: &Drawing| {
-        let fills = fill_board(drawing, footprints);
+        let fills = fill_board_with(drawing, footprints, netlist, None);
         let copper = BoardCopper::with_netlist(drawing, footprints, Some(&fills), netlist);
         let board = drawing.pages[old.page].board.as_ref();
         board.map_or(0, |board| {

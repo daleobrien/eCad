@@ -755,6 +755,18 @@ fn version_three_revision_thirteen_reads_copper_in_micrometres() {
 }
 
 #[test]
+fn version_three_revision_fourteen_keeps_a_pours_least_neck() {
+    let zones = |drawing: &ecad_core::Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.clone().unwrap().zones
+    };
+    let new = zones(&round_trips("drawing-v3-r14.json"));
+    assert_eq!((new[0].neck, new[1].neck), (None, Some(0.2)));
+    let older = read_drawing(&fixture("drawing-v3-r13.json")).unwrap();
+    assert!(zones(&older).iter().all(|z| z.neck.is_none()));
+}
+
+#[test]
 fn footprint_revision_three_keeps_a_pads_own_clearance() {
     use ecad_core::document::{read_footprint, write_footprint};
     let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();

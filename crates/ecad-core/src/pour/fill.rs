@@ -18,11 +18,13 @@ use i_overlay::core::overlay_rule::OverlayRule;
 use uuid::Uuid;
 
 use super::cutout::{
-    capsule_cut, circle_cut, cut_out, edge_cuts, less, rounded_cut, steady_grid, Cut, Grid,
+    capsule_cut, circle_cut, cut_out, edge_cuts, fine_circle_cut, less, rounded_cut, steady_grid,
+    Cut, Grid,
 };
 use super::dead::{anchors, Anchor};
 use super::necks::{with_necks, INTO};
 use super::outlines::{edge_strips, overlay, polygon, spoke, Contour};
+use super::smooth::{smoothed, SMOOTH};
 use super::{cutout, outline_of, piece_area, ring_holds, rounding, unite, Fill, SPOKE};
 use crate::board::{Board, Zone};
 use crate::board_copper::{BoardCopper, PadSite};
@@ -36,7 +38,8 @@ type Shapes = Vec<Vec<Contour>>;
 
 /// Fill `zone` (on net `net`) round `copper`, whose groups are on `nets`
 /// ([`BoardCopper::net_of_group`]), keeping clear of the pours `above` it;
-/// kept from `memo` when made from the same as last time.
+/// kept from `memo` when made from the same as last time. `smooth` for its
+/// edges to be ([`super::smooth`]).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn fill_zone(
     board: &Board,
@@ -48,6 +51,7 @@ pub(super) fn fill_zone(
     above: &[&Zone],
     teardrops: &[crate::teardrop::Teardrop],
     memo: Option<&mut FillMemo>,
+    smooth: bool,
 ) -> Fill {
     let around = Around {
         board,
@@ -58,9 +62,10 @@ pub(super) fn fill_zone(
         net,
         above,
         teardrops,
+        smooth,
     };
-    let spoke = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
-    let (wide, thin) = rounding::radii(limits.fab.track, spoke);
+    let neck = narrowest(zone, limits);
+    let (wide, thin) = rounding::radii(neck, spoke_width(zone, limits));
     let mut none = FillMemo::default();
     let memo = memo.unwrap_or(&mut none);
     // The same inputs fill the same: the last fill, when nothing near the
@@ -71,9 +76,20 @@ pub(super) fn fill_zone(
             return fill.clone();
         }
     }
-    let fill = fill_from(zone, &around.cut_back(wide, wide, memo), &inputs);
+    let fill = fill_from(zone, &around.cut_back(wide, wide, memo), &inputs, smooth);
     memo.fills.insert(zone.id, (inputs, fill.clone()));
     fill
+}
+
+/// The thinnest neck `zone` may have: its own, or the fab's narrowest track.
+fn narrowest(zone: &Zone, limits: &NetLimits) -> f64 {
+    zone.neck.unwrap_or(0.0).max(limits.fab.track)
+}
+
+/// How wide `zone`'s spokes are: no thinner than its necks may be, or they'd
+/// be taken out with them.
+fn spoke_width(zone: &Zone, limits: &NetLimits) -> f64 {
+    zone.spoke.unwrap_or(SPOKE).max(narrowest(zone, limits))
 }
 
 /// What a pour is filled round, as [`fill_zone`] is given it.
@@ -86,6 +102,8 @@ struct Around<'a> {
     net: Option<usize>,
     above: &'a [&'a Zone],
     teardrops: &'a [crate::teardrop::Teardrop],
+    /// To look at, so what's round is drawn finely: routing does without.
+    smooth: bool,
 }
 
 impl Around<'_> {
@@ -101,7 +119,9 @@ impl Around<'_> {
             net,
             above,
             teardrops,
+            smooth,
         } = *self;
+        let round_cut = if smooth { fine_circle_cut } else { circle_cut };
         let net_at = |i: usize| nets.get(&copper.group[i]).copied();
         let ours = |other: Option<usize>| net.is_some() && other == net;
         let gap_to =
@@ -114,7 +134,7 @@ impl Around<'_> {
         };
         let layer = zone.layer;
 
-        let width = zone.spoke.unwrap_or(SPOKE).max(limits.fab.track);
+        let width = spoke_width(zone, limits);
 
         let area = area_of(board, zone, limits.fab.edge, round, memo);
         // Only what reaches its area can take from it: the rest of the board's
@@ -134,7 +154,7 @@ impl Around<'_> {
                     let grow = drill / 2.0 + gap + round;
                     others.push(match pad.slot {
                         Some((a, b)) => capsule_cut(a, b, grow),
-                        None => circle_cut(pad.hole, grow),
+                        None => round_cut(pad.hole, grow),
                     });
                 }
                 continue;
@@ -161,10 +181,10 @@ impl Around<'_> {
                 gap = gap.max(limits.fab.hole_track).max(hole);
             }
             if ours(other) {
-                rings.extend(grown_pad(pad, gap + round));
+                rings.extend(grown_pad(pad, gap + round, round_cut));
                 own_pads.push((p, pad));
             } else {
-                others.extend(grown_pad(pad, gap + round));
+                others.extend(grown_pad(pad, gap + round, round_cut));
             }
         }
         let base = copper.track_base();
@@ -189,7 +209,7 @@ impl Around<'_> {
             let gap = gap_to(other).max(limits.fab.via_gap);
             let radius = via.diameter / 2.0 + gap.max(limits.fab.past_ring(via.ring())) + round;
             if near.line(via.at, via.at, radius) {
-                others.push(circle_cut(via.at, radius));
+                others.push(round_cut(via.at, radius));
             }
         }
         // Other nets' teardrops, grown by the gap.
@@ -234,9 +254,10 @@ impl Around<'_> {
             .iter()
             .flat_map(|(_, pad)| spokes(pad, &spoke_shape))
             .collect();
-        let anchors = net
-            .filter(|_| !zone.keep_islands)
-            .map(|net| anchors(copper, own_pads.iter().copied(), net, nets, layer));
+        let near = net.map_or_else(Vec::new, |net| {
+            anchors(copper, own_pads.iter().copied(), net, nets, layer)
+        });
+        let anchors = (net.is_some() && !zone.keep_islands).then(|| near.clone());
         Inputs {
             layer,
             net,
@@ -245,6 +266,7 @@ impl Around<'_> {
             others,
             rings,
             spokes: spoke_shapes,
+            near,
             anchors,
         }
     }
@@ -266,6 +288,8 @@ struct Inputs {
     /// The room round its own pads, but for the spokes.
     rings: Vec<Arc<Cut>>,
     spokes: Vec<Spoke>,
+    /// The copper on its net.
+    near: Vec<Anchor>,
     /// What a piece must reach to stay; `None` when islands are kept.
     anchors: Option<Vec<Anchor>>,
 }
@@ -348,9 +372,9 @@ impl Near {
 
 /// `zone` filled from `wide`, what it's cut from for its corners to be
 /// rounded, with the necks that matter from `thin`, for all the fab can make.
-fn fill_from(zone: &Zone, wide: &Inputs, thin: &Inputs) -> Fill {
+fn fill_from(zone: &Zone, wide: &Inputs, thin: &Inputs, smooth: bool) -> Fill {
     // Room for all of it to grow, and to be added up.
-    let more = wide.grow + INTO + unite::ROUND;
+    let more = wide.grow.max(SMOOTH) + INTO + unite::ROUND;
     let area = wide.area.iter().chain(&thin.area).flatten();
     let spokes = wide.spokes.iter().chain(&thin.spokes).map(|s| &s.contour);
     let cuts = [wide, thin].into_iter().flat_map(|inputs| {
@@ -359,18 +383,22 @@ fn fill_from(zone: &Zone, wide: &Inputs, thin: &Inputs) -> Fill {
     });
     let boxes = area.chain(spokes).map(cutout::bounds).chain(cuts);
     let grid = steady_grid(boxes.map(|b| rounding::wider(b, more)));
-    // A spoke that something else is in the way of would only stick out of
-    // its pad.
-    let blocked: Vec<bool> = thin
-        .spokes
-        .iter()
-        .map(|s| thin.others.iter().any(|cut| cut.holds(s.out)))
-        .collect();
+    let blocked = blocked(wide, thin);
     let filled = |inputs: &Inputs| cut_from(grid.clone(), inputs, &blocked);
     let (filled, islands) = with_necks(grid.clone(), filled(wide), thin.anchors.as_deref(), || {
-        filled(thin)
+        // With as wide a neck asked for as looks well, there are none between.
+        if thin.grow + INTO < wide.grow {
+            filled(thin)
+        } else {
+            Shapes::new()
+        }
     });
 
+    let filled = if smooth {
+        smoothed(grid, filled, &thin.near)
+    } else {
+        filled
+    };
     let shapes: Vec<Vec<Vec<Pt>>> = filled
         .into_iter()
         .map(|shape| {
@@ -390,6 +418,34 @@ fn fill_from(zone: &Zone, wide: &Inputs, thin: &Inputs) -> Fill {
         islands,
         area,
     }
+}
+
+/// Which spokes have nothing to join where they come out, and would only stick
+/// out of their pads. Where there's only room for a neck, or another pad's own
+/// spokes, one does if its pad has no better.
+fn blocked(wide: &Inputs, thin: &Inputs) -> Vec<bool> {
+    let clear = |cuts: &[Arc<Cut>], p: Pt| !cuts.iter().any(|cut| cut.holds(p));
+    // Copper covers a point if there's room for its rounding anywhere so near.
+    let around = |p: Pt| {
+        let ring = (0..12).map(move |i| {
+            let angle = std::f64::consts::TAU * f64::from(i) / 12.0;
+            p + Pt::new(angle.cos(), angle.sin()) * (0.95 * wide.grow)
+        });
+        std::iter::once(p).chain(ring)
+    };
+    let pads = wide.spokes.chunks(4).zip(thin.spokes.chunks(4));
+    pads.flat_map(|(wide_spokes, thin_spokes)| {
+        let well: Vec<bool> = wide_spokes
+            .iter()
+            .map(|s| around(s.out).any(|p| clear(&wide.others, p) && clear(&wide.rings, p)))
+            .collect();
+        let any = well.contains(&true);
+        well.into_iter()
+            .zip(thin_spokes)
+            .map(|(well, s)| !(well || !any && clear(&thin.others, s.out)))
+            .collect::<Vec<bool>>()
+    })
+    .collect()
 }
 
 /// What's left of a pour cut from `inputs`, grown back, without the spokes
@@ -412,7 +468,19 @@ fn cut_from(grid: Grid, inputs: &Inputs, blocked: &[bool]) -> Shapes {
             .into_iter()
             .map(Cut::new),
     );
-    let left = cut_out(grid.clone(), &area, &clip);
+    let mut left = cut_out(grid.clone(), &area, &clip);
+    for _ in 0..2 {
+        let apart = rounding::pinches(&left, inputs.grow);
+        if apart.is_empty() {
+            break;
+        }
+        clip.extend(
+            apart
+                .into_iter()
+                .map(|p| circle_cut(p, inputs.grow + rounding::PULL)),
+        );
+        left = cut_out(grid.clone(), &area, &clip);
+    }
     rounding::grown_back(grid, left, inputs.grow)
 }
 
@@ -438,12 +506,13 @@ fn meets(cut: &Cut, reach: Option<[f64; 4]>) -> bool {
     reach.is_some_and(|[a, b, c, d]| x0 <= c && x1 >= a && y0 <= d && y1 >= b)
 }
 
-/// A pad grown by `gap`, as outlines that add up to it.
-fn grown_pad(pad: &PadSite, gap: f64) -> Vec<Arc<Cut>> {
+/// A pad grown by `gap`, as outlines that add up to it, a round one drawn by
+/// `round_cut`.
+fn grown_pad(pad: &PadSite, gap: f64, round_cut: fn(Pt, f64) -> Arc<Cut>) -> Vec<Arc<Cut>> {
     match pad.corners {
         Some(_) if !pad.polygon.is_empty() => room_round(&pad.polygon, gap).to_vec(),
         Some(corners) => vec![rounded_cut(corners, gap)],
-        None => vec![circle_cut(pad.center, pad.radius + gap)],
+        None => vec![round_cut(pad.center, pad.radius + gap)],
     }
 }
 

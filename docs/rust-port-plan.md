@@ -1985,3 +1985,18 @@ Entries up to 2026-12-19 are in
 - On 36Keys-2-layer sharp corners go from 337 to 14 on top and 267 to 19 on the bottom, with nothing opened.
 - Measured with Route on `quick`, 1,000 steps, against `ae58cb3`: no rules broken, 19 boards clean in both, slivers 16 → 11. On the 20 boards that want the same connections, open 18 → 19. The other seven want 47 more, as the old fill counted copper too thin to make as a join: open over all 144 → 167. CPU is up 29%, most of it the pours, each now cut twice. `baseline.json` wasn't run again.
 - No saved field. Tests: `pour/tests.rs`, `rounding.rs`, `unite.rs`.
+
+### 2026-12-31 — A pour's own least neck
+
+- **Min neck** in the pour's card (`PourField::Neck`): necks thinner are taken out, whatever they join. Empty is the fab's narrowest track, as before, and it's never under that. Spokes are at least as wide (`fill::spoke_width`), or they'd go too.
+- At 0.25 mm or more there are no thinner necks to weigh, so the pour is cut once, not twice.
+- KiCad's `min_thickness` isn't read into it on import.
+- Saved as `Zone::neck`, drawing revision 14. Tests: `pour/tests.rs`, `tests/format.rs`.
+
+### 2026-12-31 — Pours: smoother edges, and no spokes to nowhere
+
+- A spoke that ends where the pour doesn't reach, as between two pads side by side, is left off when its pad has a better one (`fill::blocked`).
+- `pour/smooth.rs`: corners rounded to 0.3 mm, or 0.2 where the copper is too narrow, and the bumps between pads taken down. Only tips go, never what joins. `fill_board` (the screen, Gerbers, checks) has it; `fill_board_with` (routing) doesn't, as it takes time.
+- `rounding::pinches`: a neck left thinner than the least width where two rounded ends met is cut, but for one within 0.01 mm of it: 36Keys' two-layer board has a ground connection through one 0.091 mm wide.
+- Circles over 0.75 mm in radius have 64 sides to look at; still 32 while routing, as with 64 sizif128 ended 14 open, not 1.
+- Route eval, `quick`, 1,000 steps, 27 boards: no rules broken in either, open 167 → 164 with 14 more wanted, vias 2788 → 2805, length +0.5%, slivers 11 → 8, CPU +1%. Worse: sizif128 1 → 4 open (at 900 and 1,200 steps too; it was 4 before pours' corners were first rounded). A refill of 36Keys' two pours for the screen takes 0.23 s, from 0.03, away from the page's thread.

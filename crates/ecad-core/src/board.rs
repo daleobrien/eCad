@@ -163,6 +163,11 @@ pub struct Zone {
     /// The width of its thermal spokes, millimetres.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spoke: Option<f64>,
+    /// The narrowest its fill may be, millimetres: necks thinner than this
+    /// are taken out, whatever they join. `None` is the fab's narrowest track,
+    /// which it's never under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub neck: Option<f64>,
     /// Keep pieces of fill that reach none of its net.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_islands: bool,
@@ -183,6 +188,7 @@ impl Zone {
             priority: None,
             gap: None,
             spoke: None,
+            neck: None,
             keep_islands: false,
             extra: Default::default(),
         }

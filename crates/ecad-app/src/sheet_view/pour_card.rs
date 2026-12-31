@@ -1,5 +1,5 @@
 //! The picked pour's card in the Pours activity: its net, layer, priority,
-//! gap, spoke width, islands and stitching spacing, a row each, then any
+//! gap, spoke width, least neck, islands and stitching spacing, a row each, then any
 //! stitching vias suggested ([`super::pour_stitch`]), and at the foot how it
 //! filled.
 
@@ -71,6 +71,10 @@ impl SheetView {
                 )
                 .child(
                     option_row("Spokes", self.pour_number(zone, PourField::Spoke, cx))
+                        .child(quiet("mm".into())),
+                )
+                .child(
+                    option_row("Min neck", self.pour_number(zone, PourField::Neck, cx))
                         .child(quiet("mm".into())),
                 )
                 .child(option_row("Islands", islands))
@@ -155,6 +159,7 @@ impl SheetView {
                 .unwrap_or_else(|| format!("auto {}", self.pour_kind_priority(zone))),
             PourField::Gap => zone.gap.map(number).unwrap_or_else(|| "rules".into()),
             PourField::Spoke => number(zone.spoke.unwrap_or(ecad_core::pour::SPOKE)),
+            PourField::Neck => zone.neck.map(number).unwrap_or_else(|| "fab's".into()),
         }
     }
 

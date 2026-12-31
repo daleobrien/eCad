@@ -244,8 +244,7 @@ impl SheetView {
             ToolbarItem::Route => self.toggle_routing(cx),
             ToolbarItem::Pour => self.toggle_pour_tool(cx),
             ToolbarItem::Via => self.via_command(cx),
-            // The layer chooser handles its own clicks, one per layer.
-            ToolbarItem::Layer => {}
+            ToolbarItem::Layer => self.click_layer_button(cx),
             ToolbarItem::OtherSide => self.flip_board_selection(cx),
             ToolbarItem::DeleteCopper => self.delete_board_selection(cx),
             ToolbarItem::ViewFromBelow => self.toggle_view_from_below(),

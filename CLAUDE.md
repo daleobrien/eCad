@@ -134,7 +134,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - App: the handle that turns a footprint to any angle is `sheet_view/turn_drag.rs`.
 - App: which pins can swap is chosen in the Pins card (`sheet_view/pins.rs`), in the column `sheet_view/swap_column.rs` draws; the swaps found are `swap_card.rs`.
 - The user's own text on the board, printed on it: `board_text.rs` (not `draft.rs`, a footprint being drawn, never made), its tool and details `sheet_view/board_text.rs`.
-- App: the kind of text the Aa buttons place is `text_shape.rs`, picked in their menu, `sheet_view/text_menu.rs`.
+- App: the kind of text the Aa buttons place is `text_shape.rs`, picked in their menu, `sheet_view/text_menu.rs`. The toolbar's layer button and its menu are `sheet_view/layer_menu.rs`.
 - App: the menus are `menus.rs`, and `sheet_view/menu_button.rs` where there's no menu
   bar; text a browser sends is `sheet_view/text_input.rs`.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs` (`overlay.rs` is what it shares with the examples);

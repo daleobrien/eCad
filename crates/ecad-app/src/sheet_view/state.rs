@@ -105,6 +105,8 @@ impl SheetView {
                 false => crate::text_shape::TextShape::chosen(),
             },
             text_hold: None,
+            layer_hold: None,
+            layer_scroll: gpui::ScrollHandle::new(),
             pin_menu: None,
             swap_menu: None,
             swap_from: None,

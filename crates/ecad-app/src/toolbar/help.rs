@@ -43,7 +43,7 @@ impl ToolbarItem {
                 "Place vias: click to drop one (V). While routing, drop a via and carry on on the other layer."
             }
             ToolbarItem::Pour => "Draw a copper pour: click its corners; click the first to close.",
-            ToolbarItem::Layer => "The copper layer new tracks go on, drawn in front. Page Up is the top, Page Down the bottom, and L steps through them while routing. With a route going, a via takes it there.",
+            ToolbarItem::Layer => "The copper layer new tracks go on, drawn in front. Click for the other side, or with more than two layers for the list; hold the button, or right-click it, for the list on any board. Page Up is the top, Page Down the bottom, and L steps through them while routing. With a route going, a via takes it there.",
             ToolbarItem::OtherSide => {
                 "Move the selected footprints and text to the other face of the board."
             }

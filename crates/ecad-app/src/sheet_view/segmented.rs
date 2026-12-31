@@ -1,6 +1,6 @@
 //! The one control style used for choices and buttons everywhere: a rounded
 //! grey strip of segments, with the chosen one raised in white, as the
-//! toolbar's copper-layer chooser has always looked. The toolbar, the details
+//! toolbar's copper-layer chooser once looked. The details
 //! panel (line style, fill, net symbol, a part's labels, a track's layer, a
 //! footprint's side, the board's layer count) all draw with it. With more
 //! choices than fit, a chooser becomes a ‹ choice › stepper.
@@ -348,37 +348,15 @@ fn segment(name: &'static str, index: usize) -> Stateful<Div> {
 /// The copper layers as choices. Side by side, inner layers go by number
 /// alone ("Top", "1", "2", "Bottom"); in a stepper, by full name.
 pub(crate) fn layer_choices(layers: &[CopperLayer]) -> Vec<Choice<CopperLayer>> {
-    let choice = |&layer: &CopperLayer| Choice::text(layer_label(layer, layers.len()), layer);
-    layers.iter().map(choice).collect()
-}
-
-/// [`layer_choices`], each after a dot of its `colour`.
-pub(crate) fn layer_choices_with_colours(
-    layers: &[CopperLayer],
-    colour: impl Fn(CopperLayer) -> Rgba,
-) -> Vec<Choice<CopperLayer>> {
-    let choice = |&layer: &CopperLayer| {
-        let dot = div()
-            .flex_none()
-            .w(px(8.0))
-            .h(px(8.0))
-            .rounded(px(4.0))
-            .bg(colour(layer));
-        let content = div()
-            .flex()
-            .items_center()
-            .gap(px(5.0))
-            .child(dot)
-            .child(layer_label(layer, layers.len()));
-        Choice::shown(content, layer)
-    };
-    layers.iter().map(choice).collect()
-}
-
-/// What a chooser of `count` layers calls `layer`.
-fn layer_label(layer: CopperLayer, count: usize) -> String {
-    match layer {
-        CopperLayer::Inner(n) if count <= MOST_SEGMENTS => n.to_string(),
-        other => other.title(),
-    }
+    let short = layers.len() <= MOST_SEGMENTS;
+    layers
+        .iter()
+        .map(|&layer| {
+            let label = match layer {
+                CopperLayer::Inner(n) if short => n.to_string(),
+                other => other.title(),
+            };
+            Choice::text(label, layer)
+        })
+        .collect()
 }

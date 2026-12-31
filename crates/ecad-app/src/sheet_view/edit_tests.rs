@@ -851,6 +851,70 @@ fn turning_the_board_over_works_on_the_face_looked_at(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_layer_button_switches_two_layers_and_lists_more(cx: &mut TestAppContext) {
+    use super::text_menu::HOLD;
+    let view = view(crossed(), cx);
+    let menu = Some(super::toolbar::ToolbarPopup::Layer);
+    view.update(cx, |view, cx| {
+        view.press_layer_button(cx);
+        // Nothing till it's let go, as it may be held.
+        assert_eq!(view.routing.layer, CopperLayer::Top);
+        view.release_layer_button(cx);
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert_eq!(view.toolbar_popup, None);
+        view.press_layer_button(cx);
+    });
+    cx.executor().advance_clock(HOLD * 2);
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        assert_eq!(view.toolbar_popup, menu);
+        // Letting go leaves the menu up, and the layer as it was.
+        view.release_layer_button(cx);
+        assert_eq!(view.toolbar_popup, menu);
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        view.choose_layer(CopperLayer::Top, cx);
+        assert_eq!(view.toolbar_popup, None);
+        assert_eq!(view.routing.layer, CopperLayer::Top);
+        view.set_layer_count(4, cx);
+        view.press_layer_button(cx);
+        view.release_layer_button(cx);
+        assert_eq!(view.toolbar_popup, menu);
+        assert_eq!(view.routing.layer, CopperLayer::Top);
+        view.choose_layer(CopperLayer::Inner(2), cx);
+        assert_eq!(view.routing.layer, CopperLayer::Inner(2));
+    });
+}
+
+#[gpui::test]
+fn the_layer_button_takes_the_mouse(cx: &mut TestAppContext) {
+    use crate::settings::ui::TOOLBAR_HEIGHT;
+    let drawing = crossed();
+    let page = drawing.board_page_index().unwrap();
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let mut view = SheetView::new(drawing, "crossed".into(), None, cx);
+        view.page_index = page;
+        view.in_pcb = true;
+        view
+    });
+    let at = gpui::point(px(110.0), px(TOOLBAR_HEIGHT / 2.0));
+    let layer = |cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.routing.layer);
+    cx.run_until_parked();
+    assert_eq!(layer(cx), CopperLayer::Top);
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(layer(cx), CopperLayer::Bottom);
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(layer(cx), CopperLayer::Top);
+    // With more layers the menu comes up, and a row in it can be clicked.
+    view.update(cx, |view, cx| view.set_layer_count(4, cx));
+    cx.simulate_click(at, Modifiers::default());
+    let open = view.read_with(cx, |view, _| view.toolbar_popup.is_some());
+    assert!(open);
+    let second = at + gpui::point(px(0.0), px(71.0));
+    cx.simulate_click(second, Modifiers::default());
+    assert_eq!(layer(cx), CopperLayer::Inner(1));
+}
+
+#[gpui::test]
 fn a_layer_picked_while_routing_is_reached_by_one_via(cx: &mut TestAppContext) {
     use ecad_core::BoardLayer;
     let view = view(crossed(), cx);

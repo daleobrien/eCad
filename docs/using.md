@@ -1121,9 +1121,12 @@ A page can hold a board, drawn as a tinted panel on the sheet; drag any blank
 part of the panel to move it, and use the PCB details to change its scale,
 size and number of copper layers: 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28 or
 32, picked with **‹ ›**. Only counts that keep every track and copper fill on
-a layer are offered. The toolbar's layer chooser shows up to six layers side
-by side (inner layers by number); with more it becomes **‹ layer ›** buttons.
-Each has a dot of its colour on the board. **Page Up** picks the top and
+a layer are offered. The toolbar's layer button is a small picture of the
+board edge-on, with the layer you're working on thick and named; it turns over
+with **View from Below**. With two layers, a click goes to the other one; with
+more, it opens a list of them. Hold the button, or right-click it, for the list
+on any board (the mark in its corner stands for it), and let go over a layer or
+click it. **Page Up** picks the top and
 **Page Down** the bottom; while routing, **L** steps through the layers. A via swaps to the layer at the same
 depth from the other side.
 
@@ -1140,12 +1143,12 @@ layers, a bigger board, drills under 0.3 mm, tracks under 0.127 mm, blind
 or buried vias, thicker copper), what two layers more would be, and, from
 four layers, two fewer if it still routes. It isn't a quote: check the fab's prices before ordering.
 
-Every choice in eCad — the layer chooser, a track's layer, a footprint's
+Every choice in eCad — a track's layer, a footprint's
 side, line style, fill, net symbol, a part's labels and pin names and the
 layer count — uses
 the same control: a grey strip with the chosen option raised in white.
 
-- **View from Below** (beside the layer chooser in the PCB toolbar) shows the board
+- **View from Below** (beside the layer button in the PCB toolbar) shows the board
   as seen from underneath: mirrored left to right, with the bottom copper
   nearest. The view moves with it, so the part of the board you were looking
   at stays in the middle. Everything still works the same way; press it again
@@ -1183,7 +1186,7 @@ the same control: a grey strip with the chosen option raised in white.
   away; its eye hides or shows all of its layers at once.
   - Each layer has its colour and an eye. Click a layer to work on it: new
     tracks go on a copper layer, new footprint drawing on a drawing layer
-    (the same choice as the toolbar's copper chooser, **L**, and the drawing
+    (the same choice as the toolbar's layer button, **L**, and the drawing
     tools' layer and face). It's drawn in front, from either side: its
     tracks and pads over everything, and its pours over the other pours, but
     under the tracks and parts of the face you're looking at. A click picks

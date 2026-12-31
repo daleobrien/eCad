@@ -1366,7 +1366,10 @@ the same control: a grey strip with the chosen option raised in white.
   pad that the pad or its teardrop covers it. Tracks also meet pads and vias
   square: one that would cross the edge on a slant, or leave by a corner, goes
   straight out from the pad first, then curves onto its line, and a short one between a pad and a via
-  goes straight from one to the other. It keeps its slant where there's no room,
+  goes straight from one to the other, off the pad's corner if that's what
+  faces the via. Two tracks that would go into a pad side by side with hardly a
+  gap are joined just before it, so one goes in. A track that goes round a pad of its own net,
+  close by its side, goes in at the pad's near corner and on through it. A track keeps its slant where there's no room,
   or where another track joins it right at the pad. Like teardrops, they're
   worked out from the tracks as they are, which keep their sharp corners to
   drag and route round (a track being edited shows its handles there). The
@@ -1943,6 +1946,9 @@ the same control: a grey strip with the chosen option raised in white.
   nets with a pair or a length to keep. It helps most on a board routed in
   stages, where early tracks still go round things since moved. It also takes
   needless turns out of tracks that are no longer than they need be.
+  A track that squeezes round a pad of its own net to a via beyond stops at
+  the pad, or goes through it to the via, and one whose end only touches a via
+  goes on to its middle. (Route and Improve do all this too.)
 - **Sketch a path.** **Sketch** in the Actions card arms a stroke:
   drag a rough line across the connections you want routed, and on
   letting go they're routed along it as a bundle, passing each part on the

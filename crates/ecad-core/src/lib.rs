@@ -67,6 +67,7 @@ pub(crate) mod net_trade;
 pub mod netlist;
 pub mod no_connect;
 pub mod nudges;
+mod own_pad;
 pub(crate) mod pad_polygon;
 pub mod part_change;
 pub mod part_edit;

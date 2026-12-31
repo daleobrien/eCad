@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use super::whole::{board_of, length_of, Whole};
+use super::whole::{board_of, length_of, stub_vias, Whole};
 use super::Try;
 use crate::board::Board;
 use crate::board_copper::BoardCopper;
@@ -280,15 +280,18 @@ fn own_ways(board: &Board, now: &Try) -> Vec<Move> {
     found.into_iter().map(|(_, m)| m).collect()
 }
 
-/// Take the tracks and vias `ids` off `drawing`'s board, and the records
-/// of the routes they made.
+/// Take the tracks and vias `ids` off `drawing`'s board, with the vias their
+/// stubs into a pour ended at, and the records of the routes they made.
 pub(super) fn remove(drawing: &mut Drawing, ids: &HashSet<Uuid>) {
     let Some(page) = drawing.board_page_index() else {
         return;
     };
     if let Some(board) = drawing.pages[page].board.as_mut() {
+        let stubs = stub_vias(board, ids);
         board.tracks.retain(|t| !ids.contains(&t.id));
-        board.vias.retain(|v| !ids.contains(&v.id));
+        board
+            .vias
+            .retain(|v| !ids.contains(&v.id) && !stubs.contains(&v.id));
         forget_touched(board, ids);
     }
 }

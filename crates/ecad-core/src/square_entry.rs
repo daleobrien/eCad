@@ -3,7 +3,10 @@
 //! a pad's edge, or under it, crosses the edge on a slant. Its bend is moved
 //! out along the track, so it goes straight out from the pad, across the
 //! edge at a right angle, and turns once it's clear of it. Between a pad and
-//! a via close by it goes straight from one to the other.
+//! a via close by it goes straight from one to the other, off the pad's
+//! corner if need be. Of two tracks that would go into a pad with less than a
+//! track's width between them, one ends square on the other before the pad
+//! (`joined_up`).
 //!
 //! A pad is taken as a core and all within `edge` of it: a round pad's or a
 //! via's core is its middle, so square to its edge is straight at its middle.
@@ -11,15 +14,23 @@
 //! track may leave anywhere along a side but its very ends. One going off by a
 //! corner leaves from the side's end, then crosses to its line.
 //!
+//! Before that, a track that goes round a pad of its own net to something past
+//! it goes in at the pad's near corner and on through it
+//! ([`crate::own_pad`]).
+//!
 //! The saved tracks stay as they are. One is left on its slant where the way
 //! out would come too near other copper or the board's edge, where its own
 //! net's copper joins the piece that would go, and at a polygon pad.
 
+use std::f64::consts::FRAC_PI_2;
+
+use crate::band::Style;
 use crate::board::{CopperLayer, Track};
 use crate::board_copper::{layer_bit, BoardCopper, PadSite};
 use crate::copper_index::Item;
 use crate::corners::clear_of_edge;
 use crate::geometry::{path_length, Geometry, Pt, Rect};
+use crate::own_pad::into_a_pad;
 use crate::route::{Router, Start};
 use crate::rules::NetLimits;
 
@@ -34,6 +45,12 @@ const STRAIGHT: f64 = 1.0;
 const SHARPEST: f64 = 0.342;
 /// What each track width of such a way costs, against radians turned.
 const FURTHER: f64 = 0.01;
+/// What a square step onto its line carried on costs more than a slant to it,
+/// in radians turned.
+const STEPPED: f64 = 0.8;
+/// The least room between a pad and a track's leg down to another that goes into
+/// it, in track widths.
+const POCKET: f64 = 2.0;
 /// How far apart the places tried for the bend are, in track widths, and how
 /// many are.
 const STEP: f64 = 0.5;
@@ -93,6 +110,14 @@ impl Landing {
         })
     }
 
+    /// Whether `item` is it: any piece of it, for a track.
+    fn is(&self, item: Item) -> bool {
+        match (self.item, item) {
+            (Item::Track { track: a, .. }, Item::Track { track: b, .. }) => a == b,
+            (a, b) => a == b,
+        }
+    }
+
     /// The point of its core nearest `p`.
     fn nearest(&self, p: Pt) -> Pt {
         let (u, v) = (self.along, Pt::new(-self.along.y, self.along.x));
@@ -121,11 +146,39 @@ impl Landing {
         b
     }
 
+    /// Whether two tracks that start on it, `widths` wide, leave it with less
+    /// than the narrower one's width between them.
+    fn crowded(&self, a: &[Pt], b: &[Pt], widths: (f64, f64)) -> bool {
+        let leaves = |points: &[Pt]| {
+            let out = points.windows(2).find(|w| self.off(w[1]) > 0.0)?;
+            Some(self.crossed(out[0], out[1]))
+        };
+        let (Some(a), Some(b)) = (leaves(a), leaves(b)) else {
+            return false;
+        };
+        a.distance(b) < (widths.0 + widths.1) / 2.0 + widths.0.min(widths.1)
+    }
+
     /// Whether `way` is at a right angle to one of its sides, to within
     /// `least`, a cosine; any way is when it has none.
     fn by_a_side(&self, way: Pt, least: f64) -> bool {
         let across = Pt::new(-self.along.y, self.along.x);
         !self.sides || way.dot(self.along).abs() >= least || way.dot(across).abs() >= least
+    }
+
+    /// Whether `p` is past a corner of it: beyond the ends of two sides.
+    fn off_a_corner(&self, p: Pt) -> bool {
+        let off = p - self.nearest(p);
+        let across = Pt::new(-self.along.y, self.along.x);
+        self.sides && off.dot(self.along).abs() > NEAR && off.dot(across).abs() > NEAR
+    }
+
+    /// Its corner nearest `p`, one past it.
+    fn corner(&self, p: Pt) -> Pt {
+        let across = Pt::new(-self.along.y, self.along.x);
+        let off = p - self.nearest(p);
+        let out = |side: Pt| side * off.dot(side).signum() * self.edge;
+        self.nearest(p) + out(self.along) + out(across)
     }
 
     /// Whether a track `width` wide along `points`, from it, crosses its edge
@@ -156,6 +209,8 @@ pub(crate) fn squared(
     limits: &NetLimits,
     outline: &[Pt],
 ) -> (BoardCopper, Vec<usize>) {
+    let (through, by_pads) = through_pads(copper, limits, outline);
+    let copper = &through;
     let slanted: Vec<usize> = (0..copper.tracks.len())
         .filter(|&t| {
             let slants =
@@ -165,15 +220,7 @@ pub(crate) fn squared(
         .collect();
     let mut out = copper.clone();
     let mut changed = Vec::new();
-    if slanted.is_empty() {
-        return (out, changed);
-    }
     let nets = copper.net_of_group();
-    let board = Board {
-        router: Router::from_parts(copper.clone(), limits.clone(), Vec::new()),
-        outline,
-        edge: limits.fab.edge,
-    };
     let start_of = |t: usize| {
         let group = copper.group[copper.track_base() + t];
         Start {
@@ -181,15 +228,22 @@ pub(crate) fn squared(
             net: nets.get(&group).copied(),
         }
     };
-    for t in slanted {
-        if let Some(points) = board.track(copper, t, start_of(t)) {
-            out.tracks[t].points = points;
-            changed.push(t);
+    if !slanted.is_empty() {
+        let board = Board {
+            router: Router::from_parts(copper.clone(), limits.clone(), Vec::new()),
+            outline,
+            edge: limits.fab.edge,
+        };
+        for t in slanted {
+            if let Some(points) = board.track(copper, t, start_of(t)) {
+                out.tracks[t].points = points;
+                changed.push(t);
+            }
         }
     }
     // Each kept clear of where the others were: those too near where another
     // now goes are put back, until none is.
-    loop {
+    while !changed.is_empty() {
         let router = Router::from_parts(out.clone(), limits.clone(), Vec::new());
         let clear = |t: usize| {
             let (track, was) = (&out.tracks[t], &copper.tracks[t]);
@@ -203,13 +257,166 @@ pub(crate) fn squared(
         };
         let (kept, back): (Vec<usize>, Vec<usize>) = changed.iter().partition(|&&t| clear(t));
         if back.is_empty() {
-            return (out, changed);
+            break;
         }
         for t in back {
             out.tracks[t].points.clone_from(&copper.tracks[t].points);
         }
         changed = kept;
     }
+    let joined = joined_up(&mut out, limits, outline, &start_of);
+    for t in by_pads.into_iter().chain(joined) {
+        if !changed.contains(&t) {
+            changed.push(t);
+        }
+    }
+    (out, changed)
+}
+
+/// `copper` with each track that goes round a pad of its own net, close by
+/// its side, taken through the pad instead; and which tracks those are.
+fn through_pads(
+    copper: &BoardCopper,
+    limits: &NetLimits,
+    outline: &[Pt],
+) -> (BoardCopper, Vec<usize>) {
+    let mut out = copper.clone();
+    let mut changed = Vec::new();
+    for t in (0..copper.tracks.len()).filter(|&t| round_its_pad(copper, t)) {
+        let track = &out.tracks[t];
+        let (layer, width, points) = (track.layer, track.width, track.points.clone());
+        let board = Board {
+            router: Router::from_parts(out.clone(), limits.clone(), Vec::new()),
+            outline,
+            edge: limits.fab.edge,
+        };
+        let there = into_a_pad(&board.router, track, &points, (Style::Diagonal, true));
+        let back: Vec<Pt> = points.iter().rev().copied().collect();
+        let way = there.or_else(|| {
+            let (mut way, pad) = into_a_pad(&board.router, track, &back, (Style::Diagonal, true))?;
+            way.reverse();
+            Some((way, pad))
+        });
+        let Some((way, pad)) = way else {
+            continue;
+        };
+        let moving = Moving {
+            t,
+            layer,
+            width,
+            start: board.router.start_of(out.track_base() + t),
+        };
+        let Some(pad) = Landing::pad(pad, &out.pads[pad], width) else {
+            continue;
+        };
+        let ends = [points[0], points[points.len() - 1]].map(|at| landing(&out, t, at));
+        let on: Vec<&Landing> = ends.iter().flatten().chain([&pad]).collect();
+        if board.free(&moving, &points, &way, &on) {
+            out.tracks[t].points = way;
+            changed.push(t);
+        }
+    }
+    (out, changed)
+}
+
+/// Whether track `t` runs along beside a pad of its own net with less than
+/// its width between them, and has no corner in the pad.
+fn round_its_pad(copper: &BoardCopper, t: usize) -> bool {
+    let track = &copper.tracks[t];
+    let (half, group) = (track.width / 2.0, copper.group[copper.track_base() + t]);
+    copper.pads.iter().enumerate().any(|(p, pad)| {
+        let beside = |w: &[Pt]| {
+            let gap = pad.exact_distance_to_segment(w[0], w[1]) - half;
+            gap > 0.0 && gap < track.width && w[0].distance(w[1]) > track.width
+        };
+        copper.group[p] == group
+            && !pad.unplated
+            && pad.has_layer(track.layer)
+            && !track.points.iter().any(|at| pad.contains(*at))
+            && track.points.windows(2).any(beside)
+    })
+}
+
+/// Tracks that would go into one pad or via side by side, with next to no gap
+/// between them, joined before it: the one that turns to it ends square on the
+/// other. Which tracks changed.
+fn joined_up(
+    out: &mut BoardCopper,
+    limits: &NetLimits,
+    outline: &[Pt],
+    start_of: &dyn Fn(usize) -> Start,
+) -> Vec<usize> {
+    // The tracks' ends by what they're on, each track's points from it.
+    let mut on: Vec<(Item, CopperLayer, usize, bool)> = Vec::new();
+    for (t, track) in out.tracks.iter().enumerate() {
+        let points = &track.points;
+        for (at, back) in [(points.first(), false), (points.last(), true)] {
+            if let Some(landing) = at.and_then(|at| landing(out, t, *at)) {
+                on.push((landing.item, track.layer, t, back));
+            }
+        }
+    }
+    let mut changed = Vec::new();
+    for (i, &(item, layer, a, a_back)) in on.iter().enumerate() {
+        for &(other, on_layer, b, b_back) in &on[i + 1..] {
+            if (item, layer) != (other, on_layer) || a == b {
+                continue;
+            }
+            if changed.contains(&a) || changed.contains(&b) {
+                continue;
+            }
+            let from = |t: usize, back: bool| {
+                let mut points = out.tracks[t].points.clone();
+                if back {
+                    points.reverse();
+                }
+                points
+            };
+            let (first, second) = (from(a, a_back), from(b, b_back));
+            let Some(pad) = landing(out, a, first[0]) else {
+                continue;
+            };
+            let widths = (out.tracks[a].width, out.tracks[b].width);
+            if !pad.crowded(&first, &second, widths) {
+                continue;
+            }
+            let board = Board {
+                router: Router::from_parts(out.clone(), limits.clone(), Vec::new()),
+                outline,
+                edge: limits.fab.edge,
+            };
+            let moving = |t: usize| Moving {
+                t,
+                layer,
+                width: out.tracks[t].width,
+                start: start_of(t),
+            };
+            let ways = [
+                (
+                    b,
+                    b_back,
+                    board.onto_track(&moving(b), &second, &moving(a), &first, &pad),
+                ),
+                (
+                    a,
+                    a_back,
+                    board.onto_track(&moving(a), &first, &moving(b), &second, &pad),
+                ),
+            ];
+            let best = ways
+                .into_iter()
+                .filter_map(|(t, back, way)| way.map(|(cost, way)| (cost, t, back, way)))
+                .min_by(|a, b| a.0.total_cmp(&b.0));
+            if let Some((_, t, back, mut way)) = best {
+                if back {
+                    way.reverse();
+                }
+                out.tracks[t].points = way;
+                changed.push(t);
+            }
+        }
+    }
+    changed
 }
 
 /// Track `t`'s points, cut where it bends on a pad or via it goes through:
@@ -344,7 +551,54 @@ impl Board<'_> {
             }
             points.reverse();
         }
+        if !changed {
+            if let (Some((a, _)), Some((b, _))) = (&first, &last) {
+                return self.over_a_corner(moving, &points, a, b);
+            }
+        }
         changed.then_some(points)
+    }
+
+    /// Straight from `a` to `b` where neither side of one faces the other: off
+    /// by the corner, a track there with no room to turn. Better than running
+    /// along beside the pad to get to it.
+    fn over_a_corner(
+        &self,
+        moving: &Moving,
+        points: &[Pt],
+        a: &Landing,
+        b: &Landing,
+    ) -> Option<Vec<Pt>> {
+        if a.item == b.item || path_length(points) > moving.width * DIRECT {
+            return None;
+        }
+        // From a pad to a via, whichever way round they come.
+        let (pad, via) = if a.sides { (a, b) } else { (b, a) };
+        if via.sides || !pad.off_a_corner(via.middle) {
+            return None;
+        }
+        let nearest = pad.nearest(via.middle);
+        let in_from_it = pad.middle - nearest;
+        let across = Pt::new(-pad.along.y, pad.along.x);
+        // From the core's corner, or further in along either side of it.
+        let step = moving.width * STEP;
+        let slid = (0..=6).flat_map(|k| {
+            [pad.along, across].map(|side| {
+                let room = in_from_it.dot(side);
+                nearest + side * room.signum() * room.abs().min(step * f64::from(k))
+            })
+        });
+        slid.into_iter().find_map(|from| {
+            let over = Geometry::distance_to_segment(pad.corner(via.middle), from, via.middle);
+            let way = if a.sides {
+                vec![from, via.middle]
+            } else {
+                vec![via.middle, from]
+            };
+            // Only while it covers the corner is there no sharp gap by it.
+            let fits = over < moving.width / 2.0 && self.free(moving, points, &way, &[a, b]);
+            fits.then_some(way)
+        })
     }
 
     /// Straight from `a` to `b`, for a short track between them.
@@ -400,7 +654,7 @@ impl Board<'_> {
             let mut way = new;
             way.extend(&points[i + 1..]);
             way.dedup_by(|a, b| a.distance(*b) < NEAR);
-            Some(way)
+            Some(in_line_joined(way))
         };
         let places = || places.iter().take(STEPS).copied();
         let one_bend = TURNS.iter().find_map(|least| {
@@ -436,8 +690,100 @@ impl Board<'_> {
                 }
             }
         }
+        // Or its line carried on to be straight out from a side's end.
+        for (i, w) in points.windows(2).enumerate().take(STEPS) {
+            let (at, Some(on)) = (w[0], (w[1] - w[0]).unit()) else {
+                continue;
+            };
+            let from = here.nearest(at);
+            for side in [here.along, across] {
+                let side = if side.dot(at - from) < 0.0 {
+                    -side
+                } else {
+                    side
+                };
+                let Some(bend) = meeting((from, side), (at, on)) else {
+                    continue;
+                };
+                let (out, back) = ((bend - from).dot(side), (at - bend).dot(on));
+                if out < here.edge + clear - NEAR
+                    || !(0.0..=here.edge * 2.0 + clear).contains(&back)
+                {
+                    continue;
+                }
+                let new = vec![from, bend, at];
+                let turn = side.dot(on).clamp(-1.0, 1.0).acos();
+                if turn <= FRAC_PI_2 + 1e-6 && there.is_none_or(|on| on.off(at) >= clear - NEAR) {
+                    ways.push((
+                        turn + STEPPED + FURTHER * path_length(&new) / width,
+                        i,
+                        at,
+                        new,
+                    ));
+                }
+            }
+        }
         ways.sort_by(|a, b| a.0.total_cmp(&b.0));
         ways.into_iter().find_map(|(_, i, p, new)| onto(i, p, new))
+    }
+
+    /// `points`, of a track that starts on `pad`, ended square on another one
+    /// that does, `other` along `line`, in place of going into it beside it;
+    /// and how far it turns, with a little for its length.
+    fn onto_track(
+        &self,
+        moving: &Moving,
+        points: &[Pt],
+        other: &Moving,
+        line: &[Pt],
+        pad: &Landing,
+    ) -> Option<(f64, Vec<Pt>)> {
+        let width = moving.width;
+        // Room between the pad and the leg down to the other track.
+        let least = width / 2.0 + width.max(other.width) * POCKET;
+        let mut ways: Vec<(f64, usize, Pt, Pt)> = Vec::new();
+        for (i, p) in places(points, width) {
+            for w in line.windows(2) {
+                let Some(along) = (w[1] - w[0]).unit() else {
+                    continue;
+                };
+                let foot = w[0] + along * (p - w[0]).dot(along);
+                let far = foot.distance(p);
+                let inside = (foot - w[0]).dot(along) >= width && (w[1] - foot).dot(along) >= width;
+                if !inside || pad.off(foot) < least || pad.off(p) < least {
+                    continue;
+                }
+                if far < (width + other.width) / 2.0 + width * STRAIGHT {
+                    continue;
+                }
+                let mut way = vec![foot, p];
+                way.extend(&points[i + 1..]);
+                if let Some(turned) = turned(&way) {
+                    let cost = turned + FURTHER * (path_length(&way) / width);
+                    ways.push((cost, i, p, foot));
+                }
+            }
+        }
+        ways.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ways.into_iter().find_map(|(cost, i, p, foot)| {
+            let mut old = points[..=i].to_vec();
+            old.push(p);
+            let on = Landing::round(
+                Item::Track {
+                    track: other.t,
+                    piece: 0,
+                },
+                foot,
+                other.width / 2.0,
+            );
+            if !self.free(moving, &old, &[foot, p], &[pad, &on]) {
+                return None;
+            }
+            let mut way = vec![foot, p];
+            way.extend(&points[i + 1..]);
+            way.dedup_by(|a, b| a.distance(*b) < NEAR);
+            Some((cost, way))
+        })
     }
 
     /// Whether the track may go along `new` in place of `old`: clear of other
@@ -478,7 +824,7 @@ impl Board<'_> {
             near.into_iter()
                 .map(|s| &index.shapes[s])
                 .filter(|shape| moving.start.owns(shape))
-                .filter(|shape| on.iter().all(|on| on.item != shape.item))
+                .filter(|shape| on.iter().all(|on| !on.is(shape.item)))
                 .any(|shape| match shape.item {
                     Item::Track { track, .. } if track == moving.t => false,
                     Item::Track { track, piece } => {
@@ -495,6 +841,35 @@ impl Board<'_> {
     }
 }
 
+/// Places along `points` for a bend, each with the piece it's on.
+fn places(points: &[Pt], width: f64) -> Vec<(usize, Pt)> {
+    let mut out = Vec::new();
+    for (i, w) in points.windows(2).enumerate() {
+        let steps = (w[0].distance(w[1]) / (width * STEP)).ceil() as usize;
+        out.extend((0..steps).map(|k| (i, w[0] + (w[1] - w[0]) * (k as f64 / steps as f64))));
+        if out.len() >= STEPS * 2 {
+            break;
+        }
+    }
+    out
+}
+
+/// `points` without those it goes straight on at, whose arcs would be made
+/// tight for nothing.
+fn in_line_joined(points: Vec<Pt>) -> Vec<Pt> {
+    let mut out: Vec<Pt> = Vec::with_capacity(points.len());
+    for p in points {
+        if let [.., a, b] = out[..] {
+            let on = (b - a).unit().zip((p - b).unit());
+            if on.is_some_and(|(u, v)| u.dot(v) > 1.0 - 1e-12) {
+                out.pop();
+            }
+        }
+        out.push(p);
+    }
+    out
+}
+
 /// How far a track along `points` turns in all, radians; `None` when one of
 /// its first two turns is too sharp.
 fn turned(points: &[Pt]) -> Option<f64> {
@@ -509,6 +884,14 @@ fn turned(points: &[Pt]) -> Option<f64> {
         total += on.clamp(-1.0, 1.0).acos();
     }
     Some(total)
+}
+
+/// Where the line through `a` meets the one through `b`, each a point and the
+/// way it goes.
+fn meeting(a: (Pt, Pt), b: (Pt, Pt)) -> Option<Pt> {
+    let across = a.1.x * b.1.y - a.1.y * b.1.x;
+    let w = b.0 - a.0;
+    (across.abs() > 1e-6).then(|| a.0 + a.1 * ((w.x * b.1.y - w.y * b.1.x) / across))
 }
 
 /// Where `a`–`b` and `c`–`d` cross.
@@ -658,5 +1041,106 @@ mod tests {
         );
         let limits = NetLimits::uniform(0.2, FabLimits::default());
         assert!(squared(&c, &limits, &[]).1.is_empty());
+    }
+
+    /// A 2 × 2 mm pad at the origin.
+    fn block() -> PadSite {
+        let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        PadSite {
+            corners: Some(corners.map(|(x, y)| Pt::new(x, y))),
+            shape: PadShape::Rect,
+            size: Size::new(2.0, 2.0),
+            ..pad("A", 0.0, 0.0, 0)
+        }
+    }
+
+    #[test]
+    fn a_track_by_a_pads_side_to_a_via_goes_straight_off_its_corner() {
+        // Out at 45°, then along the top 0.03 mm off it, to a via past its end.
+        let points = [(0.0, 0.0), (0.73, 0.73), (1.76, 0.73)];
+        let corners = [(-0.9, -0.6), (0.9, -0.6), (0.9, 0.6), (-0.9, 0.6)];
+        let low = PadSite {
+            corners: Some(corners.map(|(x, y)| Pt::new(x, y))),
+            size: Size::new(1.8, 1.2),
+            ..block()
+        };
+        let mut c = copper(
+            vec![low],
+            vec![(track(&points), Some(0))],
+            vec![crate::board::Via {
+                at: Pt::new(1.76, 0.73),
+                id: uuid::Uuid::nil(),
+                diameter: 0.6,
+                drill: 0.3,
+                span: None,
+                net: None,
+            }],
+        );
+        c.group[2] = 0;
+        let limits = NetLimits::uniform(0.2, FabLimits::default());
+        let (out, _) = squared(&c, &limits, &[]);
+        let points = &out.tracks[0].points;
+        assert_eq!(points[points.len() - 1], Pt::new(1.76, 0.73));
+        // One slant, with no piece left along the top.
+        assert_eq!(points.len(), 2, "{points:?}");
+        assert!(points[0].x.abs() < 0.9 && points[0].y < 0.6);
+    }
+
+    #[test]
+    fn two_tracks_into_a_pad_side_by_side_are_joined_before_it() {
+        let (a, b) = (
+            [(0.0, 0.0), (6.0, 0.0)],
+            [(0.0, 0.25), (3.0, 0.25), (6.0, 3.25)],
+        );
+        let two = vec![(track(&a), Some(0)), (track(&b), Some(0))];
+        let c = copper(vec![block()], two, Vec::new());
+        let limits = NetLimits::uniform(0.2, FabLimits::default());
+        let (out, changed) = squared(&c, &limits, &[]);
+        assert_eq!(changed.len(), 1, "one ends on the other");
+        let ends = |t: &Track| t.points[0].x.abs() < 1.0 && t.points[0].y.abs() < 1.0;
+        let into = out.tracks.iter().filter(|t| ends(t)).count();
+        assert_eq!(into, 1, "{:?}", out.tracks);
+        // The far ends stay.
+        for (t, end) in out
+            .tracks
+            .iter()
+            .zip([Pt::new(6.0, 0.0), Pt::new(6.0, 3.25)])
+        {
+            assert_eq!(t.points[t.points.len() - 1], end);
+        }
+        // With room between them both go in.
+        let b = [(0.0, 0.7), (6.0, 0.7)];
+        let two = vec![(track(&a), Some(0)), (track(&b), Some(0))];
+        let c = copper(vec![block()], two, Vec::new());
+        assert!(squared(&c, &limits, &[]).1.is_empty());
+    }
+
+    #[test]
+    fn a_track_round_its_pad_goes_in_at_the_near_corner_and_through() {
+        // Along under the pad's near end, up beside it 0.05 mm off, and in
+        // over its far corner to a via.
+        let points = [(-8.0, -1.4), (-1.15, -1.4), (-1.15, 0.75), (0.0, 1.9)];
+        let mut c = copper(
+            vec![block()],
+            vec![(track(&points), Some(0))],
+            vec![crate::board::Via {
+                at: Pt::new(0.0, 1.9),
+                id: uuid::Uuid::nil(),
+                diameter: 0.6,
+                drill: 0.3,
+                span: None,
+                net: None,
+            }],
+        );
+        c.group[2] = 0;
+        let limits = NetLimits::uniform(0.2, FabLimits::default());
+        let (out, changed) = squared(&c, &limits, &[]);
+        assert_eq!(changed, [0]);
+        let now = &out.tracks[0].points;
+        assert_eq!(now[0], Pt::new(-8.0, -1.4));
+        assert_eq!(now[now.len() - 1], Pt::new(0.0, 1.9));
+        assert!(!round_its_pad(&out, 0), "{now:?}");
+        assert!(now.iter().any(|p| c.pads[0].contains(*p)), "{now:?}");
+        assert!(turned(now).is_some(), "no sharp turn: {now:?}");
     }
 }

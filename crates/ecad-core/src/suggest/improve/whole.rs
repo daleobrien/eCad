@@ -21,12 +21,12 @@ use uuid::Uuid;
 
 use super::scope::{Goal, Scope};
 use super::shorten::Within;
-use crate::board::{Board, Track};
+use crate::board::{Board, Track, Via};
 use crate::board_copper::BoardCopper;
 use crate::connections::{Connection, Connections, End};
 use crate::fnv::Fnv;
 use crate::footprint::Footprint;
-use crate::geometry::path_length;
+use crate::geometry::{path_length, Pt};
 use crate::lengths::lengths;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
@@ -290,7 +290,8 @@ pub(in crate::suggest) fn kept_nets(
 }
 
 /// The copper a move may take up: the routes just as the router laid
-/// them, but for nets with a pair or a length to keep.
+/// them, but for nets with a pair or a length to keep; and the vias at the
+/// ends of their stubs into a pour ([`stub_vias`]).
 pub(in crate::suggest) fn loose(
     drawing: &Drawing,
     netlist: &Netlist,
@@ -307,13 +308,47 @@ pub(in crate::suggest) fn loose(
         .filter(|(_, group)| of_group.get(group).is_some_and(|net| kept.contains(net)))
         .map(|(id, _)| id)
         .collect();
-    board
+    let mut loose: HashSet<Uuid> = board
         .routes
         .iter()
         .filter(|route| route.intact(board))
         .flat_map(|route| route.tracks.iter().chain(&route.vias).copied())
         .filter(|id| !held.contains(id))
-        .collect()
+        .collect();
+    let vias = stub_vias(board, &loose);
+    loose.extend(vias);
+    loose
+}
+
+/// The vias that `tracks`' routes end at with nothing to say so: a stub's
+/// into a pour isn't in its route's record. Not one another track meets, or
+/// one given a net, which was put there to stay.
+pub(super) fn stub_vias(board: &Board, tracks: &HashSet<Uuid>) -> Vec<Uuid> {
+    let routes = board.routes.iter();
+    let routes = routes.filter(|r| r.tracks.iter().any(|id| tracks.contains(id)));
+    let ends: Vec<Pt> = routes
+        .flat_map(|r| [(r.from, r.from_pad), (r.to, r.to_pad)])
+        .filter(|(_, pad)| pad.is_none())
+        .map(|(at, _)| at)
+        .collect();
+    if ends.is_empty() {
+        return Vec::new();
+    }
+    let recorded: HashSet<&Uuid> = board.routes.iter().flat_map(|r| &r.vias).collect();
+    let meets = |t: &Track, via: &Via| {
+        let reach = via.diameter / 2.0;
+        via.on(t.layer) && t.points.iter().any(|p| p.distance(via.at) <= reach)
+    };
+    let vias = board.vias.iter().filter(|via| {
+        via.net.is_none()
+            && !recorded.contains(&via.id)
+            && ends.iter().any(|at| at.distance(via.at) < 1e-6)
+            && !board
+                .tracks
+                .iter()
+                .any(|t| !tracks.contains(&t.id) && meets(t, via))
+    });
+    vias.map(|via| via.id).collect()
 }
 
 /// The bends in `board`'s tracks, and the sharp ones: within each route the

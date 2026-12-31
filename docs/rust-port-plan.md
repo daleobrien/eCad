@@ -1954,3 +1954,24 @@ Entries up to 2026-12-19 are in
 - An arc by a pad now keeps straight only as far as the track is under the pad (`square_entry::under`), not the radius of the circle inside it. With teardrops it's as before.
 - On 36Keys-2-layer 72 tracks change, and sharp wedges to fill go from 8 to 1, where three tracks meet beside a pad. `Derived::work_out` goes from 35 to about 52 ms there (debug).
 - No saved field; the saved tracks don't move. A board made again gets the new ends in its Gerbers. Tests: `square_entry.rs`.
+
+### 2026-12-31 — No thin gaps by a track's own pad
+
+- Four things seen on 36Keys-2-layer once tracks met pads square. A track to a via past a pad's corner ran along beside the pad, 0.03 mm off. Two tracks went into one pad side by side. A track squeezed round its own pad, 0.1 mm off for 2.4 mm, to a via joined to it. And a sharp wedge between a track and a via went unfilled.
+- In the finish (`square_entry.rs`, nothing saved): `over_a_corner` takes a short track from a pad to a via straight off the pad's corner, while it covers the corner. `joined_up` ends one of two tracks square on the other where less than the narrower one's width would be left between them at a pad. A way out may also step square onto the track's line carried on, at a price (`STEPPED`), and points a track goes straight on at are dropped, so its arcs aren't made tight for them.
+- In what a run hands over (`improve/turns.rs`, saved): a route that runs close beside a pad of its own net stops at the pad (`Change::Stop`), or, where it has to get to the via beyond, goes through the pad's middle for no more length (`Change::Through`, last, as it can be a turn more). Both must leave the board no worse, as before. A board already routed gets this from **Shorten Tracks** or **Improve**.
+- `wedge.rs`: the way from a wedge's tip to its fill may clip a curved side by a tenth of the fill's radius; without it a gap by a via was taken for another one.
+- On 36Keys-2-layer, tidied, the track goes through the pad: 1,361.4 → 1,360.2 mm, nothing opened or broken. Its acid traps go from 2 to 1 in the finish, and the last is that track's before it's tidied. Design Check counts on four other 36Keys boards are the same with corners sharp and rounded.
+- Measured with Route, 1,000 steps, against the commit before: `quick` and `core` both have every board the same, quality ratio 0.999, open 1.000, no rules broken; neatness 1.001 and 0.998. `baseline.json` wasn't run again.
+- No saved field. Tests: `square_entry.rs`, `tests/spare_copper.rs`.
+
+### 2026-12-31 — A stub keeps its via, and no track goes round its pad
+
+- 36Keys-2-layer's battery ground had a stub that stopped 0.55 mm short of its via's middle, their copper overlapping by 0.003 mm. Found by replaying Route on copies: breeding crossed two boards and gave one's stub the other's via. A stub's via into a pour isn't in its route's record, so it wasn't counted as copper a move may take up. It's older than today's changes.
+- `whole.rs`'s `stub_vias` finds it from where the route ends. `loose` counts it, so a crossing brings it along, and `moves::remove` takes it off with its track, where it used to stay behind. A via given a net, or one another track meets, stays.
+- A track end that only touches a via of its net goes on to the via's middle when a run is tidied (`Change::Meet`, first), so **Shorten Tracks** or **Improve** puts right a board saved with one.
+- With **Corners** rounded, a track still going round a pad of its own net is taken in at the pad's near corner and through it, for no more length (`square_entry::through_pads`, nothing saved). It shares `own_pad::into_a_pad` with the last pass, so the board needn't be routed again to look right.
+- The replay that made the fault (36Keys copies cleared and routed, 7,000 steps, four runs) no longer does. A raw board in one still had another track end grazing a via, which the tidying put right.
+- Measured at 1,000 steps against `3ebbc30`. Route on `core`: every board the same, quality ratio 0.999, no rules broken. Thorough on `quick`: as many routed and clean, quality ratio 0.997, 2 boards better and 1 worse: `pmw3360_pcb_jst` by 2.1% (8 → 9 vias, 187.5 → 190.2 mm), still clean. Its run was stopped by its steps and breeds other boards now; its picture wasn't looked into.
+- Design Check on 36Keys-2-layer as saved: no acid traps with corners rounded, from 1. Four other 36Keys boards have no more problems rounded than sharp.
+- No saved field. Tests: `improve/tests.rs` (`a_stub_and_the_via_it_ends_at_go_together`), `tests/spare_copper.rs` (`a_track_that_only_touches_a_via_goes_on_to_its_middle`), `square_entry.rs` (`a_track_round_its_pad_goes_in_at_the_near_corner_and_through`).

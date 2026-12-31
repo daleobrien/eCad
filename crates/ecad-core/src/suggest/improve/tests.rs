@@ -304,6 +304,65 @@ fn a_child_has_what_each_parent_lacks() {
 }
 
 #[test]
+fn a_stub_and_the_via_it_ends_at_go_together() {
+    let (bare, footprints) = crossed();
+    let whole = Whole::new(&bare, &footprints).unwrap();
+    let wanted = look(&whole, bare.clone()).open;
+    let found = suggest(&bare, &footprints, &wanted);
+    // The second connection made two ways: a track from its first pad, cut
+    // short at a via its route's record doesn't have, as a stub's into a pour.
+    let stubbed = |on: usize, short: f64| {
+        let mut drawing = with_only(&bare, &found, on);
+        let page = drawing.board_page_index().unwrap();
+        let board = drawing.pages[page].board.as_mut().unwrap();
+        let route = &mut board.routes[0];
+        route.tracks.truncate(1);
+        route.vias.clear();
+        route.legs.truncate(1);
+        let id = route.tracks[0];
+        board.tracks.retain(|t| t.id == id);
+        board.vias.clear();
+        let track = &mut board.tracks[0];
+        let (a, b) = (track.points[0], track.points[1]);
+        let end = a + (b - a) * short;
+        track.points = vec![a, end];
+        if route.from.distance(a) > 1e-6 {
+            std::mem::swap(&mut route.from_pad, &mut route.to_pad);
+        }
+        (route.from, route.to, route.to_pad) = (a, end, None);
+        route.fingerprint = crate::laid::fingerprint(&board.tracks, &[]);
+        board.vias.push(crate::board::Via {
+            id: uuid::Uuid::new_v4(),
+            at: end,
+            diameter: 0.6,
+            drill: 0.3,
+            span: None,
+            net: None,
+        });
+        look(&whole, drawing)
+    };
+    let (a, b) = (stubbed(1, 0.5), stubbed(1, 0.6));
+    let via = |on: &Drawing| board_of(on).unwrap().vias[0].id;
+    assert!(a.loose.contains(&via(&a.drawing)));
+    // Crossed, the child has the second's stub and the second's via.
+    let nets = nets_of(&a, &found);
+    let (child, _) = breed::crossed(&whole, &a, &b, &nets[1..]);
+    let board = board_of(&child).unwrap();
+    assert_eq!((board.tracks.len(), board.vias.len()), (1, 1));
+    assert_eq!(board.vias[0].id, via(&b.drawing));
+    // Taking the track up takes its via, but not one put there to stay.
+    let track = HashSet::from([board_of(&a.drawing).unwrap().tracks[0].id]);
+    let mut gone = a.drawing.clone();
+    moves::remove(&mut gone, &track);
+    assert!(board_of(&gone).unwrap().vias.is_empty());
+    let mut kept = a.drawing.clone();
+    let page = kept.board_page_index().unwrap();
+    kept.pages[page].board.as_mut().unwrap().vias[0].net = Some("GND".into());
+    moves::remove(&mut kept, &track);
+    assert_eq!(board_of(&kept).unwrap().vias.len(), 1);
+}
+
+#[test]
 fn where_two_parents_clash_the_first_ones_route_goes() {
     // Each routed as though the other weren't there: they cross.
     let (bare, footprints) = crossed();

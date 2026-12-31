@@ -349,11 +349,13 @@ fn angle(a: &Piece, b: &Piece, centre: Pt) -> Option<f64> {
 fn ball(a: &Piece, b: &Piece, tip: Pt, radius: f64) -> Option<Pt> {
     let reach = radius / (ALONGSIDE.to_radians() / 2.0).sin();
     let area = Rect::from_corners(tip, tip).inset(reach);
-    // Nothing of theirs between it and the tip, or it's in another gap.
+    // Nothing of theirs between it and the tip, or it's in another gap. The
+    // way there may just clip a curved side.
+    let slack = NEAR + radius / 10.0;
     let open = |centre: Pt| {
         (1..8).all(|k| {
             let p = tip + (centre - tip) * (f64::from(k) / 8.0);
-            a.distance(p) > -NEAR && b.distance(p) > -NEAR
+            a.distance(p) > -slack && b.distance(p) > -slack
         })
     };
     between(a, b, radius, &area)

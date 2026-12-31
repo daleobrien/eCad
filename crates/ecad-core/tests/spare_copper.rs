@@ -1,7 +1,8 @@
 //! What Improve hands over has no copper the board can do without
 //! (`Improved::tidy`): a track between things a pour joins goes, with the
 //! vias it leaves going nowhere; one that's needed, or changed by hand, stays,
-//! as does one to a via that only just meets its pad.
+//! as does one to a via that only just meets its pad. A track that goes round
+//! a pad of its net to a via goes to the pad.
 
 use std::collections::HashMap;
 
@@ -260,4 +261,127 @@ fn a_track_to_a_via_that_only_just_meets_both_its_pads_stays() {
     assert_eq!(open_on(&drawing), 0);
     let mut tidy = handed_over(&drawing).drawing;
     assert_eq!(board(&mut tidy).tracks.len(), 1);
+}
+
+/// Pads at (10, 8.5) and (20, 10) on the top and (25, `y`) on the bottom, and
+/// a via at (20, `y`) with a track on to the last. The track from the first
+/// goes round the second to the via, close by its side; other copper keeps it
+/// from a straighter way. With `joined`, the second has a track to the via too.
+fn round_its_pad(y: f64, joined: bool) -> Drawing {
+    let mut drawing = through(Pt::new(20.0, y));
+    let mut part = drawing.pages[0].parts[1].clone();
+    part.id = Uuid::new_v4();
+    if let Some(info) = &mut part.info {
+        info.index = Some(2);
+    }
+    let mut last = board(&mut drawing).placements[1].clone();
+    (last.id, last.part) = (Uuid::new_v4(), part.id);
+    last.offset = Pt::new(25.0, y);
+    drawing.pages[0].parts.push(part);
+    let given = board(&mut drawing);
+    given.placements[0].offset = Pt::new(10.0, 8.5);
+    given.placements[1].side = Some(CopperLayer::Top);
+    given.placements.push(last);
+    let via = Pt::new(20.0, y);
+    let track = |layer, points| ecad_core::Track::new(layer, 0.25, points);
+    let bend = Pt::new(19.03, 8.5);
+    let round = vec![
+        Pt::new(10.0, 8.5),
+        bend,
+        Pt::new(bend.x, y - (via.x - bend.x)),
+        via,
+    ];
+    let mut tracks = vec![
+        track(CopperLayer::Top, round),
+        track(CopperLayer::Bottom, vec![via, Pt::new(25.0, y)]),
+    ];
+    if joined {
+        tracks.push(track(CopperLayer::Top, vec![Pt::new(20.0, 10.0), via]));
+    }
+    let was = given.routes[0].clone();
+    given.routes = tracks
+        .iter()
+        .map(|t| {
+            let mut route = was.clone();
+            route.id = Uuid::new_v4();
+            (route.from, route.to) = (t.points[0], t.points[t.points.len() - 1]);
+            (route.from_pad, route.to_pad) = (None, None);
+            route.legs = vec![ecad_core::laid::LaidLeg {
+                layer: t.layer,
+                wraps: Vec::new(),
+            }];
+            route.tracks = vec![t.id];
+            route.vias = Vec::new();
+            route.fingerprint = ecad_core::laid::fingerprint(std::slice::from_ref(t), &[]);
+            route
+        })
+        .collect();
+    given.tracks = tracks;
+    // On no net, so nothing of the tidying's.
+    let wall = vec![Pt::new(18.5, 9.3), Pt::new(18.5, 13.0)];
+    given.tracks.push(track(CopperLayer::Top, wall));
+    drawing
+}
+
+#[test]
+fn a_track_round_its_pad_to_a_via_goes_through_the_pad() {
+    // Its slant to the via clips the pad's corner, which is all that joins it.
+    let mut drawing = round_its_pad(11.3, false);
+    assert_eq!(open_on(&drawing), 0);
+    let id = board(&mut drawing).tracks[0].id;
+    let mut tidy = handed_over(&drawing);
+    assert_eq!(open_on(&tidy.drawing), 0);
+    let after = board(&mut tidy.drawing);
+    let track = after.tracks.iter().find(|t| t.id == id).unwrap();
+    let pad = Pt::new(20.0, 10.0);
+    assert!(
+        track.points.iter().any(|p| p.distance(pad) < 1e-6),
+        "{:?}",
+        track.points
+    );
+    assert!(after.routes.iter().all(|r| r.intact(after)));
+}
+
+#[test]
+fn a_track_round_its_pad_to_a_via_joined_to_it_stops_at_the_pad() {
+    let mut drawing = round_its_pad(12.0, true);
+    assert_eq!(open_on(&drawing), 0);
+    let id = board(&mut drawing).tracks[0].id;
+    let mut tidy = handed_over(&drawing);
+    assert_eq!(open_on(&tidy.drawing), 0);
+    let after = board(&mut tidy.drawing);
+    let track = after.tracks.iter().find(|t| t.id == id).unwrap();
+    let pad = Pt::new(20.0, 10.0);
+    let ends = [track.points[0], track.points[track.points.len() - 1]];
+    assert!(
+        ends.iter().any(|p| p.distance(pad) < 1e-6),
+        "{:?}",
+        track.points
+    );
+    let route = after.routes.iter().find(|r| r.tracks == [id]).unwrap();
+    assert!(route.intact(after) && route.to_pad.is_some());
+}
+
+#[test]
+fn a_track_that_only_touches_a_via_goes_on_to_its_middle() {
+    // A track to a via, stopped where its round end just meets the via's.
+    let mut drawing = round_its_pad(12.0, true);
+    let given = board(&mut drawing);
+    let track = &mut given.tracks[1];
+    assert_eq!(track.layer, CopperLayer::Bottom);
+    let (via, id) = (track.points[0], track.id);
+    track.points[0].x += 0.42;
+    let end = track.points[0];
+    let route = given.routes.iter_mut().find(|r| r.tracks == [id]).unwrap();
+    route.from = end;
+    route.fingerprint = ecad_core::laid::fingerprint(std::slice::from_ref(track), &[]);
+    assert_eq!(open_on(&drawing), 0, "it touches");
+
+    let mut tidy = handed_over(&drawing);
+    assert_eq!(open_on(&tidy.drawing), 0);
+    let after = board(&mut tidy.drawing);
+    let track = after.tracks.iter().find(|t| t.id == id).unwrap();
+    assert!(track.points[0].distance(via) < 1e-9, "{:?}", track.points);
+    let route = after.routes.iter().find(|r| r.tracks == [id]).unwrap();
+    assert!(route.intact(after) && route.from.distance(via) < 1e-9);
 }

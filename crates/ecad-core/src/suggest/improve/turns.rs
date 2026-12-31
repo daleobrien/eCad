@@ -4,6 +4,10 @@
 //! to what the run goes on from, so it can't change what gets routed. The
 //! board must then break no more rules and have no more left open (moving a
 //! track can cut a pour in two); routes that would are left as they were.
+//! A route that goes round a pad of its own net to a via or pad joined to it
+//! stops at that pad, or goes through it when it has to get there
+//! (`by_its_pad`). One whose end only touches a via of its net goes on to the
+//! via's middle (`to_its_via`).
 //! After that, tracks are laid more neatly ([`neaten`](super::neaten)), and, when
 //! asked for, routes are laid again in bundles ([`Improved::in_bundles`]).
 //!
@@ -22,14 +26,16 @@ use crate::band::{fewer_turns, Style};
 use crate::board::Track;
 use crate::board_copper::BoardCopper;
 use crate::footprint::Footprint;
-use crate::geometry::Pt;
-use crate::laid::record_again;
+use crate::geometry::{path_length, Pt};
+use crate::laid::{pad_ref, record_again, LaidRoute};
 use crate::model::Drawing;
 use crate::neat::neatness;
 use crate::netlist::Netlist;
+use crate::own_pad::into_a_pad;
 use crate::route::Router;
 use crate::suggest::candidates::{Candidate, Judge};
 use crate::suggest::{lay, Suggestion};
+use crate::track_edit::nearest_on;
 
 /// The most boards judged in one pass, so one where many routes can't be
 /// changed ends.
@@ -40,9 +46,10 @@ const SAME_LENGTH: f64 = 1e-3;
 /// The least neatness must drop for a board to be offered for that alone.
 const NEATER: f64 = 1e-3;
 
-/// The board in `drawing` with fewer turns in the routes made of `may`,
+/// The board in `drawing` with `changes` made, in order, to the routes made of `may`,
 /// where `ok` says it's no worse. `None` when nothing changed.
 fn tidied(
+    changes: &[Change],
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     may: &HashSet<Uuid>,
@@ -51,13 +58,38 @@ fn tidied(
     let routes = board_of(drawing)?.routes.iter();
     let routes =
         routes.filter(|r| r.style != Style::AnyAngle && r.tracks.iter().all(|t| may.contains(t)));
-    let ids = routes.map(|r| r.id).collect();
-    by_halves(
-        drawing,
-        ids,
-        &mut |now, ids| straightened(now, footprints, ids),
-        ok,
-    )
+    let ids: Vec<Uuid> = routes.map(|r| r.id).collect();
+    let mut now: Option<Drawing> = None;
+    for &change in changes {
+        let next = by_halves(
+            now.as_ref().unwrap_or(drawing),
+            ids.clone(),
+            &mut |now, ids| changed_by(change, now, footprints, ids),
+            ok,
+        );
+        now = next.or(now);
+    }
+    now
+}
+
+/// What's done to routes first.
+const FIRST: &[Change] = &[Change::Meet, Change::Stop, Change::Straighten];
+/// And once nothing else will move them: through a pad can be a turn more than
+/// round it, and less neat.
+const LAST: &[Change] = &[Change::Through];
+
+/// What's done to a route to tidy it.
+#[derive(Clone, Copy, PartialEq)]
+enum Change {
+    /// Taken on to the middle of a via of its net its end only touches.
+    Meet,
+    /// Ended at a pad of its own net it goes round.
+    Stop,
+    /// Taken through such a pad, on to where it went: when it has to get
+    /// there.
+    Through,
+    /// Its needless turns taken out.
+    Straighten,
 }
 
 /// The board in `drawing` with what `make` makes of routes `ids`, where `ok`
@@ -104,9 +136,10 @@ pub(super) fn by_halves(
     now
 }
 
-/// `drawing` with fewer turns in routes `ids`, each clear of all the copper
-/// there is, those already done among it. `None` when none has any to lose.
-fn straightened(
+/// `drawing` with `change` made to routes `ids`, each clear of all the copper
+/// there is, those already done among it. `None` when it changes none.
+fn changed_by(
+    change: Change,
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     ids: &[Uuid],
@@ -116,7 +149,17 @@ fn straightened(
     let page = drawing.board_page_index()?;
     let board = out.pages[page].board.as_mut()?;
     let mut changed: HashSet<Uuid> = HashSet::new();
-    for route in board.routes.iter().filter(|r| ids.contains(&r.id)) {
+    for route in board.routes.iter_mut().filter(|r| ids.contains(&r.id)) {
+        if change != Change::Straighten {
+            let done = match change {
+                Change::Meet => to_its_via(&mut router, route, &mut board.tracks),
+                _ => by_its_pad(change, &mut router, route, &mut board.tracks),
+            };
+            if done {
+                changed.insert(route.id);
+            }
+            continue;
+        }
         for track in board.tracks.iter_mut() {
             if !route.tracks.contains(&track.id) {
                 continue;
@@ -135,6 +178,151 @@ fn straightened(
         *route = record_again(&router, route, &board.tracks, &board.vias);
     }
     Some(out)
+}
+
+/// Whether either end of `route` that touched a via of its net, and nothing
+/// else held, is now at its middle: its track among `tracks`, and where the
+/// route says it goes, changed.
+fn to_its_via(router: &mut Router, route: &mut LaidRoute, tracks: &mut [Track]) -> bool {
+    let mut changed = false;
+    for at_end in [false, true] {
+        let id = if at_end {
+            route.tracks.last()
+        } else {
+            route.tracks.first()
+        };
+        let pad = if at_end { route.to_pad } else { route.from_pad };
+        let Some(track) = id.and_then(|id| tracks.iter_mut().find(|t| t.id == *id)) else {
+            continue;
+        };
+        let mut points = track.points.clone();
+        if !at_end {
+            points.reverse();
+        }
+        if pad.is_some() {
+            continue;
+        }
+        let Some((mut points, at)) = onto_a_via(router, track, &points, route.style) else {
+            continue;
+        };
+        if at_end {
+            route.to = at;
+        } else {
+            route.from = at;
+            points.reverse();
+        }
+        track.points = points;
+        router.shift(std::slice::from_ref(track), &[]);
+        changed = true;
+    }
+    changed
+}
+
+/// `points`, of `track`, taken on to the middle of the via their end only
+/// touches, and where that is; `None` when the end is at a via's middle, in a
+/// pad or on another track, or there's no clear way.
+fn onto_a_via(
+    router: &Router,
+    track: &Track,
+    points: &[Pt],
+    style: Style,
+) -> Option<(Vec<Pt>, Pt)> {
+    let copper = router.copper();
+    let at = copper.tracks.iter().position(|t| t.id == track.id)?;
+    let item = copper.track_base() + at;
+    let (start, half, end) = (router.start_of(item), track.width / 2.0, *points.last()?);
+    let ours = |i: usize| copper.group[i] == copper.group[item];
+    let base = copper.track_base() + copper.tracks.len();
+    let vias = copper.vias.iter().enumerate();
+    let vias = vias.filter(|(v, via)| ours(base + v) && via.on(track.layer));
+    let gap = |at: Pt| at.distance(end);
+    let via = vias
+        .map(|(_, via)| via)
+        .filter(|via| gap(via.at) < via.diameter / 2.0 + half)
+        .min_by(|a, b| gap(a.at).total_cmp(&gap(b.at)))?;
+    let mut pads = copper.pads.iter().enumerate();
+    let mut others = copper.tracks.iter().enumerate();
+    let held = gap(via.at) < SAME_LENGTH
+        || pads.any(|(p, pad)| ours(p) && pad.has_layer(track.layer) && pad.contains(end))
+        || others.any(|(t, other)| {
+            t != at
+                && other.layer == track.layer
+                && ours(copper.track_base() + t)
+                && nearest_on(&other.points, end).is_some_and(|(p, _)| p.distance(end) < 1e-3)
+        });
+    if held {
+        return None;
+    }
+    // From its corners, or from its end by the shortest way there is.
+    let ways = (0..points.len()).flat_map(|i| {
+        let ways = style.ways(points[i], via.at).into_iter();
+        ways.map(move |way| (i, way))
+    });
+    let mut ways: Vec<Vec<Pt>> = ways
+        .filter(|(i, way)| {
+            let back = *i > 0 && (points[*i] - points[i - 1]).dot(way[0] - points[*i]) < 0.0;
+            let hit = router.in_the_way(start, track.layer, half, points[*i], way, via.at);
+            !back && hit.is_none() && router.clear_of_edge(half, points[*i], way)
+        })
+        .map(|(i, way)| points[..=i].iter().copied().chain(way).collect())
+        .collect();
+    ways.sort_by(|a, b| path_length(a).total_cmp(&path_length(b)));
+    ways.into_iter().next().map(|way| (way, via.at))
+}
+
+/// Whether either end of `route` now stops at a pad of its own net it passed
+/// on its way, in place of going round it to a via or pad beyond, or goes
+/// through it on the way there, as `change` says: its track among `tracks`,
+/// and what the route says it goes to, changed. Whoever asks sees to it that
+/// nothing comes apart.
+fn by_its_pad(
+    change: Change,
+    router: &mut Router,
+    route: &mut LaidRoute,
+    tracks: &mut [Track],
+) -> bool {
+    let through = change == Change::Through;
+    let mut changed = false;
+    for at_end in [false, true] {
+        let id = if at_end {
+            route.tracks.last()
+        } else {
+            route.tracks.first()
+        };
+        let Some(track) = id.and_then(|id| tracks.iter_mut().find(|t| t.id == *id)) else {
+            continue;
+        };
+        // From the far end, on to the one that may stop sooner.
+        let mut points = track.points.clone();
+        if !at_end {
+            points.reverse();
+        }
+        let goes_to = if at_end { route.to } else { route.from };
+        if points.last().is_none_or(|p| p.distance(goes_to) > 1e-6) {
+            continue;
+        }
+        let Some((mut points, pad)) = into_a_pad(router, track, &points, (route.style, through))
+        else {
+            continue;
+        };
+        let site = &router.copper().pads[pad];
+        let (at, on) = (
+            site.center,
+            pad_ref(router.copper(), site.center, site.layers),
+        );
+        match at_end {
+            _ if through => {}
+            true => (route.to, route.to_pad) = (at, on),
+            false => (route.from, route.from_pad) = (at, on),
+        }
+        if !at_end {
+            points.reverse();
+        }
+        track.points = points;
+        router.shift(std::slice::from_ref(track), &[]);
+        changed = true;
+    }
+    changed
 }
 
 /// `track`'s corners with fewer turns, in `style`, if it can have fewer.
@@ -221,10 +409,16 @@ impl Improved {
         let less = without_spare(&self.drawing, &whole, &mut |next| no_worse(next, false));
         let now = less.as_ref().unwrap_or(&self.drawing);
         let may = whole.look(now).loose;
-        let straight = tidied(now, footprints, &may, &mut |next| no_worse(next, false));
+        let straight = tidied(FIRST, now, footprints, &may, &mut |next| {
+            no_worse(next, false)
+        });
         let now = straight.as_ref().unwrap_or(now);
         let neat = neatened(now, footprints, &may, &mut |next| no_worse(next, true));
-        let next = neat.or(straight).or(less);
+        let now = neat.as_ref().unwrap_or(now);
+        let through = tidied(LAST, now, footprints, &may, &mut |next| {
+            no_worse(next, false)
+        });
+        let next = through.or(neat).or(straight).or(less);
         if let Some(next) = next {
             (out.drawing, out.after) = (next, after);
         }
@@ -304,7 +498,8 @@ fn tidied_way(
         may.retain(|id| own.contains(id));
         may
     };
-    let next = tidied(&laid, footprints, &may, &mut |next| {
+    let all = [FIRST, LAST].concat();
+    let next = tidied(&all, &laid, footprints, &may, &mut |next| {
         let now = judge.score("", from_board(next, suggestions));
         now.clashes <= than.clashes && now.open <= than.open && now.routed >= than.routed
     })?;
@@ -351,9 +546,15 @@ pub(in crate::suggest) fn new_with_fewer_turns(
     let mut may = seen.loose;
     may.retain(|id| !had.contains(id));
     let than = seen.score;
-    tidied(&drawing, footprints, &may, &mut |next| {
-        let score = whole.look(next).score;
-        score.broken <= than.broken && score.open <= than.open
-    })
+    tidied(
+        &[FIRST, LAST].concat(),
+        &drawing,
+        footprints,
+        &may,
+        &mut |next| {
+            let score = whole.look(next).score;
+            score.broken <= than.broken && score.open <= than.open
+        },
+    )
     .unwrap_or(drawing)
 }

@@ -182,7 +182,9 @@ fn via_too_close(
         let other = &index.shapes[near];
         if let Item::Pad(p) = other.item {
             let same = shape.joined_to(other);
-            found.extend(via_pad_too_close(copper, limits, (a, p), same));
+            let own = copper.pads[p].clearance;
+            let gap = limits.gap_by_pad(shape.net, other.net, own);
+            found.extend(via_pad_too_close(copper, limits, (a, p), (same, gap)));
         }
         let Item::Via(b) = other.item else {
             continue;
@@ -234,17 +236,18 @@ fn via_too_close(
     }
 }
 
-/// Via `v` too near pad `p`, by their holes: the holes want the fab's hole
-/// gap between them, whatever their nets (a slot is milled, not drilled, so
-/// doesn't count); the via's copper the gap an unplated hole needs, the
-/// hole's own clearance if that's more; and, but for the `same` net's, the
-/// copper of each the fab's `plated_hole` from the other's hole, and the
-/// via's copper a pad's own clearance from the pad's.
+/// Via `v` too near pad `p`. Whatever their nets, their holes want the fab's
+/// hole gap between them (a slot is milled, not drilled, so doesn't count),
+/// and the via's copper the gap an unplated hole needs, or the hole's own
+/// clearance if that's more. But for the `same` net's, their copper wants
+/// `gap`, the nets' or the pad's own in its place, or the fab's for a via or
+/// a drilled pad if that's more, as routing keeps; and the copper of each the
+/// fab's `plated_hole` from the other's hole.
 fn via_pad_too_close(
     copper: &BoardCopper,
     limits: &NetLimits,
     (v, p): (usize, usize),
-    same: bool,
+    (same, gap): (bool, f64),
 ) -> Option<Problem> {
     let (via, pad) = (&copper.vias[v], &copper.pads[p]);
     let fab = &limits.fab;
@@ -255,22 +258,22 @@ fn via_pad_too_close(
     let hole = apart
         .filter(|_| pad.slot.is_none())
         .map(|apart| apart - via.drill / 2.0);
-    let from_via = pad.exact_distance_to_segment(via.at, via.at) - via.drill / 2.0;
-    let own = pad
-        .clearance
-        .map(|own| limits.gap_by_pad(None, None, Some(own)));
-    let to_bare = fab.to_bare_hole().max(own.unwrap_or(0.0));
+    let to_copper = pad.exact_distance_to_segment(via.at, via.at);
+    let from_via = to_copper - via.drill / 2.0;
+    let copper_gap = to_copper - via.diameter / 2.0;
+    let of_pad = pad.drill.map_or(0.0, |_| fab.hole_track);
+    let copper_needs = gap.max(fab.via_gap).max(of_pad);
+    let to_bare = fab.to_bare_hole().max(pad.clearance.map_or(0.0, |_| gap));
     let bare = |ring: &f64| pad.unplated && *ring < to_bare - 0.001;
-    let from_copper = pad.exact_distance_to_segment(via.at, via.at) - via.diameter / 2.0;
-    let own = own.filter(|own| !same && from_copper < own - 0.001);
-    let (gap, needs, what, of_hole) = if let Some(ring) = ring.filter(bare) {
+    let too_near = !same && !pad.unplated && copper_gap < copper_needs - 0.001;
+    let (gap, needs, what, of_hole) = if too_near {
+        (copper_gap, copper_needs, "a via", false)
+    } else if let Some(ring) = ring.filter(bare) {
         (ring, to_bare, "a via", true)
     } else if let Some(hole) = hole.filter(|hole| *hole < fab.hole_gap - 0.001) {
         (hole, fab.hole_gap, "a via's hole", true)
     } else if pad.unplated {
         return None;
-    } else if let Some(own) = own {
-        (from_copper, own, "a via", false)
     } else if let Some((ring, needs)) = ring.and_then(|ring| Some((ring, short(ring)?))) {
         (ring, needs, "a via", true)
     } else {

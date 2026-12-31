@@ -1153,7 +1153,8 @@ the same control: a grey strip with the chosen option raised in white.
 - Silkscreen goes under the pads the solder mask leaves bare, any part's, as
   it isn't printed on them. The Gerbers leave a small gap round them too, which isn't shown here.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
-  face you're looking at, fainter on the far one. A reversible footprint shows
+  face you're looking at, fainter on the far one. Its lines have round ends
+  and corners, as they're printed. A reversible footprint shows
   its front drawing on one face and its back drawing on the other. The
   reference sits where the footprint puts it. If it doesn't say, it's in the
   middle, or beside the part where a bare pad or a hole would cut it: above,

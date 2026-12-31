@@ -444,6 +444,51 @@ pub(crate) fn stroke_poly(
     }
 }
 
+/// Lines drawn with a round pen, as a board's drawing is made: their ends and
+/// corners are round, so lines that meet end to end leave no notch. Those of
+/// one width and colour are painted together, so faint ones are no darker
+/// where they meet.
+#[derive(Default)]
+pub(crate) struct RoundStrokes {
+    strokes: Vec<(f32, Rgba, PathBuilder)>,
+}
+
+impl RoundStrokes {
+    /// Adds the line through `pts`, back to its start if it's to `close`.
+    pub(crate) fn add(&mut self, pts: &[Pt], close: bool, width: f32, color: Rgba, view: &View) {
+        if pts.len() < 2 {
+            return;
+        }
+        let same = |(w, c, _): &(f32, Rgba, PathBuilder)| *w == width && *c == color;
+        let at = self.strokes.iter().position(same).unwrap_or_else(|| {
+            let pen = PathBuilder::default().with_style(PathStyle::Stroke(StrokeOptions {
+                line_width: width,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
+                ..StrokeOptions::default()
+            }));
+            self.strokes.push((width, color, pen));
+            self.strokes.len() - 1
+        });
+        let path = &mut self.strokes[at].2;
+        path.move_to(view.sp(pts[0]));
+        for p in &pts[1..] {
+            path.line_to(view.sp(*p));
+        }
+        if close {
+            path.close();
+        }
+    }
+
+    pub(crate) fn paint(self, window: &mut Window) {
+        for (_, color, path) in self.strokes {
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        }
+    }
+}
+
 pub(crate) fn fill_poly(pts: &[Pt], color: Rgba, view: &View, window: &mut Window) {
     if pts.len() < 3 {
         return;

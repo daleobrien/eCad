@@ -1939,3 +1939,9 @@ Entries up to 2026-12-19 are in
 - Tried and dropped: 0.05 mm everywhere from the start. It finishes `reflow-hot-plate`, but with 33% more track and 172 vias for 95, and `door_bell` is one short even so.
 - `core` ran before the one-layer check went in; its boards all have two layers or more.
 - No saved field. Tests: `tests/pour_link.rs` (`a_via_with_no_room_for_its_gap_goes_nearer_the_pad_but_never_touches_it`).
+
+### 2026-12-31 — Round ends on a footprint's lines
+
+- The board view drew each line of a footprint with square-cut ends, so lines meeting at a corner left a notch (the 36Keys switch's outline). They now have round ends and corners, as the Gerbers' round pen always gave them.
+- `render::RoundStrokes` gathers a part's lines and paints those of one width and colour as one path, so faint ones on the far face are no darker where they meet. `draw_graphic` adds to it, for every footprint layer, the previews and a footprint being drawn (there each piece is painted on its own, to keep its order among the pads).
+- No saved field. Seen in the app on a copy of 36Keys-2-layer; no new test, as it's only painting.

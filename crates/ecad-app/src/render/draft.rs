@@ -73,13 +73,17 @@ pub(crate) fn draw_drafts(
                 };
                 let near = graphic.back == from_below;
                 let color = faded(bs.layer_drawing(graphic.layer, near, overlay.shown), alpha);
-                draw_graphic(&graphic.item, color, &here, bs, view, window);
+                let mut lines = RoundStrokes::default();
+                draw_graphic(&graphic.item, color, &here, bs, view, &mut lines, window);
+                lines.paint(window);
             }
         }
     }
     if let Some(preview) = overlay.draft_preview {
         let mut color = bs.drawing(overlay.draft_layer, true);
         color.a = 0.6;
-        draw_graphic(preview, color, &here, bs, view, window);
+        let mut lines = RoundStrokes::default();
+        draw_graphic(preview, color, &here, bs, view, &mut lines, window);
+        lines.paint(window);
     }
 }

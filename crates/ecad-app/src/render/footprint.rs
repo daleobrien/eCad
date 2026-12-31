@@ -40,6 +40,7 @@ pub(crate) fn draw_footprint_graphics(
     view: &View,
     window: &mut Window,
 ) {
+    let mut lines = RoundStrokes::default();
     for graphic in &footprint.graphics {
         let near = on_near_face(placement, graphic.back, bs.seen_from_below());
         if near != near_face || (graphic.layer == FootprintLayer::Silk) != silk {
@@ -50,8 +51,17 @@ pub(crate) fn draw_footprint_graphics(
             continue;
         };
         let color = faded(bs.layer_drawing(graphic.layer, near, shown), alpha);
-        draw_graphic(&graphic.item, color, placement, bs, view, window);
+        draw_graphic(
+            &graphic.item,
+            color,
+            placement,
+            bs,
+            view,
+            &mut lines,
+            window,
+        );
     }
+    lines.paint(window);
 }
 
 /// Draw `footprint`'s text on one face, as [`draw_footprint_graphics`] does
@@ -140,13 +150,15 @@ pub(crate) fn shown_text(
     placement.shown_text(text, labels.map(|l| (l.0.as_str(), l.1.as_str())))
 }
 
-/// One line, shape or curve of a footprint, in `color`.
+/// One line, shape or curve of a footprint, in `color`: any fill painted now,
+/// its lines added to `lines`, to be painted with the rest.
 pub(crate) fn draw_graphic(
     item: &Primitive,
     color: Rgba,
     placement: &BoardPlacement,
     bs: BoardToSheet<'_>,
     view: &View,
+    lines: &mut RoundStrokes,
     window: &mut Window,
 ) {
     let width = view.len(item.line_width * bs.scale()).max(0.6);
@@ -155,7 +167,7 @@ pub(crate) fn draw_graphic(
         PrimitiveKind::Line | PrimitiveKind::Wire => {
             if item.points.len() >= 2 {
                 let pts: Vec<Pt> = item.points.iter().map(|p| tf(*p)).collect();
-                stroke_poly(&pts, false, width, color, view, window);
+                lines.add(&pts, false, width, color, view);
             }
         }
         PrimitiveKind::Rectangle => {
@@ -164,7 +176,7 @@ pub(crate) fn draw_graphic(
                 if item.filled {
                     fill_poly(&pts, color, view, window);
                 }
-                stroke_poly(&pts, true, width, color, view, window);
+                lines.add(&pts, true, width, color, view);
             }
         }
         PrimitiveKind::Circle2pt
@@ -177,12 +189,12 @@ pub(crate) fn draw_graphic(
                 if item.filled && arc.is_full_circle() {
                     fill_poly(&pts, color, view, window);
                 }
-                stroke_poly(&pts, arc.is_full_circle(), width, color, view, window);
+                lines.add(&pts, arc.is_full_circle(), width, color, view);
             }
         }
         PrimitiveKind::Bezier if item.points.len() >= 4 => {
             let pts: Vec<Pt> = item.points.iter().take(4).map(|p| tf(*p)).collect();
-            stroke_bezier(&pts, width, color, view, window);
+            lines.add(&bezier_points(&pts, 64), false, width, color, view);
         }
         _ => {}
     }
@@ -238,6 +250,7 @@ pub(crate) fn draw_footprint_alone(
     // The far face's drawing first, so the near face's is over it.
     let mut graphics: Vec<_> = footprint.graphics.iter().collect();
     graphics.sort_by_key(|g| on_near_face(placement, g.back, bs.seen_from_below()));
+    let mut lines = RoundStrokes::default();
     for graphic in graphics {
         let landed = landing_layer(placement, graphic.layer, graphic.back);
         let Some(seen) = shown.alpha(landed) else {
@@ -245,8 +258,17 @@ pub(crate) fn draw_footprint_alone(
         };
         let near = on_near_face(placement, graphic.back, bs.seen_from_below());
         let color = faded(bs.drawing(graphic.layer, near), seen * alpha);
-        draw_graphic(&graphic.item, color, placement, bs, view, window);
+        draw_graphic(
+            &graphic.item,
+            color,
+            placement,
+            bs,
+            view,
+            &mut lines,
+            window,
+        );
     }
+    lines.paint(window);
     let solid = alpha >= 1.0;
     let scale = bs.scale();
     let on_board = |p: Pt| bs.pt(placement.world(p));

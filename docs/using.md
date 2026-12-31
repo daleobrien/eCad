@@ -584,10 +584,11 @@ fab profile):
   and in the Gerbers, so a warning is for one that's too tight. Move the track
   to be rid of it.
 - **Slivers:** a piece of a pour thinner than the fab's narrowest track.
-- **Silkscreen on pads:** a footprint's silkscreen, or your own text, running over pads on its
-  face, its own or another part's (one warning per part whose pads it
-  crosses, listing them). It isn't printed there, so part of the drawing
-  will be missing. Pads the solder mask covers don't count.
+- **Silkscreen on pads:** a footprint's silkscreen running over another
+  part's pads on its face (one warning per part whose pads it crosses,
+  listing them), or your own text over any pad. It isn't printed there, so
+  part of it will be missing. A footprint's drawing over its own pads is cut
+  round them with no warning, and pads the solder mask covers don't count.
 - **Copper near the edge:** a track, pad or via closer to the board's
   outline than the fab's edge clearance (0.2 mm at JLCPCB, 0.25 mm at
   PCBWay, or the board's own for a custom fab).
@@ -2277,7 +2278,6 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 Download `ecad-macos-arm64.dmg` from [Releases](https://github.com/daleobrien/eCad/releases/latest),
 which has the newest build of main (or make it with `make macos`), open it and
 drag eCad onto Applications. It needs macOS 14 or later, on Apple silicon.
-From the source, `make install` builds it and puts it there.
 
 Apple hasn't checked the app, so macOS won't open a downloaded copy at first.
 Try to open it once, then choose **Open Anyway** in **System Settings ▸ Privacy

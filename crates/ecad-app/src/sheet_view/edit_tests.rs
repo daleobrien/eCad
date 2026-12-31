@@ -1443,3 +1443,29 @@ fn an_import_leaves_nothing_of_the_drawing_before_it(cx: &mut TestAppContext) {
         assert_eq!(view.display_name, "imported");
     });
 }
+
+#[gpui::test]
+fn the_board_moves_to_another_sheet_in_one_step(cx: &mut TestAppContext) {
+    let view = view(routed(), cx);
+    view.update(cx, |view, cx| view.insert_sheet(view.page_index, cx));
+    let (before, taken) = (drawing_of(&view, cx), steps(&view, cx));
+    let from = before.board_page_index().unwrap();
+    let to = from + 1;
+
+    // Already there: nothing to do, and no step.
+    view.update(cx, |view, cx| view.move_board_to_sheet(from, cx));
+    assert_eq!(steps(&view, cx), taken);
+
+    view.update(cx, |view, cx| view.move_board_to_sheet(to, cx));
+    let after = drawing_of(&view, cx);
+    assert_eq!(after.board_page_index(), Some(to));
+    assert_eq!(board_of(&after), board_of(&before));
+    assert_eq!(after.pages[from].parts, before.pages[from].parts);
+    assert_eq!(steps(&view, cx), taken + 1);
+    view.update(cx, |view, _| {
+        assert_eq!(view.page_index, to);
+        assert!(view.viewport.fits && view.board_ref().is_some());
+        view.undo();
+    });
+    assert!(drawing_of(&view, cx) == before);
+}

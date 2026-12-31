@@ -53,7 +53,7 @@ Customise Toolbar sheet is planned.
   its sheet, **double-click** it to rename it in place (**Enter** keeps the
   name, **Esc** cancels; names must be unique), and press **+** to add a sheet
   after the one shown. **Right-click** a tab for Rename, Insert Sheet, Delete
-  Sheet, Move Left and Move Right; ⌘Z undoes any of them. Each sheet keeps its own
+  Sheet, Move Left, Move Right and Move PCB to This Sheet; ⌘Z undoes any of them. Each sheet keeps its own
   zoom and pan while the drawing is open, so switching back shows it as you left
   it (a sheet not yet viewed starts fitted to the window). A net label whose
   name is also used on another sheet is drawn as a flag automatically.
@@ -1104,6 +1104,11 @@ a layer are offered. The toolbar's layer chooser shows up to six layers side
 by side (inner layers by number); with more it becomes **‹ layer ›** buttons.
 **L** still steps through the layers, and a via swaps to the layer at the same
 depth from the other side.
+
+To put the board on another sheet, **right-click** that sheet's tab and choose
+**Move PCB to This Sheet**. It lands at the same place on the sheet, with its
+parts, tracks and pours as they were; the schematic stays where it is. A drawing
+has one board, so it's greyed out on the sheet that has it.
 
 The **Cost** activity's **Cost and lead time** card gives a rough idea of what the
 board as it stands costs to make and how many days it takes, relative to

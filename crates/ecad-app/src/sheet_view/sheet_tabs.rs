@@ -1,6 +1,7 @@
 //! The sheet tabs along the bottom, as in a spreadsheet: click a tab to show
 //! its sheet, double-click to rename it in place, **+** to add a sheet, and a
-//! right-click for a menu (rename, insert, delete, move left or right).
+//! right-click for a menu (rename, insert, delete, move left or right,
+//! bring the PCB here).
 
 use super::*;
 
@@ -19,6 +20,7 @@ enum TabAction {
     Delete,
     MoveLeft,
     MoveRight,
+    MoveBoardHere,
 }
 
 impl SheetView {
@@ -172,12 +174,17 @@ impl SheetView {
             ("Delete Sheet", TabAction::Delete, count > 1),
             ("Move Left", TabAction::MoveLeft, index > 0),
             ("Move Right", TabAction::MoveRight, index + 1 < count),
+            (
+                "Move PCB to This Sheet",
+                TabAction::MoveBoardHere,
+                self.drawing.can_move_board_to(index),
+            ),
         ];
         let mut menu = div()
             .absolute()
             .bottom(px(BOTTOM_CHROME - 2.0))
             .left(px(0.0))
-            .w(px(150.0))
+            .w(px(190.0))
             .py(px(4.0))
             .flex()
             .flex_col()
@@ -217,6 +224,7 @@ impl SheetView {
             TabAction::Delete => self.delete_sheet(index, cx),
             TabAction::MoveLeft => self.move_sheet(index, index.wrapping_sub(1), cx),
             TabAction::MoveRight => self.move_sheet(index, index + 1, cx),
+            TabAction::MoveBoardHere => self.move_board_to_sheet(index, cx),
         }
     }
 
@@ -250,6 +258,17 @@ impl SheetView {
         let view = self.page_views.remove(from);
         self.page_views.insert(to, view);
         self.open_page(to, cx);
+    }
+
+    /// Move the PCB to sheet `index`, and show that sheet fitted to the
+    /// window, so the board is in view.
+    pub(crate) fn move_board_to_sheet(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.remember_page_view();
+        if !self.edit(|this| Arc::make_mut(&mut this.drawing).move_board_to(index)) {
+            return;
+        }
+        self.page_views[index] = PageView::default();
+        self.open_page(index, cx);
     }
 
     /// Start typing a new name for sheet `index`, in its tab.

@@ -1,5 +1,5 @@
 //! Adding, naming, removing and reordering the drawing's sheets, the way a
-//! spreadsheet's sheet tabs work. Every name is unique and none is empty, so
+//! spreadsheet's sheet tabs work, and moving the PCB from one to another. Every name is unique and none is empty, so
 //! a sheet can be found by its name.
 
 use super::*;
@@ -59,6 +59,24 @@ impl Drawing {
         true
     }
 
+    /// Whether the PCB is on a sheet other than `index`, so it can move there.
+    pub fn can_move_board_to(&self, index: usize) -> bool {
+        index < self.pages.len() && self.board_page_index().is_some_and(|from| from != index)
+    }
+
+    /// Move the PCB to sheet `index`, at the same place on it, with all that's
+    /// on the board. Returns whether it moved.
+    pub fn move_board_to(&mut self, index: usize) -> bool {
+        if !self.can_move_board_to(index) {
+            return false;
+        }
+        let board = self
+            .board_page_index()
+            .and_then(|from| self.pages[from].board.take());
+        self.pages[index].board = board;
+        true
+    }
+
     /// Whether a sheet other than `except` is called `name` (ignoring case,
     /// as two tabs differing only in case would be confusing).
     fn has_page_named(&self, name: &str, except: Option<usize>) -> bool {
@@ -111,6 +129,23 @@ mod tests {
         assert!(!drawing.move_page(1, 1) && !drawing.move_page(0, 5));
         assert!(drawing.remove_page(1));
         assert_eq!(names(&drawing), ["Sheet 2", "Sheet 1"]);
+    }
+
+    #[test]
+    fn the_board_moves_whole_to_another_sheet() {
+        let mut drawing = Drawing::new_drawing();
+        drawing.pages[0].board = None;
+        drawing.insert_page(0);
+        assert!(!drawing.move_board_to(1), "no board to move");
+        let board = Board {
+            origin: Pt::new(30.0, 40.0),
+            ..Board::default()
+        };
+        drawing.pages[0].board = Some(board.clone());
+        assert!(!drawing.move_board_to(0) && !drawing.move_board_to(2));
+        assert!(drawing.move_board_to(1));
+        assert_eq!(drawing.pages[0].board, None);
+        assert_eq!(drawing.pages[1].board, Some(board));
     }
 
     #[test]

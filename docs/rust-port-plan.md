@@ -1842,3 +1842,8 @@ Entries up to 2026-12-19 are in
 
 - `build.yml`'s new `release` job puts the Linux and Mac packages on one GitHub release, `latest`, once both jobs pass on a push to main. Each push replaces the last one's files and moves the tag, so the links to download stay the same.
 - No saved field.
+
+### 2026-12-31 — Move the PCB to another sheet
+
+- A sheet tab's right-click menu has **Move PCB to This Sheet** (`SheetView::move_board_to_sheet`, `Drawing::move_board_to`), greyed out where the board already is or there's none. The board keeps its place on the sheet and all that's on it, and the sheet is shown fitted to the window. One undo step.
+- No saved field. Tests: `model/pages.rs`, `sheet_view/edit_tests.rs`.

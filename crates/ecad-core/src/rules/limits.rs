@@ -3,9 +3,10 @@
 use crate::fast_hash::{FastMap, FastSet};
 
 use super::{
-    class_narrow_ends, guessed_base, net_rules, new_via, smallest_via, via_drill, FabLimits,
-    NarrowEnds,
+    class_narrow_ends, class_style, guessed_base, net_rules, new_via, smallest_via, via_drill,
+    FabLimits, NarrowEnds,
 };
+use crate::band::Style;
 use crate::board::Board;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
@@ -32,6 +33,8 @@ pub struct NetLimits {
     small_vias: bool,
     /// Whether the board has the layers for a via at all.
     pub(crate) vias: bool,
+    /// Nets whose tracks' bends are arcs ([`Style::Arcs`]).
+    arcs: FastSet<usize>,
     /// Differential pairs' own gaps, by their nets, lower first.
     pair_gap: FastMap<(usize, usize), f64>,
     /// For copper on no net.
@@ -62,6 +65,9 @@ impl NetLimits {
             limits.gap.insert(index, rules.clearance.value);
             if let Some(narrow) = rules.narrow_ends {
                 limits.narrow.insert(index, narrow);
+            }
+            if class_style(drawing, &rules.class) == Style::Arcs {
+                limits.arcs.insert(index);
             }
             let props = drawing.net_props(&net.name);
             let may = props
@@ -126,6 +132,23 @@ impl NetLimits {
                 }
             })
             .min()
+    }
+
+    /// Whether net `net`'s tracks have arcs for bends, whatever the board's
+    /// Corners say.
+    pub fn arcs(&self, net: Option<usize>) -> bool {
+        net.is_some_and(|net| self.arcs.contains(&net))
+    }
+
+    /// Whether any net's do.
+    pub fn any_arcs(&self) -> bool {
+        !self.arcs.is_empty()
+    }
+
+    /// Net `net`'s bends made arcs, for tests.
+    #[cfg(test)]
+    pub(crate) fn set_arcs(&mut self, net: usize) {
+        self.arcs.insert(net);
     }
 
     /// Net `net`'s clearance set to `gap`, for tests.

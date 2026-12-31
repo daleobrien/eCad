@@ -668,6 +668,21 @@ impl SheetView {
             cx.notify();
             return;
         }
+        // Page Up works on the top copper, Page Down on the bottom.
+        let outer = match key.as_str() {
+            "pageup" => Some(CopperLayer::Top),
+            "pagedown" => Some(CopperLayer::Bottom),
+            _ => None,
+        };
+        if let Some(layer) = outer.filter(|_| !command) {
+            let there = self
+                .board_ref()
+                .is_some_and(|board| board.layers().contains(&layer));
+            if there && self.toolbar_context() == crate::toolbar::ToolbarContext::Pcb {
+                self.pick_layer(ecad_core::BoardLayer::Copper(layer), cx);
+                return;
+            }
+        }
         if self.tool.is_route() {
             match key.as_str() {
                 "escape" => {

@@ -20,6 +20,7 @@ mod canvas_scene;
 mod cards;
 mod caret;
 mod check_panel;
+mod click_through;
 mod clipboard;
 mod command_palette;
 mod commands;
@@ -55,6 +56,7 @@ mod interface_card;
 mod job_notice;
 mod keepout_tool;
 mod knowledge_card;
+mod layer_menu;
 mod layers_panel;
 mod leaving;
 mod lengths_view;
@@ -359,6 +361,11 @@ pub struct SheetView {
     text_shape: crate::text_shape::TextShape,
     /// Opens the Aa button's menu if it's held; dropped when it's let go.
     text_hold: Option<Task<()>>,
+    /// The same for the layer button. Its own, as each button drops its hold
+    /// when the mouse is let go anywhere else.
+    layer_hold: Option<Task<()>>,
+    /// How far the layer button's menu is scrolled.
+    layer_scroll: gpui::ScrollHandle,
     /// The pin whose type drop-down is open: its part and item.
     pin_menu: Option<(Uuid, usize)>,
     /// The pin whose swap set drop-down is open: its part and item.

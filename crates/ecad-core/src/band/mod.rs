@@ -1,9 +1,10 @@
 //! The rubber band (the P4 spike): a route's topology ([`crate::topo`])
 //! turned into copper. Each leg is pulled tight into the shortest path
-//! through its corridor ([`pull`]), then given a style: left any-angle, or
-//! redrawn in level, upright and 45° pieces, or level and upright ones only
+//! through its corridor ([`pull`]), then given a style: left any-angle, given
+//! room for arcs at its bends ([`arcs`]), or redrawn in level, upright and 45° pieces, or level and upright ones only
 //! ([`square`]), where they stay clear.
 
+mod arcs;
 mod diagonal;
 mod funnel;
 mod square;
@@ -29,6 +30,9 @@ use crate::topo::Plan;
 pub enum Style {
     /// The shortest path, at any angle.
     AnyAngle,
+    /// The same, its bends drawn as arcs ([`crate::corners`]), as wide as
+    /// there's room for. Any track of a net in this style has them.
+    Arcs,
     /// Level, upright and 45° pieces.
     #[default]
     Diagonal,
@@ -60,12 +64,13 @@ pub struct Banded {
 }
 
 impl Style {
-    pub const ALL: [Style; 3] = [Style::Square, Style::Diagonal, Style::AnyAngle];
+    pub const ALL: [Style; 4] = [Style::Square, Style::Diagonal, Style::AnyAngle, Style::Arcs];
 
     /// Its name, short enough for a row of choices.
     pub fn label(self) -> &'static str {
         match self {
             Style::AnyAngle => "Any",
+            Style::Arcs => "Arcs",
             Style::Diagonal => "45°",
             Style::Square => "90°",
         }
@@ -76,6 +81,11 @@ impl Style {
     pub fn next(self) -> Style {
         let at = Style::ALL.iter().position(|s| *s == self).unwrap_or(0);
         Style::ALL[(at + 1) % Style::ALL.len()]
+    }
+
+    /// Whether its pieces go at any angle.
+    pub fn any_angle(self) -> bool {
+        matches!(self, Style::AnyAngle | Style::Arcs)
     }
 
     /// Whether tracks through `points` may be laid in this style. Only
@@ -91,7 +101,7 @@ impl Style {
     /// The ways straight from `from` to `to` in this style, one bend at most.
     pub(crate) fn ways(self, from: Pt, to: Pt) -> Vec<Vec<Pt>> {
         match self {
-            Style::AnyAngle => vec![vec![to]],
+            Style::AnyAngle | Style::Arcs => vec![vec![to]],
             Style::Diagonal => bends(from, to),
             Style::Square => square_bends(from, to),
         }
@@ -150,6 +160,7 @@ pub fn finish(
 ) -> (Vec<Pt>, bool) {
     match style {
         Style::AnyAngle => (tight, true),
+        Style::Arcs => (arcs::redraw(router, start, (layer, half), &tight), true),
         Style::Diagonal => diagonal::redraw(router, start, (layer, half), &tight),
         Style::Square => square::redraw(router, start, (layer, half), &tight),
     }

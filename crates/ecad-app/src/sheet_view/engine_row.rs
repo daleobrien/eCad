@@ -130,7 +130,7 @@ impl SheetView {
     }
 
     /// The Options card's Track angles row: every net class's tracks
-    /// drawn at 0 and 90° only, at 45° too, or at any angle (a choice the
+    /// drawn at 0 and 90° only, at 45° too, at any angle, or that with arcs (a choice the
     /// drawing keeps, in its classes' rules). Neither is lit when the classes
     /// differ (set one by one in the Rules card).
     pub(crate) fn angles_row(&self, cx: &mut Context<Self>) -> Div {
@@ -143,6 +143,9 @@ impl SheetView {
                 .tip("0/45/90°: route every net in level, upright and 45° pieces"),
             Choice::shown(choice_icon(Icon::AnyAngle), Some(Style::AnyAngle))
                 .tip("Any angle: route every net along the shortest path"),
+            Choice::shown(choice_icon(Icon::AngleArcs), Some(Style::Arcs)).tip(
+                "Any angle with arcs: route every net along the shortest path, each bend an arc as wide as there's room for",
+            ),
         ];
         let pick = chooser(cx, "track-angles", choices, current, |this, style, cx| {
             if let Some(style) = style {
@@ -164,7 +167,7 @@ impl SheetView {
         self.drawing = Arc::new(next);
         self.file.dirty = true;
         self.routing.loosened.angles = match style {
-            Style::AnyAngle => true,
+            Style::AnyAngle | Style::Arcs => true,
             Style::Diagonal => was == Some(Style::Square),
             Style::Square => false,
         };

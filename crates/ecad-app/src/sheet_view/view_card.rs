@@ -151,15 +151,15 @@ impl SheetView {
             pair(near, Far::Filled(look.layer_color(CopperLayer::Top, 2)))
         };
         let choices = vec![
-            Choice::shown(below(true), false).tip(
+            Choice::shown(below(false), false)
+                .tip("Keep: seen from below, each layer has the colour it has from above"),
+            Choice::shown(below(true), true).tip(
                 "Turn over: seen from below, the bottom copper takes the top's colour, so the face you're looking at is always the same",
             ),
-            Choice::shown(below(false), true)
-                .tip("Keep: seen from below, each layer has the colour it has from above"),
         ];
-        let keep = self.layer_look.keep_colours;
-        let pick = chooser(cx, "layer-keep-colours", choices, keep, |this, on, cx| {
-            if on != this.layer_look.keep_colours {
+        let turn = self.layer_look.turn_colours;
+        let pick = chooser(cx, "layer-turn-colours", choices, turn, |this, on, cx| {
+            if on != this.layer_look.turn_colours {
                 this.toggle_keep_colours(cx);
             }
         });

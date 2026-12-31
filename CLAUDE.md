@@ -107,12 +107,12 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `thorough.rs` the Route button's run: Route, Improve, then breeding (`population.rs`), held to a `scope.rs`;
   `swap_all.rs` Swap all, `turns.rs` the last pass, needless turns taken out of what a run hands over, after `spare.rs` takes off copper the board can do without (a pour joins it) and before `neaten.rs` slides pieces and flips bends to look better for nothing (N2; `neaten/bundle.rs` lays routes again in bundles, for Looks: neater, N5), `worth.rs` which suggested swaps leave the whole board better),
   `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
-  `band/` (rubber band), `route/` (click routing), `copper_index/` (`rows.rs` which cells of a grid are near copper, `marks.rs` what copper differs between two boards).
+  `band/` (rubber band; `arcs.rs` makes room for arcs at its bends, which `corners.rs` draws), `route/` (click routing), `copper_index/` (`rows.rs` which cells of a grid are near copper, `marks.rs` what copper differs between two boards).
 - A new via's size: `Board::new_via` in `rules/fab.rs`.
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.
 - Copper's room cut out of a layer's free space or a pour, keeping what a route didn't change: `pour/cutout.rs`.
-- A pour's corners rounded and thin places dropped: `pour/rounding.rs`; the thin necks that stay because they join something: `pour/necks.rs`; its dead copper: `pour/dead.rs`.
+- A pour's corners rounded and thin places dropped: `pour/rounding.rs`; its edges made smoother to look at, not while routing: `pour/smooth.rs`; the thin necks that stay because they join something: `pour/necks.rs`; its dead copper: `pour/dead.rs`.
 - Where a reference goes when its footprint places none: `reference_spot.rs`, for the board view, the Gerbers and the examples' pictures.
 - How neat tracks look: `neat.rs` (N1), its weights in `tuning.rs`; `suggest/improve/play.rs` is what could move for nothing.
 - LCSC numbers in the BOM: `gerber/lcsc.rs`, its dated table `gerber/lcsc.txt`.
@@ -131,10 +131,11 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `interface.rs` (ports).
 - App: the Route activity's buttons are in `sheet_view/route_actions.rs` (the Actions card); the Route button and its choices are `sheet_view/route_button.rs`
   (kept by `route_choice.rs`); its runs are `candidates_card.rs` and `improve_card.rs`.
+- App: clicking again in one place on the board, through all that's there, is `sheet_view/click_through.rs`.
 - App: the handle that turns a footprint to any angle is `sheet_view/turn_drag.rs`.
 - App: which pins can swap is chosen in the Pins card (`sheet_view/pins.rs`), in the column `sheet_view/swap_column.rs` draws; the swaps found are `swap_card.rs`.
 - The user's own text on the board, printed on it: `board_text.rs` (not `draft.rs`, a footprint being drawn, never made), its tool and details `sheet_view/board_text.rs`.
-- App: the kind of text the Aa buttons place is `text_shape.rs`, picked in their menu, `sheet_view/text_menu.rs`.
+- App: the kind of text the Aa buttons place is `text_shape.rs`, picked in their menu, `sheet_view/text_menu.rs`. The toolbar's layer button and its menu are `sheet_view/layer_menu.rs`.
 - App: the menus are `menus.rs`, and `sheet_view/menu_button.rs` where there's no menu
   bar; text a browser sends is `sheet_view/text_input.rs`.
 - App: Cmd-K is `commands_index.rs` + `sheet_view/command_palette.rs` (`overlay.rs` is what it shares with the examples);

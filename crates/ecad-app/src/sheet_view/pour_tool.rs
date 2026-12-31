@@ -119,17 +119,12 @@ impl SheetView {
         self.open_activity(Activity::Pours);
     }
 
-    /// The pour whose copper is at `bp`: on the active layer first.
-    pub(crate) fn pour_at(&self, bp: Pt) -> Option<Uuid> {
+    /// The pours whose copper is at `bp`, on the active layer first.
+    pub(crate) fn pours_at(&self, bp: Pt) -> Vec<Uuid> {
         let fills = self.pour_fills_shown();
-        let on = |active: bool| {
-            fills
-                .iter()
-                .filter(|fill| (fill.layer == self.routing.layer) == active)
-                .find(|fill| fill.contains(bp))
-                .map(|fill| fill.zone)
-        };
-        on(true).or_else(|| on(false))
+        let mut found: Vec<_> = fills.iter().filter(|fill| fill.contains(bp)).collect();
+        found.sort_by_key(|fill| fill.layer != self.routing.layer);
+        found.into_iter().map(|fill| fill.zone).collect()
     }
 
     /// The corner of the picked pour's own outline at `bp`, if any.

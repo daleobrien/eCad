@@ -72,10 +72,9 @@ struct BoardScene {
     text_preview: Option<ecad_core::board_text::BoardText>,
     route: RouteScene,
     topo: Option<Rc<topo_preview::TopoGhost>>,
-    /// The pours as last filled, and how strongly they show.
+    /// The pours as last filled, and how they're painted.
     fills: Arc<Vec<Fill>>,
-    pour_strength: f32,
-    pour_hatched: bool,
+    pour_look: crate::render::PourLook,
     teardrops: Vec<ecad_core::teardrop::Teardrop>,
     rounded: HashMap<Uuid, Vec<Pt>>,
     /// Routes a footprint drag carries, laid again where they'd go.
@@ -357,8 +356,7 @@ impl SheetView {
             route,
             topo,
             fills,
-            pour_strength: self.pour_shade.strength(updating),
-            pour_hatched: self.pour_shade == pours::PourShade::Hatched,
+            pour_look: self.pour_shade.look(updating),
             teardrops,
             rounded,
             reflowing: self.reflow_ghosts(cx),
@@ -520,8 +518,7 @@ impl BoardScene {
             teardrops: &self.teardrops,
             rounded: &self.rounded,
             unfitted: &self.unfitted,
-            pour_strength: self.pour_strength,
-            pour_hatched: self.pour_hatched,
+            pour_look: self.pour_look,
             stitching: self
                 .stitching
                 .as_ref()

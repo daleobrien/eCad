@@ -2003,3 +2003,56 @@ Entries up to 2026-12-19 are in
 - `via` and `track` lay copper before the routing. The amplifier needed them: the eight lines its chips share took the places its supply had to pass. They now run straight past all four chips, and each chip's supply crosses under its signals on a bit of bottom pour with 16 vias.
 - `draw` says what's wrong with each placement as it goes, naming the pads still to join, and saves the best one's picture.
 - No saved field. Tests: `barrier.rs`, `recipe.rs`.
+
+### 2026-12-31 — A pour's own least neck
+
+- **Min neck** in the pour's card (`PourField::Neck`): necks thinner are taken out, whatever they join. Empty is the fab's narrowest track, as before, and it's never under that. Spokes are at least as wide (`fill::spoke_width`), or they'd go too.
+- At 0.25 mm or more there are no thinner necks to weigh, so the pour is cut once, not twice.
+- KiCad's `min_thickness` isn't read into it on import.
+- Saved as `Zone::neck`, drawing revision 14. Tests: `pour/tests.rs`, `tests/format.rs`.
+
+### 2026-12-31 — Pours: smoother edges, and no spokes to nowhere
+
+- A spoke that ends where the pour doesn't reach, as between two pads side by side, is left off when its pad has a better one (`fill::blocked`).
+- `pour/smooth.rs`: corners rounded to 0.3 mm, or 0.2 where the copper is too narrow, and the bumps between pads taken down. Only tips go, never what joins. `fill_board` (the screen, Gerbers, checks) has it; `fill_board_with` (routing) doesn't, as it takes time.
+- `rounding::pinches`: a neck left thinner than the least width where two rounded ends met is cut, but for one within 0.01 mm of it: 36Keys' two-layer board has a ground connection through one 0.091 mm wide.
+- Circles over 0.75 mm in radius have 64 sides to look at; still 32 while routing, as with 64 sizif128 ended 14 open, not 1.
+- Route eval, `quick`, 1,000 steps, 27 boards: no rules broken in either, open 167 → 164 with 14 more wanted, vias 2788 → 2805, length +0.5%, slivers 11 → 8, CPU +1%. Worse: sizif128 1 → 4 open (at 900 and 1,200 steps too; it was 4 before pours' corners were first rounded). A refill of 36Keys' two pours for the screen takes 0.23 s, from 0.03, away from the page's thread.
+
+### 2026-12-31 — Solid pours look as tracks do
+
+- Show: Solid paints a pour in its layer's track colour (`PourLook::Copper`, `render/pour.rs`), so it follows Copper (see-through or opaque), Others and the theme, with no edge line. The other three are as they were.
+
+### 2026-12-31 — Turning the board over and picking a layer work together
+
+- The layer worked on is in front from either side (`render/board.rs`, `coats`): its pours, tracks and its face's parts over all. (At first its pours were under the near face's tracks and parts, which then seemed to lie on a solid pour of the other face.) The marks round parts go with the last coat (`draw_part_marks`), so a pour doesn't hide them. A drawing layer brings its face. Through-hole pads come last (`Coat::ThroughPads`). Clicks follow (`board_placements_at`, `board_copper_at`, which took the bottom's tracks first).
+- **From below** keeps each layer's colour at first (`LayerLook::turn_colours`). `layer-look.txt` says `turn-colours` for the other; a file with neither word is from before, when turning over was how it started, and now keeps them.
+- View from Below works on the face looked at (`work_on_near_face`), but for inner layers and anything half drawn.
+- `pick_layer`, for every way to pick one: with a route going, `route_to_layer` drops a via at the last corner, as V does, unless a via or plated hole is there. Before, the whole unfinished track changed layer. V's via is now the board's `new_via`, not always 0.6 mm.
+- Toolbar: the layers are a button (`sheet_view/layer_menu.rs`), the board edge-on with the layer worked on thick and named. A click goes to the other of two layers, on letting go so that holding it doesn't drop a via; with more it opens a menu, as holding or a right-click does on any board. The menu scrolls, and opens at the layer worked on. It's in one group with View from Below (`toolbar_group`), first in the toolbar; the board's text button is with Route, Via and Pour. Page Up and Page Down pick the top and bottom.
+- No saved field. Tests: `render/board.rs`, `layer_look.rs`, `edit_tests.rs` (`turning_the_board_over_works_on_the_face_looked_at`, `a_layer_picked_while_routing_is_reached_by_one_via`, `the_layer_button_switches_two_layers_and_lists_more`, `the_layer_button_takes_the_mouse`), `layer_menu.rs`.
+- The toolbar's Layers and PCB Settings buttons are gone: both only opened the Layers activity, as **La** does. A saved toolbar layout that names them skips them.
+- The folded Layers card's dots go under its title, wrapping, when there are more than nine (`layers_panel.rs`, `DOTS_BESIDE`). On one line they ran over the title and off the card with many layers.
+
+### 2026-12-31 — Gold pads again
+
+- In eCad's theme a surface pad's bare copper is gold (`BoardColours::exposed`, `BoardToSheet::layer_pad` and `pad_copper`), as it was before the themes. Only on the face in front, as `coats` has it (`front_layer`), so the other face's pads can be told apart; and not where the solder mask covers it (`Pad::no_mask`) or when its layer is in grey. The other themes have none.
+- No saved field. Tests: `render/board.rs` (`bare_pads_on_the_face_in_front_are_gold`).
+
+### 2027-01-01 — Clicking through everything on the board
+
+- Clicking again in one place picks the next thing there, whatever it is: drafts, texts, vias, tracks, footprints, the board's edge, pours, keep-outs, then round again (`sheet_view/click_through.rs`: `BoardPick`, `board_stack_at`, `board_next_under`, `pick_on_board`). Before, only footprints and one via took turns, so a keep-out under a part couldn't be picked.
+- It moves on when the button is let go without a drag (`board_press_was_click`). A piece of a track is picked before going on from the track. A footprint clicked through to is what a drag moves, not a track over it.
+- `board_copper_at`, `board_text_at`, `pour_at` and `keepout_at` have forms that give all there (`board_coppers_at`, `board_texts_at`, `pours_at`, `keepouts_at`).
+- No saved field. Tests: `edit_tests.rs` (`clicking_again_goes_through_everything_there`, `a_part_clicked_through_to_is_dragged`, `a_second_click_picks_the_via_in_a_pad`).
+
+### 2027-01-01 — Any angle with arcs
+
+- A fourth track style, `Style::Arcs`: the shortest way at any angle, its bends arcs. Picked in **Track angles** (`engine_row.rs`, `Icon::AngleArcs`) or for a class in the Rules card.
+- The arcs are the finish that rounded corners are (`corners::for_board`), for nets in this style whatever the board's Corners say (`NetLimits::arcs`), up to `SWEEP` (20) widths in radius against 3. The saved points stay sharp corners. An arc is widened from the corner until it's not clear, so it can't pass the far side of a small pad. Without Corners on, tracks aren't squared to their pads.
+- A tight path bends right at the copper it goes round, so there was no room for its arcs. `band/arcs.rs` makes close bends that turn the same way one, and moves a bend out as far as its arc needs, 2 widths at most. A bend with room for an arc of 8 widths is left, so laying it again doesn't move it further.
+- Measured on 36 boards (the examples and 36Keys-2-layer), each connection once: any angle 201 open, 776 vias, 25,777 mm; arcs 186, 766, 25,928. The middle board's typical arc is 8.2 widths, from 4.0 for tight paths only rounded.
+- Route at 300 steps on 8 of them: all routed and no rules broken in either style. Lengths and vias are close, but 36Keys-2-layer has 99 vias, not 79, and 12% more track, in twice the time.
+- The other styles are as they were: Route on `quick`, 200 steps, 27 boards, gives the same connections, lengths and vias on every board as `bef5511`.
+- Seen, not changed: a track narrow all the way between two tight pads may be 6 mm (`neck::narrow_all_the_way`), but Design Check allows 3 (`BoardCopper::is_pad_end`), so it warns of it, in any style.
+- Drawing revision 15; an app from before can't open a drawing that uses it. Tests: `band/tests.rs`, `corners.rs`, `tests/corners.rs`, `tests/format.rs`.

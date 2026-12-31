@@ -114,6 +114,26 @@ fn the_gerbers_have_an_arc_for_each_bend() {
 }
 
 #[test]
+fn a_net_drawn_with_arcs_has_them_in_the_gerbers_and_the_pour_goes_round() {
+    let (mut drawing, footprints) = board(false);
+    ecad_core::rules::set_board_style(&mut drawing, ecad_core::band::Style::Arcs);
+    let files = manufacturing(&drawing, &footprints, "t").unwrap().files;
+    let copper = files.iter().find(|(n, _)| n == "t-F_Cu.gbr").unwrap();
+    let arc = |l: &&str| l.contains('I') && l.ends_with("D01*");
+    assert_eq!(copper.1.lines().filter(arc).count(), 3);
+    // Wider than rounded corners', so the net is shorter.
+    let long = |drawing: &Drawing| {
+        let derived = derived(drawing, &footprints);
+        path_length(&derived.made().unwrap().tracks[0].points)
+    };
+    assert!(long(&drawing) < long(&board(true).0) - 1.0);
+    let fills = ecad_core::pour::fill_board(&drawing, &footprints);
+    let report = ecad_core::checks::run(&drawing, &footprints, Some(&fills));
+    let too_near = report.open.iter().filter(|i| i.message.contains("mm from"));
+    assert_eq!(too_near.count(), 0);
+}
+
+#[test]
 fn a_pour_keeps_its_gap_from_the_arcs() {
     let (drawing, footprints) = board(true);
     let derived = derived(&drawing, &footprints);

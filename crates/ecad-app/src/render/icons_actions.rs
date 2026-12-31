@@ -234,18 +234,6 @@ pub(crate) fn action_shape(
                 icon_line(stroke, sp, (4.0, 3.5), (20.0, 20.5));
             }
         }
-        Icon::Layers => {
-            // Three sheets stacked, seen at an angle: the top one whole, the
-            // two below showing their front edges.
-            icon_poly(
-                stroke,
-                sp,
-                &[(12.0, 20.5), (21.0, 16.0), (12.0, 11.5), (3.0, 16.0)],
-                true,
-            );
-            icon_poly(stroke, sp, &[(3.0, 12.0), (12.0, 7.5), (21.0, 12.0)], false);
-            icon_poly(stroke, sp, &[(3.0, 8.0), (12.0, 3.5), (21.0, 8.0)], false);
-        }
         Icon::CornersRound | Icon::CornersSharp => {
             // A track as wide as copper, both edges drawn, along from the
             // left and up: round the bend, or square at it.
@@ -337,6 +325,24 @@ pub(crate) fn action_shape(
             let (a, b) = (way[0], way[way.len() - 1]);
             icon_dot(fill, sp.pt(a.0, a.1), 2.2 * sp_scale(sp));
             icon_dot(fill, sp.pt(b.0, b.1), 2.2 * sp_scale(sp));
+        }
+        Icon::AngleArcs => {
+            // Two straight pieces and a curve that runs from one to the
+            // other, bent towards where they'd meet.
+            let (from, corner, to) = ((7.1_f32, 5.8_f32), (14.0, 7.0), (15.1, 13.9));
+            let mut way = vec![(3.0, 5.0)];
+            way.extend((0..=8).map(|k| {
+                let t = k as f32 / 8.0;
+                let (a, b, c) = ((1.0 - t) * (1.0 - t), 2.0 * t * (1.0 - t), t * t);
+                (
+                    a * from.0 + b * corner.0 + c * to.0,
+                    a * from.1 + b * corner.1 + c * to.1,
+                )
+            }));
+            way.push((16.0, 20.0));
+            icon_poly(stroke, sp, &way, false);
+            icon_dot(fill, sp.pt(3.0, 5.0), 2.2 * sp_scale(sp));
+            icon_dot(fill, sp.pt(16.0, 20.0), 2.2 * sp_scale(sp));
         }
         Icon::PushAside | Icon::PushNot => {
             // An arrow from the left at an upright track, which gives way
@@ -707,12 +713,6 @@ pub(crate) fn action_shape(
             );
             for x in [10.5, 13.5] {
                 icon_line(stroke, sp, (x, 6.5), (x, 15.0));
-            }
-        }
-        Icon::Settings => {
-            for (y, knob) in [(17.0, 15.0), (12.0, 8.0), (7.0, 13.0)] {
-                icon_line(stroke, sp, (3.5, y), (20.5, y));
-                icon_dot(fill, sp.pt(knob, y), 2.6 * sp_scale(sp));
             }
         }
         _ => {}

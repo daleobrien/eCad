@@ -79,18 +79,15 @@ impl SheetView {
         cx.notify();
     }
 
-    /// The keep-out at `bp`: the smallest there, if several overlap.
-    pub(crate) fn keepout_at(&self, bp: Pt) -> Option<Uuid> {
-        let board = self.board_ref()?;
-        board
-            .keepouts
-            .iter()
-            .filter(|k| k.contains(bp))
-            .min_by(|a, b| {
-                let area = |k: &Keepout| k.bounds().w * k.bounds().h;
-                area(a).total_cmp(&area(b))
-            })
-            .map(|k| k.id)
+    /// The keep-outs at `bp`, the smallest first.
+    pub(crate) fn keepouts_at(&self, bp: Pt) -> Vec<Uuid> {
+        let Some(board) = self.board_ref() else {
+            return Vec::new();
+        };
+        let mut found: Vec<&Keepout> = board.keepouts.iter().filter(|k| k.contains(bp)).collect();
+        let area = |k: &Keepout| k.bounds().w * k.bounds().h;
+        found.sort_by(|a, b| area(a).total_cmp(&area(b)));
+        found.into_iter().map(|k| k.id).collect()
     }
 
     /// Change keep-out `id` with `change`, as one step to undo.

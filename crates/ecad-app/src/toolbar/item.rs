@@ -65,10 +65,6 @@ pub(crate) enum ToolbarItem {
     OtherSide,
     /// Delete the selected tracks and vias.
     DeleteCopper,
-    /// Show the board's settings in the inspector.
-    BoardSettings,
-    /// Show the Layers panel: which layers show, and which is worked on.
-    Layers,
     /// Look at the board from below (mirrored, bottom copper nearest).
     ViewFromBelow,
     /// Check the design's connections; the problems show in the inspector.
@@ -125,8 +121,6 @@ impl ToolbarItem {
             ToolbarItem::Layer,
             ToolbarItem::OtherSide,
             ToolbarItem::DeleteCopper,
-            ToolbarItem::BoardSettings,
-            ToolbarItem::Layers,
             ToolbarItem::ViewFromBelow,
             ToolbarItem::Check,
             ToolbarItem::BoardText,
@@ -180,8 +174,6 @@ impl ToolbarItem {
             ToolbarItem::Layer => "layer",
             ToolbarItem::OtherSide => "other-side",
             ToolbarItem::DeleteCopper => "delete-copper",
-            ToolbarItem::BoardSettings => "board-settings",
-            ToolbarItem::Layers => "layers",
             ToolbarItem::ViewFromBelow => "view-from-below",
             ToolbarItem::Check => "check",
             ToolbarItem::BoardText => "board-text",
@@ -225,8 +217,6 @@ impl ToolbarItem {
             ToolbarItem::Layer => "Copper Layer",
             ToolbarItem::OtherSide => "Other Side",
             ToolbarItem::DeleteCopper => "Delete Tracks and Vias",
-            ToolbarItem::BoardSettings => "PCB Settings",
-            ToolbarItem::Layers => "Layers",
             ToolbarItem::ViewFromBelow => "View from Below",
             ToolbarItem::Check => "Check Connections",
             ToolbarItem::SavePart => "Save Part…",
@@ -264,8 +254,6 @@ impl ToolbarItem {
             ToolbarItem::Pour => Icon::Pour,
             ToolbarItem::OtherSide => Icon::OtherSide,
             ToolbarItem::DeleteCopper => Icon::Trash,
-            ToolbarItem::BoardSettings => Icon::Settings,
-            ToolbarItem::Layers => Icon::Layers,
             ToolbarItem::ViewFromBelow => Icon::FromBelow,
             ToolbarItem::Check => Icon::Check,
             ToolbarItem::BoardText => Icon::Text,
@@ -306,8 +294,6 @@ impl ToolbarItem {
                 | ToolbarItem::Layer
                 | ToolbarItem::OtherSide
                 | ToolbarItem::DeleteCopper
-                | ToolbarItem::BoardSettings
-                | ToolbarItem::Layers
                 | ToolbarItem::ViewFromBelow
                 | ToolbarItem::BoardText
                 | ToolbarItem::DraftPad(_)

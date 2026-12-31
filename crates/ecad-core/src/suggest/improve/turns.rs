@@ -57,7 +57,7 @@ fn tidied(
 ) -> Option<Drawing> {
     let routes = board_of(drawing)?.routes.iter();
     let routes =
-        routes.filter(|r| r.style != Style::AnyAngle && r.tracks.iter().all(|t| may.contains(t)));
+        routes.filter(|r| !r.style.any_angle() && r.tracks.iter().all(|t| may.contains(t)));
     let ids: Vec<Uuid> = routes.map(|r| r.id).collect();
     let mut now: Option<Drawing> = None;
     for &change in changes {

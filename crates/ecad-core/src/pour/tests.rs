@@ -286,9 +286,17 @@ fn necked(wide: f64) -> Vec<(Track, Option<usize>)> {
 }
 
 fn pour_past(tracks: Vec<(Track, Option<usize>)>, right: Option<usize>) -> Fill {
+    pour_with(tracks, right, None)
+}
+
+/// [`pour_past`], with the pour's own least neck.
+fn pour_with(tracks: Vec<(Track, Option<usize>)>, right: Option<usize>, neck: Option<f64>) -> Fill {
     let mut pads = vec![pad("R1", 4.0, 4.0, 0), pad("R2", 10.0, 2.0, 1)];
     pads.extend(right.map(|net| pad("R3", 16.0, 16.0, net)));
-    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let b = board(vec![Zone {
+        neck,
+        ..Zone::new("GND", CopperLayer::Top)
+    }]);
     fill(&b, copper(pads, tracks, Vec::new()), vec![Some(0)]).remove(0)
 }
 
@@ -324,7 +332,7 @@ fn a_pours_corners_are_rounded_and_keep_the_gap() {
     let f = &fill(&b, copper(Vec::new(), Vec::new(), Vec::new()), vec![None])[0];
     let edge = limits().fab.edge;
     let from_corner = |off: f64| filled_at(f, edge + off, edge + off);
-    assert!(!from_corner(0.02) && from_corner(0.05));
+    assert!(!from_corner(0.07) && from_corner(0.1));
     // No corner turns by more than a step of the arc.
     let ring = &f.shapes[0][0];
     let n = ring.len();
@@ -405,4 +413,78 @@ fn a_scrap_at_one_pad_is_taken_out() {
     let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
     let f = &fill(&b, copper(pads, vec![fence], Vec::new()), vec![Some(0)])[0];
     assert!(f.shapes.is_empty() && f.islands >= 1, "{}", f.area);
+}
+
+#[test]
+fn a_pours_own_least_neck_is_kept_to() {
+    let joined = |wide: f64, neck: Option<f64>| {
+        let f = pour_with(necked(wide), Some(0), neck);
+        assert_eq!(filled_at(&f, 10.0, 10.0), f.shapes.len() == 1);
+        f.shapes.len() == 1
+    };
+    let track = limits().fab.track;
+    // One that joins the two sides goes when it's under the pour's own.
+    assert!(joined(0.2, None) && joined(0.2, Some(0.15)));
+    assert!(!joined(0.2, Some(0.22)) && !joined(0.2, Some(0.25)));
+    assert!(joined(0.6, Some(0.5)) && !joined(0.4, Some(0.5)));
+    // It's never let under the fab's.
+    assert!(!joined(track * 0.8, Some(track * 0.5)));
+}
+
+#[test]
+fn spokes_are_as_wide_as_the_least_neck() {
+    let past = 4.5 + GAP / 2.0;
+    let wide = |neck| {
+        let f = pour_with(Vec::new(), None, neck);
+        assert!(filled_at(&f, past, 4.1));
+        filled_at(&f, past, 4.23)
+    };
+    assert!(wide(Some(0.5)) && !wide(None));
+}
+
+#[test]
+fn a_spoke_into_a_gap_too_thin_to_fill_is_left_off() {
+    // +3V3 pads to each side, so near that all there's room for between is a
+    // neck: it joins above and below, not at its sides.
+    let side = |name: &str, x: f64| pad(name, x, 10.0, 1);
+    let apart = 1.0 + 2.0 * GAP + 0.18;
+    let pads = vec![
+        pad("R1", 10.0, 10.0, 0),
+        side("R2", 10.0 - apart),
+        side("R3", 10.0 + apart),
+    ];
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let f = &fill(&b, copper(pads, Vec::new(), Vec::new()), vec![Some(0)])[0];
+    let past = 0.5 + GAP / 2.0;
+    for (x, y, joined) in [
+        (past, 0.0, false),
+        (-past, 0.0, false),
+        (0.0, past, true),
+        (0.0, -past, true),
+    ] {
+        assert_eq!(filled_at(f, 10.0 + x, 10.0 + y), joined, "at {x}, {y}");
+    }
+}
+
+#[test]
+fn the_end_of_an_arm_is_left_whole() {
+    // An arm 0.5 wide, between two tracks and ending at a third.
+    let off = 0.1 + GAP + 0.25;
+    let line = |from: (f64, f64), to: (f64, f64)| {
+        let points = vec![Pt::new(from.0, from.1), Pt::new(to.0, to.1)];
+        (Track::new(CopperLayer::Top, 0.2, points), Some(1))
+    };
+    let tracks = vec![
+        line((2.0, 10.0 + off), (12.0, 10.0 + off)),
+        line((2.0, 10.0 - off), (12.0, 10.0 - off)),
+        line((2.0, 10.0 - off), (2.0, 10.0 + off)),
+    ];
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let f = &fill(&b, copper(Vec::new(), tracks, Vec::new()), vec![None])[0];
+    let end = |y: f64| {
+        let reach = (0..400).map(|i| 2.1 + f64::from(i) * 0.005);
+        reach.into_iter().find(|&x| filled_at(f, x, y)).unwrap()
+    };
+    // Its middle comes out as far as any of it.
+    assert!(end(10.0) <= end(9.9) + 0.006 && end(10.0) <= end(10.1) + 0.006);
 }

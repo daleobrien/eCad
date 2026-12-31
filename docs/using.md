@@ -28,9 +28,10 @@ One row along the top, as in the Swift app. There are two layouts: the
   **Not Connected** (`no-connect`);
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
-- PCB: **Route**, **Via** (place vias; while routing, drop one), **Pour**, the **copper layer** for new
-  tracks, the footprint pad and drawing tools, **Rotate**, **Other Side**,
-  **Delete** tracks and vias, **Layers** (`layers`) and **PCB Settings**.
+- PCB: the **copper layer** for new tracks with **View from Below**; **Route**, **Via** (place vias; while routing, drop one),
+  **Pour**, **text** on the board; the footprint pad and drawing tools, **Rotate**, **Other Side**
+  and **Delete** tracks and vias. The layers and the board's settings are in the Layers
+  activity (**La**).
 
 At the right end, a **focus chip** shows which layout you have: `(Board: Top)`
 with the active layer, or `(Schematic)`. Click it to switch by hand; going back
@@ -1120,9 +1121,13 @@ A page can hold a board, drawn as a tinted panel on the sheet; drag any blank
 part of the panel to move it, and use the PCB details to change its scale,
 size and number of copper layers: 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28 or
 32, picked with **‹ ›**. Only counts that keep every track and copper fill on
-a layer are offered. The toolbar's layer chooser shows up to six layers side
-by side (inner layers by number); with more it becomes **‹ layer ›** buttons.
-**L** still steps through the layers, and a via swaps to the layer at the same
+a layer are offered. The toolbar's layer button is a small picture of the
+board edge-on, with the layer you're working on thick and named; it turns over
+with **View from Below**. With two layers, a click goes to the other one; with
+more, it opens a list of them. Hold the button, or right-click it, for the list
+on any board (the mark in its corner stands for it), and let go over a layer or
+click it. **Page Up** picks the top and
+**Page Down** the bottom; while routing, **L** steps through the layers. A via swaps to the layer at the same
 depth from the other side.
 
 To put the board on another sheet, **right-click** that sheet's tab and choose
@@ -1138,18 +1143,21 @@ layers, a bigger board, drills under 0.3 mm, tracks under 0.127 mm, blind
 or buried vias, thicker copper), what two layers more would be, and, from
 four layers, two fewer if it still routes. It isn't a quote: check the fab's prices before ordering.
 
-Every choice in eCad — the layer chooser, a track's layer, a footprint's
+Every choice in eCad — a track's layer, a footprint's
 side, line style, fill, net symbol, a part's labels and pin names and the
 layer count — uses
 the same control: a grey strip with the chosen option raised in white.
 
-- **View from Below** (beside PCB Settings in the PCB toolbar) shows the board
+- **View from Below** (beside the layer button in the PCB toolbar) shows the board
   as seen from underneath: mirrored left to right, with the bottom copper
   nearest. The view moves with it, so the part of the board you were looking
   at stays in the middle. Everything still works the same way; press it again
-  to look from above. It only changes the view, not the board. The colours
-  turn over with it, so the face you're looking at is always red;
-  **From below** in the View card has each layer keep its own instead.
+  to look from above. It only changes the view, not the board. You work on
+  the face you're looking at: Top becomes Bottom, and a drawing layer the same
+  one of the other face. A layer inside the board stays, and so does the layer
+  of a route, pour or shape you're half way through. Picking a layer never
+  turns the board over. Each layer keeps its colour; **From below** in the
+  View card has them turn over with the board instead.
 - Silkscreen goes under the pads the solder mask leaves bare, any part's, as
   it isn't printed on them. The Gerbers leave a small gap round them too, which isn't shown here.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
@@ -1162,15 +1170,15 @@ the same control: a grey strip with the chosen option raised in white.
   board's edge. It's printed in the same place. Text on the bottom face reads backwards from above, as it's made,
   and the right way round when you look from below. Each footprint's **Fab** outline, **Courtyard** and **Notes** (user
   layers) are off until you show them in the Layers card (below).
-- **Layers** is an activity (its **La** button in the activity bar); the **Layers**
-  button beside PCB Settings in the PCB toolbar opens it in the left panel,
-  its Layers card unfolded (or folds that again). It has three cards, and
+- **Layers** is an activity: its **La** button in the activity bar opens it in
+  the left panel. It has three cards, and
   each folds away with a click on its name: **View**, how the layers are
   drawn; **Layers**, which show and which you're working on; and **Board**,
   what's set once for the board. Rest the pointer on a picture to see what
   it does.
 - The **Layers** card, folded, names the layer you're working on
-  and has a coloured dot for each layer that shows (a hidden layer has none);
+  and has a coloured dot for each layer that shows (a hidden layer has none),
+  under its name when there are many;
   click a dot to work on that layer. Unfolded it lists
   the board's layers in four groups — **Front** (top copper, then the front's
   silkscreen, courtyard, fab and notes), **Inner** (the inner copper, if any),
@@ -1179,10 +1187,13 @@ the same control: a grey strip with the chosen option raised in white.
   away; its eye hides or shows all of its layers at once.
   - Each layer has its colour and an eye. Click a layer to work on it: new
     tracks go on a copper layer, new footprint drawing on a drawing layer
-    (the same choice as the toolbar's copper chooser, **L**, and the drawing
-    tools' layer and face). Its tracks and pads are drawn over the other
-    layers and every pour, though never over the tracks and parts of the face
-    you're looking at.
+    (the same choice as the toolbar's layer button, **L**, and the drawing
+    tools' layer and face). It's drawn in front, from either side: its
+    pours, tracks and pads over all the other layers', so solid, opaque pours
+    hide what's under them just as they do from its own side. A click picks
+    what's in front first. Through-hole pads and vias are always on top. With
+    a route going, picking another copper layer takes the route there by a via
+    at its last corner.
   - An eye hides or shows its layer; **⌥-click** an eye to show only that
     layer (the Board group stays), and ⌥-click it again to put back what
     showed before.
@@ -1201,9 +1212,9 @@ the same control: a grey strip with the chosen option raised in white.
     under it show, or opaque, the nearest copper hiding what's under it, as
     on a real board. It's a setting of eCad's, kept for every drawing
     (`layer-look.txt` in the state folder); Cmd-K has it too.
-  - **From below** sets the colours when you look from below: they turn over
-    with the board (at first), so the nearest copper is always red, or each
-    layer keeps its own, so the back is blue from either side. It's kept as
+  - **From below** sets the colours when you look from below: each layer
+    keeps its own (at first), so the back is blue from either side, or they
+    turn over with the board, so the nearest copper is always red. It's kept as
     Copper is, and is in Cmd-K as *Keep Layer Colours when Flipped*.
 - **Colours**, in the View card, names the board's colour theme. Click it
   for the others; pointing at one shows what it's like, on a small board with pads, tracks and silkscreen on
@@ -1218,7 +1229,11 @@ the same control: a grey strip with the chosen option raised in white.
     the board is dark; inner layers are, from the front, green, violet,
     orange, teal, pink and olive, then those again; and what goes through the
     board, through-hole pads and vias, is gold.
-  - Pads take their layer's colour. Pours lie under their layer's tracks and
+  - In eCad's own, surface pads are gold too where the solder mask leaves
+    their copper bare, on the face in front: the one you're working on, or the
+    one you're looking at while you work on an inner layer. The other face's
+    pads, and any the mask covers, take their layer's colour, as all surface
+    pads do in the other themes. Pours lie under their layer's tracks and
     pads and the silkscreen; eCad's are a darker shade of their layer's
     colour. The back's silkscreen has a colour of its own in most themes.
   - Yellow marks a step refused or a crossing, and pink a keep-out area.
@@ -1260,11 +1275,16 @@ the same control: a grey strip with the chosen option raised in white.
   first click picks the one on the side you're looking at, or on the active
   layer's side when the other layers are dimmed, grey or hidden. On one side,
   the smaller part goes first, unless you click on the other's pad.
-  Click again in the same place for the next one underneath, and so on round
-  to the first; a click elsewhere on the selected part keeps it, so you can
-  pick its pads in turn. The outline under the pointer shows which one a click picks.
+  The outline under the pointer shows which one a click picks.
   Dragging moves the selected part, even when it's underneath, and
   **shift/⌘-click** adds the top one to it.
+- **Clicking through.** Click again in the same place for the next thing
+  underneath, whatever it is: a part, a via or track, a text, the board's
+  edge, a pour or a keep-out area. After the last comes the first again. So
+  to pick a keep-out under a part, keep clicking there until its card shows.
+  A track you drew by hand takes two clicks: the second picks the piece of it
+  there. A click elsewhere on the selected part keeps it, so you can pick its
+  pads in turn, and a drag never goes on to the next thing.
 - Clicking on a pad also picks the pad. Its net lights up: a cyan ring round
   every pad on the net (bolder on the one picked) and a glow along the tracks
   and vias joined to them on the board, and the net's wires, labels and pins
@@ -1334,12 +1354,15 @@ the same control: a grey strip with the chosen option raised in white.
   tracks weren't there, and accepting the new way takes the old track away.
 - **Route** in the PCB toolbar (or **Route Tracks** in ⌘K) starts the
   router: click to drop corners (they run straight then at 45°), **L**
-  switches layer, **V** drops a via and switches layer, **Tab** lays the
+  goes on to the next layer, **V** to the other side, **Tab** lays the
   new router's way to the next pad (below), **Enter** finishes,
   **Backspace** removes the last corner and **Esc** stops. Tracks snap to
   pads, track corners and vias, and anywhere along a track. A route started
   on a track that comes back onto the same track finishes there, and
   replaces the stretch of the old track between its ends (re-routing).
+  Changing layer any way (**L**, **V**, **Page Up**, **Page Down**, the
+  toolbar or the Layers card) finishes the track at its last corner and drops
+  a via there, unless a via or through-hole pad is there already.
 - **Teardrops.** **Teardrops** in the Board card, under Layers (on: a track flaring
   into a via; off: a track meeting it squarely) adds a wedge of
   copper where each track meets a pad or via of its net, widening from the
@@ -1474,10 +1497,11 @@ the same control: a grey strip with the chosen option raised in white.
   other net's copper grown by the gap between the nets, and less room round
   pours of higher priority. Its own
   net's pads join it by four **thermal spokes** (one with something in its
-  way is left off). Sharp corners are rounded, and places narrower than
+  way, or that would end where the pour doesn't reach, is left off). Corners
+  are rounded, up to 0.3 mm where there's room, and places narrower than
   0.25 mm are left empty, but for one the fab can still make that joins two
   parts of the pour or is all that reaches a pad, track or via; one thinner
-  than the fab's narrowest track always goes. Then dead copper (**islands**:
+  than the fab's narrowest track goes (0.01 mm under is let be). Then dead copper (**islands**:
   pieces that reach none of their net, or only vias and tracks that lead to
   none of its pads, and scraps under 1 mm² at a single pad) is taken out. Pours refill by
   themselves in the background whenever the board changes; until the new
@@ -1487,11 +1511,12 @@ the same control: a grey strip with the chosen option raised in white.
   copper: pads, tracks and vias its fill reaches are joined, so connections
   made through a pour drop out of the ratsnest and Design Check.
 - The **Pours** activity has these cards:
-  - **View**: **Show** sets how strongly pours are filled on screen:
-    **Solid**, **See-through** (at first), **Faint** or **Hatched** (barely
+  - **View**: **Show** sets how pours are filled on screen: **Solid** (just
+    as tracks are, see-through or opaque by the Layers activity's
+    **Copper**), **See-through** (at first), **Faint** or **Hatched** (barely
     filled and lined across, falling to the right so it isn't taken for a
-    keep-out, and what's beneath shows through). Each fill also has a thin
-    edge, so even a faint pour reads.
+    keep-out, and what's beneath shows through). All but Solid also have a
+    thin edge, so even a faint pour reads.
   - **Actions**: **+** adds a pour over the whole board. The hatched outline
     draws one of its own shape, as the **Pour** tool in the PCB toolbar
     does: click its corners (on the 0.5 mm grid, or 0.1 mm with Option),
@@ -1509,7 +1534,10 @@ the same control: a grey strip with the chosen option raised in white.
     its **Layer**; **Priority** (empty follows the net's kind: signal fills
     first, then power, then ground, which fills round the others); **Gap**
     (empty follows the nets' rules; a value only ever widens it); the
-    **Spokes**' width; whether **Islands** are removed or kept; and **Stitch
+    **Spokes**' width; **Min neck**, the narrowest the fill may be (empty is
+    the fab's narrowest track; anything thinner is taken out even where it
+    joins two parts, which may open a connection, and spokes are at least
+    this wide); whether **Islands** are removed or kept; and **Stitch
     every**, how far apart stitching vias go. At its foot are the pour's
     shape, the area it fills and the islands removed.
 - **Stitching vias** join a pour to its net's pours on other layers.
@@ -1524,7 +1552,8 @@ the same control: a grey strip with the chosen option raised in white.
   Keep-out Area** draws one the way the Pour tool draws a pour (click
   its corners, then the first again or double-click; **Esc** stops). It
   shows hatched in pink. A new one is on every layer and keeps everything
-  out; click inside one (where nothing else is) to pick it, and its
+  out; click inside one to pick it (again in the same place, if something
+  else is there, until it's reached), and its
   **Keep-out** card sets its **Name**, its **Layer** (**All**, or one copper
   layer: for parts, the top or bottom layer means parts on that side), and
   for each of **Tracks**, **Vias**, **Pours** and **Parts** whether it
@@ -1637,12 +1666,13 @@ the same control: a grey strip with the chosen option raised in white.
   as it was, and the note says why. It changes layer by vias where that's
   shorter than going round. Its tracks follow the net's width, and its
   style comes from the net's class: each class in the **Rules** card has a
-  **90°**/**45°**/**Any** switch (click for the next; bold when set on the class,
+  **90°**/**45°**/**Any**/**Arcs** switch (click for the next; bold when set on the class,
   plain when it follows its base), and a **narrows**/**full width** one
   (below). **Track angles**, in the **Route** activity's
   **Options** card, sets every class at once: 0/90° (a track in level and
-  upright pieces), 0/45/90° (45° pieces too) or any angle (a slanting
-  track); none is lit when the classes differ. At 0/45/90° every piece is
+  upright pieces), 0/45/90° (45° pieces too), any angle (a slanting
+  track) or any angle with arcs (the same, with a curve at each bend, see
+  [below](#arcs)); none is lit when the classes differ. At 0/45/90° every piece is
   level, upright or 45°: where no two-piece bend gets round the copper in the
   way, the track steps along in shorter ones. At 0/90° nothing the router
   lays ever slants: a connection with no way in level and upright pieces is
@@ -1653,6 +1683,19 @@ the same control: a grey strip with the chosen option raised in white.
   each pad, via and track they go, so they can follow their parts when
   they move; tidying leaves them as laid. Change one of its tracks or vias
   by hand and it becomes an ordinary track.
+- <a id="arcs"></a>**Any angle with arcs.** Tracks take the shortest way at any
+  angle, and each bend is an arc, up to twenty times the track's width in
+  radius. Bends close together, as round a pad's corners, are made one where
+  there's room, and a bend hard by a pad is moved out a little so its arc can go
+  round. Where room is tight the arc is tighter, and a bend stays sharp where
+  none fits or where a pad, via or another track of its net joins it. Arcs are
+  true arcs in the Gerbers, and pours, Design Check and lengths go by them. Every
+  track of a net in this style has them, those you draw yourself too, whatever
+  **Corners** in the Board card says. Tracks laid in another style get arcs as
+  soon as you pick this one, but tighter ones: clear them and **Route** again for
+  wide curves. Pick another style and they're drawn sharp again. While you draw
+  a track, and in suggestions not yet laid, the bends still show sharp. An
+  older eCad can't open a drawing that uses this style.
 - <a id="narrow-ends"></a>**Narrow ends.** A pad can be too tight for its
   net's track width: a 0.5 mm track doesn't leave a 0.5 mm pitch pin
   without touching the next one. Where a connection has no way at its
@@ -2210,7 +2253,8 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 | W | Wire mode (schematic), or stop routing in the PCB |
 | B | Bus mode (schematic) |
 | Tab | While routing in the PCB, lay the new router's way to the next pad |
-| R / F / L | Rotate / Flip / Fill |
+| R / F / L | Rotate / Flip / Fill (while routing, L is the next layer) |
+| Page Up / Page Down | Work on the top / bottom copper |
 | ← ↑ → ↓ (⌥) | Nudge (fine) |
 | Delete / Backspace | Delete selection / last wire corner |
 | = / − / 0 | Zoom in / out / fit |

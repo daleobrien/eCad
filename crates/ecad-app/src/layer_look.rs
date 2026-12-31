@@ -13,7 +13,9 @@ const CHOSEN_FILE: &str = "layer-look.txt";
 
 const OPAQUE: &str = "opaque";
 const SEE_THROUGH: &str = "see-through";
+/// What an older eCad wrote, and needs, for colours that don't turn over.
 const KEEP_COLOURS: &str = "keep-colours";
+const TURN_COLOURS: &str = "turn-colours";
 /// Before a theme's word.
 const THEME: &str = "theme ";
 
@@ -22,14 +24,14 @@ const THEME: &str = "theme ";
 pub(crate) struct LayerLook {
     /// Tracks and pads are opaque rather than see-through.
     pub opaque: bool,
-    /// A layer has the same colour from either side, rather than the face
-    /// looked at always having the front's.
-    pub keep_colours: bool,
+    /// The face looked at always has the front's colour, rather than each
+    /// layer the same one from either side.
+    pub turn_colours: bool,
     /// What the board is coloured in.
     pub theme: BoardTheme,
 }
 
-/// The look chosen: see-through, its colours turning over with the board,
+/// The look chosen: see-through, each layer its own colour from either side,
 /// unless the file says otherwise.
 pub(crate) fn chosen() -> LayerLook {
     let text = paths::state_dir()
@@ -52,10 +54,12 @@ pub(crate) fn remember(look: LayerLook) {
 /// one an older eCad reads.
 fn written(look: LayerLook) -> String {
     let mut text = format!("{}\n", if look.opaque { OPAQUE } else { SEE_THROUGH });
-    if look.keep_colours {
-        text.push_str(KEEP_COLOURS);
-        text.push('\n');
-    }
+    text.push_str(if look.turn_colours {
+        TURN_COLOURS
+    } else {
+        KEEP_COLOURS
+    });
+    text.push('\n');
     if look.theme != BoardTheme::default() {
         text.push_str(&format!("{THEME}{}\n", look.theme.word()));
     }
@@ -69,7 +73,7 @@ fn parse(text: &str) -> LayerLook {
     };
     LayerLook {
         opaque: says(text.lines().next(), OPAQUE),
-        keep_colours: text.lines().skip(1).any(|l| says(Some(l), KEEP_COLOURS)),
+        turn_colours: text.lines().skip(1).any(|l| says(Some(l), TURN_COLOURS)),
         theme: text
             .lines()
             .skip(1)
@@ -89,8 +93,9 @@ mod tests {
         }
         assert!(parse("opaque\n").opaque);
         assert!(parse(" Opaque \nmore").opaque);
-        // As an older eCad wrote it: colours turn over.
-        assert!(!parse("opaque\n").keep_colours);
+        // As an older eCad wrote it, with a word or none: colours are kept.
+        assert!(!parse("opaque\n").turn_colours);
+        assert!(!parse("opaque\nkeep-colours\n").turn_colours);
         // A theme this eCad doesn't have.
         assert_eq!(parse("see-through\ntheme neon\n"), LayerLook::default());
     }
@@ -98,11 +103,11 @@ mod tests {
     #[test]
     fn choices_read_back_as_written() {
         for opaque in [false, true] {
-            for keep_colours in [false, true] {
+            for turn_colours in [false, true] {
                 for theme in BoardTheme::ALL {
                     let look = LayerLook {
                         opaque,
-                        keep_colours,
+                        turn_colours,
                         theme,
                     };
                     assert_eq!(parse(&written(look)), look);

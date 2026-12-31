@@ -430,6 +430,7 @@ pub(crate) enum PourField {
     Priority,
     Gap,
     Spoke,
+    Neck,
 }
 
 impl PourField {
@@ -440,6 +441,7 @@ impl PourField {
             Self::Priority => "pour-priority",
             Self::Gap => "pour-gap",
             Self::Spoke => "pour-spoke",
+            Self::Neck => "pour-neck",
         }
     }
 
@@ -459,7 +461,13 @@ impl PourField {
             ),
             Self::Spoke => (
                 "Spokes",
-                "How wide the four thermal spokes are that join its net's pads to it.",
+                "How wide the four thermal spokes are that join its net's pads to it. \
+                 They're never thinner than Min neck.",
+            ),
+            Self::Neck => (
+                "Min neck",
+                "The narrowest the fill may be: anything thinner is taken out, even where \
+                 it joins two parts. Empty is the fab's narrowest track.",
             ),
         }
     }

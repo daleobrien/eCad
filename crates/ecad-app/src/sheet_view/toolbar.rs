@@ -3,7 +3,6 @@
 //! layer drawn as controls.
 
 use super::help::help_tip;
-use super::segmented::{chooser, layer_choices};
 use super::*;
 use crate::focus::chip_text;
 use crate::settings::ui::{
@@ -35,6 +34,8 @@ pub(crate) enum ToolbarPopup {
     Colour,
     /// The kinds of text the Aa button places (`text_menu.rs`).
     TextShape,
+    /// The copper layers (`layer_menu.rs`).
+    Layer,
 }
 
 /// The colours offered by the colour well.
@@ -139,13 +140,15 @@ impl SheetView {
         row.child(right).into_any_element()
     }
 
-    /// Neighbouring buttons share a rounded pill; controls stand on their own.
+    /// Neighbouring buttons share a rounded pill, the layer button with them;
+    /// other controls stand on their own.
     fn toolbar_group(&self, items: &[ToolbarItem], cx: &mut Context<Self>) -> AnyElement {
         let mut group = div().flex_none().flex().items_center().gap(px(6.0));
         let mut buttons: Vec<AnyElement> = Vec::new();
         for &item in items.iter().filter(|&&item| self.item_shown(item)) {
             match item.icon() {
                 Some(icon) => buttons.push(self.toolbar_button(item, icon, cx)),
+                None if item == ToolbarItem::Layer => buttons.push(self.layer_control(cx)),
                 None => {
                     if !buttons.is_empty() {
                         group = group.child(pill(std::mem::take(&mut buttons)));
@@ -254,7 +257,6 @@ impl SheetView {
             ToolbarItem::LineWidth => self.width_control(cx),
             ToolbarItem::LineStyle => self.style_control(cx),
             ToolbarItem::Colour => self.colour_control(cx),
-            ToolbarItem::Layer => self.layer_control(cx),
             _ => div().into_any_element(),
         }
     }
@@ -423,25 +425,6 @@ impl SheetView {
                 .into_any_element(),
         )
     }
-
-    /// The copper layer new tracks go on, in the shared chooser: side by side
-    /// for up to six layers, a stepper beyond.
-    fn layer_control(&self, cx: &mut Context<Self>) -> AnyElement {
-        let layers = self
-            .board_ref()
-            .map(|board| board.layers())
-            .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
-        chooser(
-            cx,
-            "route-layer",
-            layer_choices(&layers),
-            self.routing.layer,
-            |this, layer, _cx| {
-                this.set_active_layer(ecad_core::BoardLayer::Copper(layer));
-            },
-        )
-        .into_any_element()
-    }
 }
 
 /// A short horizontal line drawn in `style`, `width` pixels long.
@@ -474,7 +457,7 @@ pub(crate) fn style_sample(style: LineStyle, width: f32) -> impl IntoElement {
 }
 
 /// A small triangle in a button's bottom right corner: it has a menu.
-fn menu_mark() -> impl IntoElement {
+pub(super) fn menu_mark() -> impl IntoElement {
     let color: Rgba = rgb(INK);
     canvas(
         move |_bounds, _window, _cx| (),

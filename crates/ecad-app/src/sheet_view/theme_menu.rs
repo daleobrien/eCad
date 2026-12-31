@@ -12,7 +12,6 @@ use crate::board_theme::BoardTheme;
 use crate::layer_look::LayerLook;
 use crate::render::{paint_sheet_sample, paint_theme_sample, CopperLook, SAMPLE_SHAPE};
 use crate::sheet_theme::{self, SheetTheme};
-use crate::sheet_view::pours::PourShade;
 
 /// The themes' names, and the info panel's picture, in pixels.
 const NAMES_W: f32 = 100.0;
@@ -91,10 +90,7 @@ impl Theme for BoardTheme {
             opaque: view.layer_look.opaque,
             theme: self,
         };
-        let pours = (
-            view.pour_shade.strength(false),
-            view.pour_shade == PourShade::Hatched,
-        );
+        let pours = view.pour_shade.look(false);
         Box::new(move |bounds, window, cx| paint_theme_sample(look, pours, bounds, window, cx))
     }
 }

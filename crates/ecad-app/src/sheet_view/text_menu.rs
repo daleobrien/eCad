@@ -10,7 +10,7 @@ use crate::text_shape::TextShape;
 use crate::toolbar::{ToolbarContext, ToolbarItem};
 
 /// How long the button is held before its menu opens.
-const HOLD: Duration = Duration::from_millis(350);
+pub(super) const HOLD: Duration = Duration::from_millis(350);
 
 impl SheetView {
     /// The button went down: take up the text tool, as a click does, and open

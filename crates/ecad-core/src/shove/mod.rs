@@ -755,7 +755,7 @@ impl Shove<'_> {
     /// hugged round the room ([`Shove::hug`]): only the stretch by the
     /// pusher moves, with as few corners as it can; pieces still not 45°
     /// (round a pusher that isn't) are drawn again at 45° where clear. An
-    /// any-angle track is taken tight, and one laid at 90° that and then
+    /// any-angle track is taken tight (with room for its arcs, if it has them), and one laid at 90° that and then
     /// drawn square.
     #[allow(clippy::too_many_arguments)]
     fn tidy(
@@ -812,7 +812,10 @@ impl Shove<'_> {
                 let tight = tighten(&self.work, start, (layer, half), stretch);
                 finish(&self.work, start, (layer, half), tight, Style::Square).0
             }
-            Style::AnyAngle => tighten(&self.work, start, (layer, half), stretch),
+            style @ (Style::AnyAngle | Style::Arcs) => {
+                let tight = tighten(&self.work, start, (layer, half), stretch);
+                finish(&self.work, start, (layer, half), tight, style).0
+            }
         };
         let mut out: Vec<Pt> = walked[..lo].to_vec();
         out.extend(tidy);

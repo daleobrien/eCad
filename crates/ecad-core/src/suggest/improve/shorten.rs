@@ -149,7 +149,7 @@ fn shortest(route: &LaidRoute) -> f64 {
     let by = route.to - route.from;
     let (long, short) = (by.x.abs().max(by.y.abs()), by.x.abs().min(by.y.abs()));
     match route.style {
-        Style::AnyAngle => route.from.distance(route.to),
+        Style::AnyAngle | Style::Arcs => route.from.distance(route.to),
         Style::Diagonal => long + (std::f64::consts::SQRT_2 - 1.0) * short,
         Style::Square => long + short,
     }

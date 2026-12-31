@@ -12,11 +12,13 @@ use std::path::Path;
 
 use ecad_core::connections::{Connections, End};
 use ecad_core::draft::{BoardDraft, DraftItem, PadKind};
+use ecad_core::keepout::Keepout;
 use ecad_core::laid::reflow_routes;
 use ecad_core::net_props::BaseClass;
 use ecad_core::{suggest, Board, BoardCopper, BoardPlacement, Track, Via};
 use gpui::{Entity, TestAppContext};
 
+use super::click_through::BoardPick;
 use super::net_edit::ClassPick;
 use super::*;
 
@@ -710,7 +712,7 @@ fn a_via_is_picked_and_deleted_with_its_track_selected(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
-    let (before, via, _) = with_via(G2, Pt::new(12.0, 2.0));
+    let (before, via, track) = with_via(G2, Pt::new(12.0, 2.0));
     let r2 = board_of(&before).placements[R2].id;
     let view = view(before.clone(), cx);
     assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
@@ -731,9 +733,91 @@ fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
     let after = drawing_of(&view, cx);
     assert!(board_of(&after).vias.is_empty());
     assert_eq!(board_of(&after).placements, board_of(&before).placements);
-    // With no via there, clicking again keeps the footprint.
+    // With no via there, clicking again goes on to the track.
     assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
-    assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
+    assert_eq!(click(&view, cx, G2), HashSet::from([track]));
+}
+
+/// Clicking at one place goes through what's there, in order, and round.
+#[gpui::test]
+fn clicking_again_goes_through_everything_there(cx: &mut TestAppContext) {
+    let (mut before, r1, r2) = stacked();
+    let board = board_in(&mut before);
+    let at = board.placements[R1].offset;
+    let around = |by: f64| {
+        let corners = [(-by, -by), (by, -by), (by, by), (-by, by)];
+        corners.map(|(x, y)| at + Pt::new(x, y)).to_vec()
+    };
+    let track = Track::new(CopperLayer::Top, 0.25, vec![at, at + Pt::new(6.0, 0.0)]);
+    let crossing = Track::new(CopperLayer::Bottom, 0.25, vec![at, at + Pt::new(5.0, 0.0)]);
+    let (large, small) = (Keepout::new(around(3.0)), Keepout::new(around(2.0)));
+    let here = at + Pt::new(0.2, 0.0);
+    let through = [
+        BoardPick::Item(track.id),
+        BoardPick::Item(crossing.id),
+        BoardPick::Item(r1),
+        BoardPick::Item(r2),
+        BoardPick::Keepout(small.id),
+        BoardPick::Keepout(large.id),
+    ];
+    board.tracks = vec![track, crossing];
+    board.keepouts = vec![large, small];
+    let view = view(before.clone(), cx);
+    view.update(cx, |view, _| {
+        assert_eq!(view.board_stack_at(here), through);
+        // Close in, so the tracks' corners are out of reach.
+        view.viewport.zoom = 100.0;
+    });
+    let picked = |cx: &mut TestAppContext| {
+        click(&view, cx, here);
+        view.update(cx, |view, _| view.board_picked())
+    };
+    for _ in 0..2 {
+        for (i, &pick) in through.iter().enumerate() {
+            assert_eq!(picked(cx), Some(pick));
+            // A track's piece is picked before going on from it.
+            if i < 2 {
+                view.update(cx, |view, _| assert!(view.picked_piece().is_none()));
+                assert_eq!(picked(cx), Some(pick));
+                view.update(cx, |view, _| assert!(view.picked_piece().is_some()));
+            }
+        }
+    }
+    // A click elsewhere starts again from the top.
+    let aside = here + Pt::new(0.5, 0.0);
+    click(&view, cx, aside);
+    view.update(cx, |view, _| {
+        assert_eq!(view.board_picked(), Some(through[0]))
+    });
+    assert_eq!(&drawing_of(&view, cx), &before);
+}
+
+/// A part clicked through to is what a drag from there moves, not the track
+/// over it, and dragging doesn't go on to the next thing.
+#[gpui::test]
+fn a_part_clicked_through_to_is_dragged(cx: &mut TestAppContext) {
+    let (mut before, r1, _) = stacked();
+    let board = board_in(&mut before);
+    let at = board.placements[R1].offset;
+    let track = Track::new(CopperLayer::Top, 0.25, vec![at, at + Pt::new(6.0, 0.0)]);
+    let tracks = vec![track];
+    board.tracks = tracks.clone();
+    let view = view(before, cx);
+    let here = at + Pt::new(0.2, 0.0);
+    click(&view, cx, here);
+    view.update(cx, |view, _| view.pcb.selection = HashSet::from([r1]));
+    view.update(cx, |view, cx| {
+        let sheet = on_sheet(view, here);
+        view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
+    });
+    drag_to(&view, cx, here + Pt::new(2.0, 0.0));
+    view.update(cx, |view, cx| {
+        view.board_mouse_up(cx);
+        assert_eq!(view.pcb.selection, HashSet::from([r1]));
+        let board = view.board_ref().unwrap();
+        assert!(board.placements[R1].offset.x > at.x);
+        assert_eq!(board.tracks, tracks);
+    });
 }
 
 /// Route from `points[0]` on the top, its corners as given.
@@ -800,8 +884,10 @@ fn the_side_that_stands_out_is_picked_first(cx: &mut TestAppContext) {
     let at = board_of(&before).placements[R1].offset;
     view.update(cx, |view, _| {
         let order = |view: &SheetView| view.board_placements_at(at);
-        view.set_active_layer(BoardLayer::Copper(CopperLayer::Bottom));
         assert_eq!(order(view), [top, bottom]);
+        // The face worked on is in front.
+        view.set_active_layer(BoardLayer::Copper(CopperLayer::Bottom));
+        assert_eq!(order(view), [bottom, top]);
         for mode in [LayerMode::Dim, LayerMode::Grey, LayerMode::Hide] {
             view.pcb.layers.mode = mode;
             assert_eq!(order(view), [bottom, top]);
@@ -809,6 +895,139 @@ fn the_side_that_stands_out_is_picked_first(cx: &mut TestAppContext) {
         view.pcb.layers.mode = LayerMode::Show;
         view.pcb.from_below = true;
         assert_eq!(order(view), [bottom, top]);
+        view.set_active_layer(BoardLayer::Copper(CopperLayer::Top));
+        assert_eq!(order(view), [top, bottom]);
+    });
+}
+
+#[gpui::test]
+fn turning_the_board_over_works_on_the_face_looked_at(cx: &mut TestAppContext) {
+    use ecad_core::{BoardLayer, FootprintLayer};
+    let view = view(crossed(), cx);
+    let top = BoardLayer::Copper(CopperLayer::Top);
+    let bottom = BoardLayer::Copper(CopperLayer::Bottom);
+    view.update(cx, |view, cx| {
+        view.set_active_layer(top);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), bottom);
+        assert!(view.draft.back);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), top);
+        // Drawing goes to the same layer of the other face.
+        view.set_active_layer(BoardLayer::Front(FootprintLayer::Fab));
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), BoardLayer::Back(FootprintLayer::Fab));
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        view.toggle_view_from_below();
+        // A route going stays on its layer.
+        begin(view, &gnd_way()[..2]);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), top);
+        view.tool = Tool::Select;
+        view.toggle_view_from_below();
+        // So does a layer inside the board.
+        view.set_layer_count(4, cx);
+        let inner = BoardLayer::Copper(CopperLayer::Inner(1));
+        view.set_active_layer(inner);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), inner);
+    });
+}
+
+#[gpui::test]
+fn the_layer_button_switches_two_layers_and_lists_more(cx: &mut TestAppContext) {
+    use super::text_menu::HOLD;
+    let view = view(crossed(), cx);
+    let menu = Some(super::toolbar::ToolbarPopup::Layer);
+    view.update(cx, |view, cx| {
+        view.press_layer_button(cx);
+        // Nothing till it's let go, as it may be held.
+        assert_eq!(view.routing.layer, CopperLayer::Top);
+        view.release_layer_button(cx);
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert_eq!(view.toolbar_popup, None);
+        view.press_layer_button(cx);
+    });
+    cx.executor().advance_clock(HOLD * 2);
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        assert_eq!(view.toolbar_popup, menu);
+        // Letting go leaves the menu up, and the layer as it was.
+        view.release_layer_button(cx);
+        assert_eq!(view.toolbar_popup, menu);
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        view.choose_layer(CopperLayer::Top, cx);
+        assert_eq!(view.toolbar_popup, None);
+        assert_eq!(view.routing.layer, CopperLayer::Top);
+        view.set_layer_count(4, cx);
+        view.press_layer_button(cx);
+        view.release_layer_button(cx);
+        assert_eq!(view.toolbar_popup, menu);
+        assert_eq!(view.routing.layer, CopperLayer::Top);
+        view.choose_layer(CopperLayer::Inner(2), cx);
+        assert_eq!(view.routing.layer, CopperLayer::Inner(2));
+    });
+}
+
+#[gpui::test]
+fn the_layer_button_takes_the_mouse(cx: &mut TestAppContext) {
+    use crate::settings::ui::TOOLBAR_HEIGHT;
+    let drawing = crossed();
+    let page = drawing.board_page_index().unwrap();
+    let (view, cx) = cx.add_window_view(|_, cx| {
+        let mut view = SheetView::new(drawing, "crossed".into(), None, cx);
+        view.page_index = page;
+        view.in_pcb = true;
+        view
+    });
+    let at = gpui::point(px(110.0), px(TOOLBAR_HEIGHT / 2.0));
+    let layer = |cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.routing.layer);
+    cx.run_until_parked();
+    assert_eq!(layer(cx), CopperLayer::Top);
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(layer(cx), CopperLayer::Bottom);
+    cx.simulate_click(at, Modifiers::default());
+    assert_eq!(layer(cx), CopperLayer::Top);
+    // With more layers the menu comes up, and a row in it can be clicked.
+    view.update(cx, |view, cx| view.set_layer_count(4, cx));
+    cx.simulate_click(at, Modifiers::default());
+    let open = view.read_with(cx, |view, _| view.toolbar_popup.is_some());
+    assert!(open);
+    let second = at + gpui::point(px(0.0), px(71.0));
+    cx.simulate_click(second, Modifiers::default());
+    assert_eq!(layer(cx), CopperLayer::Inner(1));
+}
+
+#[gpui::test]
+fn a_layer_picked_while_routing_is_reached_by_one_via(cx: &mut TestAppContext) {
+    use ecad_core::BoardLayer;
+    let view = view(crossed(), cx);
+    let at = Pt::new(5.0, 8.0);
+    view.update(cx, |view, cx| {
+        let pick = |view: &mut SheetView, layer, cx: &mut Context<SheetView>| {
+            view.pick_layer(BoardLayer::Copper(layer), cx);
+        };
+        // With no route going it's only a choice.
+        pick(view, CopperLayer::Bottom, cx);
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert!(board_of(&view.drawing).vias.is_empty());
+        begin(view, &[G1, at]);
+        // The layer it's on already.
+        pick(view, CopperLayer::Top, cx);
+        assert_eq!(view.tool.route_points(), [G1, at]);
+        let before = board_of(&view.drawing).tracks.len();
+        pick(view, CopperLayer::Bottom, cx);
+        let board = board_of(&view.drawing);
+        assert_eq!(board.tracks.len(), before + 1);
+        assert_eq!(board.tracks.last().unwrap().layer, CopperLayer::Top);
+        assert_eq!(board.vias.len(), 1);
+        assert_eq!(board.vias[0].at, at);
+        assert_eq!(view.active_layer(), BoardLayer::Copper(CopperLayer::Bottom));
+        assert_eq!(view.tool.route_points(), [at]);
+        // Back again at the same corner needs no other.
+        pick(view, CopperLayer::Top, cx);
+        assert_eq!(board_of(&view.drawing).vias.len(), 1);
+        assert_eq!(view.tool.route_points(), [at]);
     });
 }
 

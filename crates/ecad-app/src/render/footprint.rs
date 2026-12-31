@@ -281,7 +281,7 @@ pub(crate) fn draw_footprint_alone(
             continue;
         }
         let bottom = pad.on_bottom(placement);
-        let color = bs.pad_copper(bottom, pad.drill.is_some());
+        let color = bs.pad_copper(pad, bottom);
         let color = faded(color, alpha);
         fill_pad(pad, &on_board, scale, color, view, window);
         if solid {

@@ -30,6 +30,9 @@ pub(crate) struct BoardColours {
     /// Vias and through-hole pads; `None` for the copper of the face looked
     /// at.
     pub plated: Option<Rgba>,
+    /// Surface pads the solder mask leaves open, on the face in front; `None`
+    /// for their layer's copper.
+    pub exposed: Option<Rgba>,
     /// A via's hole, and the wall round it if it's drawn.
     pub via_hole: Rgba,
     pub via_wall: Option<Rgba>,
@@ -58,7 +61,8 @@ pub(crate) const fn hex(value: u32) -> Rgba {
 
 /// Every colour of copper stands out on the board at 4 to 1 or better, inner
 /// neighbours are told apart by lightness as well as hue, and what goes
-/// through the board is gold. Pours go only halfway to their layer's colour,
+/// through the board is gold, as is the bare copper of the pads on the face in
+/// front. Pours go only halfway to their layer's colour,
 /// so a big one stays dark and the tracks on and under it stand out. The
 /// back's silkscreen has a tint of its copper's blue.
 static ECAD: BoardColours = BoardColours {
@@ -73,6 +77,7 @@ static ECAD: BoardColours = BoardColours {
         hex(0xa8a832),
     ],
     plated: Some(hex(0xe9c04a)),
+    exposed: Some(hex(0xe9c04a)),
     via_hole: hex(0x11161e),
     via_wall: None,
     pad_hole: None,
@@ -97,6 +102,7 @@ static KICAD: BoardColours = BoardColours {
         hex(0x28ccd9),
     ],
     plated: None,
+    exposed: None,
     via_hole: hex(0xe3b72e),
     via_wall: Some(hex(0xececec)),
     pad_hole: Some(hex(0x001023)),
@@ -122,6 +128,7 @@ static ALTIUM: BoardColours = BoardColours {
         hex(0x800080),
     ],
     plated: Some(hex(0xc0c0c0)),
+    exposed: None,
     via_hole: hex(0x816200),
     via_wall: None,
     pad_hole: Some(hex(0x009190)),
@@ -146,6 +153,7 @@ static EASYEDA: BoardColours = BoardColours {
         hex(0x00cc66),
     ],
     plated: Some(hex(0xc0c0c0)),
+    exposed: None,
     via_hole: hex(0x222222),
     via_wall: None,
     pad_hole: Some(hex(0x222222)),
@@ -170,6 +178,7 @@ static LIBREPCB: BoardColours = BoardColours {
         hex(0x7b20a3),
     ],
     plated: Some(hex(0x6db515)),
+    exposed: None,
     via_hole: hex(0xffffff),
     via_wall: None,
     pad_hole: Some(hex(0xffffff)),
@@ -194,6 +203,7 @@ static NORD: BoardColours = BoardColours {
         hex(0x000084),
     ],
     plated: Some(hex(0xd8dee9)),
+    exposed: None,
     via_hole: hex(0x806600),
     via_wall: None,
     pad_hole: Some(hex(0x2e3440)),
@@ -242,8 +252,8 @@ impl BoardTheme {
     pub(crate) fn help(self) -> &'static str {
         match self {
             Self::Ecad => {
-                "Clear colours on dark slate. Vias and through-hole pads are gold, and \
-                 pours are kept dark so tracks stand out."
+                "Clear colours on dark slate. Vias and pads are gold, but for the far \
+                 face's pads, which take its colour, and pours are kept dark so tracks stand out."
             }
             Self::Kicad => {
                 "As KiCad's default: softer red and blue on navy, with gold holes in \

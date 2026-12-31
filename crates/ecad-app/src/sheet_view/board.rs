@@ -2,6 +2,7 @@
 //! footprint, edge, corner or copper under a point, and rotating, nudging,
 //! flipping and deleting what is selected.
 
+use super::click_through::BoardPick;
 use super::*;
 
 impl SheetView {
@@ -129,18 +130,23 @@ impl SheetView {
     }
 
     /// The footprints under `bp`, the one a click picks first: those on the
-    /// face that stands out ([`Self::face_strength`]; the one looked at, when
-    /// neither does), and on a face those with a pad there, then the
+    /// face that stands out ([`Self::face_strength`]; when neither does, the
+    /// one worked on, as it's in front, or else the one looked at), and on a face those with a pad there, then the
     /// smallest. One `bp` is only just outside counts when it's inside none.
     pub(crate) fn board_placements_at(&self, bp: Pt) -> Vec<Uuid> {
         let Some(board) = self.board_ref() else {
             return Vec::new();
         };
-        let near = self.pcb.from_below;
-        let first_face = if self.face_strength(!near) > self.face_strength(near) {
-            !near
+        use ecad_core::BoardLayer;
+        let front = match self.active_layer() {
+            BoardLayer::Copper(CopperLayer::Top) | BoardLayer::Front(_) => false,
+            BoardLayer::Copper(CopperLayer::Bottom) | BoardLayer::Back(_) => true,
+            _ => self.pcb.from_below,
+        };
+        let first_face = if self.face_strength(!front) > self.face_strength(front) {
+            !front
         } else {
-            near
+            front
         };
         let areas: Vec<(&ecad_core::BoardPlacement, Rect)> = board
             .placements
@@ -195,16 +201,6 @@ impl SheetView {
         .fold(0.0, f32::max)
     }
 
-    /// What a click at `bp` picks in place of footprint `id`, already
-    /// selected alone: the next footprint under it, then the via there, then
-    /// the first again. `None` when there's nothing else.
-    pub(crate) fn board_next_under(&self, id: Uuid, bp: Pt) -> Option<Uuid> {
-        let mut stack = self.board_placements_at(bp);
-        stack.extend(self.board_via_at(bp));
-        let at = stack.iter().position(|&other| other == id)?;
-        Some(stack[(at + 1) % stack.len()]).filter(|&next| next != id)
-    }
-
     /// Whether the board was last pressed at `bp`, within a few pixels.
     pub(crate) fn pressed_there(&self, bp: Pt) -> bool {
         self.pcb
@@ -213,20 +209,23 @@ impl SheetView {
     }
 
     /// The footprint to outline with the pointer at `bp`: the one a click
-    /// picks.
+    /// picks, or the one selected when the click goes on to something else.
     pub(crate) fn board_hover_at(&self, bp: Pt) -> Option<Uuid> {
         let stack = self.board_placements_at(bp);
+        let next = self
+            .board_picked()
+            .filter(|_| self.pressed_there(bp))
+            .and_then(|picked| self.board_next_under(picked, bp));
+        if let Some(BoardPick::Item(id)) = next {
+            if stack.contains(&id) {
+                return Some(id);
+            }
+        }
         stack
             .iter()
             .find(|&&id| self.pcb.selection == HashSet::from([id]))
-            .and_then(|&id| {
-                self.pressed_there(bp)
-                    .then(|| self.board_next_under(id, bp))
-                    .flatten()
-                    .filter(|next| stack.contains(next))
-                    .or(Some(id))
-            })
-            .or_else(|| stack.first().copied())
+            .or(stack.first())
+            .copied()
     }
 
     /// Whether `bp` (board millimetres) is on the outline's edge, within a
@@ -308,26 +307,38 @@ impl SheetView {
             .map(|via| via.id)
     }
 
-    /// The track or via under `bp`, vias first, then top copper first.
+    /// The track or via under `bp` a click picks first.
     pub(crate) fn board_copper_at(&self, bp: Pt) -> Option<Uuid> {
-        if let Some(via) = self.board_via_at(bp) {
-            return Some(via);
-        }
-        let board = self.board_ref()?;
+        self.board_coppers_at(bp).first().copied()
+    }
+
+    /// The tracks and via under `bp`, the via first, then as they're drawn:
+    /// the layer worked on, then from the face looked at to the other.
+    pub(crate) fn board_coppers_at(&self, bp: Pt) -> Vec<Uuid> {
+        let Some(board) = self.board_ref() else {
+            return Vec::new();
+        };
         let reach = self.board_reach(4.0);
-        for layer in board.layers().into_iter().rev() {
-            for track in board.tracks.iter().rev() {
-                if track.layer != layer {
-                    continue;
-                }
-                for (a, b) in track.segments() {
-                    if Geometry::distance_to_segment(bp, a, b) <= track.width / 2.0 + reach {
-                        return Some(track.id);
-                    }
+        let mut layers = board.layers();
+        if self.pcb.from_below {
+            layers.reverse();
+        }
+        let active = self.active_layer();
+        layers.sort_by_key(|&layer| ecad_core::BoardLayer::Copper(layer) != active);
+        let mut found: Vec<Uuid> = self.board_via_at(bp).into_iter().collect();
+        for layer in layers {
+            for track in board.tracks.iter().rev().filter(|t| t.layer == layer) {
+                let near = track.width / 2.0 + reach;
+                if track
+                    .segments()
+                    .into_iter()
+                    .any(|(a, b)| Geometry::distance_to_segment(bp, a, b) <= near)
+                {
+                    found.push(track.id);
                 }
             }
         }
-        None
+        found
     }
 
     pub(crate) fn delete_board_selection(&mut self, cx: &mut Context<Self>) {

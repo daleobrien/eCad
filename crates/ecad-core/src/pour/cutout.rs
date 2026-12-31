@@ -28,7 +28,8 @@ use i_overlay::i_float::adapter::FloatPointAdapter;
 use i_overlay::i_float::float::rect::FloatRect;
 
 use super::outlines::{
-    capsule, circle, grown_rectangle, rounded_rectangle, shape_contains, signed_area, Contour,
+    capsule, circle, fine_circle, grown_rectangle, rounded_rectangle, shape_contains, signed_area,
+    Contour,
 };
 use crate::fast_hash::FastMap;
 use crate::geometry::Pt;
@@ -647,6 +648,13 @@ pub(crate) fn capsule_cut(a: Pt, b: Pt, radius: f64) -> Arc<Cut> {
 /// [`circle`], to cut out.
 pub(crate) fn circle_cut(centre: Pt, radius: f64) -> Arc<Cut> {
     drawn(1, &[centre.x, centre.y, radius], || circle(centre, radius))
+}
+
+/// [`fine_circle`], to cut out.
+pub(crate) fn fine_circle_cut(centre: Pt, radius: f64) -> Arc<Cut> {
+    drawn(4, &[centre.x, centre.y, radius], || {
+        fine_circle(centre, radius)
+    })
 }
 
 /// [`grown_rectangle`], to cut out.

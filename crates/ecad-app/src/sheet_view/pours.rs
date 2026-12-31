@@ -12,6 +12,7 @@
 use std::sync::Weak;
 
 use super::*;
+use crate::render::PourLook;
 use ecad_core::pour::{fill_board, Fill};
 use ecad_core::{CopperLayer, Netlist};
 
@@ -225,26 +226,22 @@ impl PourShade {
     /// The shade's tooltip in the Show chooser.
     pub(crate) fn tip(self) -> &'static str {
         match self {
-            Self::Solid => "Solid: pours filled strongly",
+            Self::Solid => "Solid: pours look as tracks do",
             Self::SeeThrough => "See-through: pours filled lightly, tracks show through",
             Self::Faint => "Faint: pours barely filled",
             Self::Hatched => "Hatched: pours lined across",
         }
     }
 
-    /// How strong the fill is against its layer's colour; under half that
-    /// while a refill is under way.
-    pub(crate) fn strength(self, updating: bool) -> f32 {
-        let strength = match self {
-            Self::Solid => 0.6,
-            Self::SeeThrough => 0.3,
-            Self::Faint => 0.1,
-            Self::Hatched => 0.08,
-        };
-        if updating {
-            strength * 0.45
-        } else {
-            strength
+    /// How pours are painted; under half as strong while a refill is under
+    /// way.
+    pub(crate) fn look(self, updating: bool) -> PourLook {
+        let now = if updating { 0.45 } else { 1.0 };
+        match self {
+            Self::Solid => PourLook::Copper(now),
+            Self::SeeThrough => PourLook::Tinted(0.3 * now),
+            Self::Faint => PourLook::Tinted(0.1 * now),
+            Self::Hatched => PourLook::Hatched(0.08 * now),
         }
     }
 }

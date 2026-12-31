@@ -1,6 +1,6 @@
 //! The one control style used for choices and buttons everywhere: a rounded
 //! grey strip of segments, with the chosen one raised in white, as the
-//! toolbar's copper-layer chooser has always looked. The toolbar, the details
+//! toolbar's copper-layer chooser once looked. The details
 //! panel (line style, fill, net symbol, a part's labels, a track's layer, a
 //! footprint's side, the board's layer count) all draw with it. With more
 //! choices than fit, a chooser becomes a ‹ choice › stepper.

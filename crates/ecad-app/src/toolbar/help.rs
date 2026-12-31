@@ -43,19 +43,13 @@ impl ToolbarItem {
                 "Place vias: click to drop one (V). While routing, drop a via and carry on on the other layer."
             }
             ToolbarItem::Pour => "Draw a copper pour: click its corners; click the first to close.",
-            ToolbarItem::Layer => "The copper layer new tracks go on. L steps through them.",
+            ToolbarItem::Layer => "The copper layer new tracks go on, drawn in front. Click for the other side, or with more than two layers for the list; hold the button, or right-click it, for the list on any board. Page Up is the top, Page Down the bottom, and L steps through them while routing. With a route going, a via takes it there.",
             ToolbarItem::OtherSide => {
                 "Move the selected footprints and text to the other face of the board."
             }
             ToolbarItem::DeleteCopper => "Delete the selected tracks, vias and text.",
-            ToolbarItem::BoardSettings => {
-                "The board's settings: its size, scale, copper layers and manufacturing details."
-            }
-            ToolbarItem::Layers => {
-                "Which layers show, which one you're working on, and how the others look."
-            }
             ToolbarItem::ViewFromBelow => {
-                "Look at the board from underneath: mirrored, with the bottom copper nearest. From below, in Layers, sets its colours."
+                "Look at the board from underneath, mirrored, and work on the bottom. Press again for the top. From below, in Layers, sets its colours."
             }
             ToolbarItem::Check => {
                 "Check the design: open pins, clashing outputs, unpowered parts, and on the \

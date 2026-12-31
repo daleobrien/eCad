@@ -91,7 +91,8 @@ impl SheetView {
         let x: f32 = b.origin.x.into();
         let y: f32 = b.origin.y.into();
         let w: f32 = b.size.width.into();
-        let h: f32 = b.size.height.into();
+        // As it's opened: without the title bar, or it'd grow each launch.
+        let h: f32 = (b.size.height - crate::windows::title_bar(window)).into();
         let state = (x.round(), y.round(), w.round(), h.round());
         if self.last_bounds == Some(state) {
             return;

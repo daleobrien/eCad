@@ -1847,3 +1847,12 @@ Entries up to 2026-12-19 are in
 
 - A sheet tab's right-click menu has **Move PCB to This Sheet** (`SheetView::move_board_to_sheet`, `Drawing::move_board_to`), greyed out where the board already is or there's none. The board keeps its place on the sheet and all that's on it, and the sheet is shown fitted to the window. One undo step.
 - No saved field. Tests: `model/pages.rs`, `sheet_view/edit_tests.rs`.
+
+### 2026-12-31 — Each file in a window of its own
+
+- Open…, Open Recent and Examples… open a new window rather than taking the drawing's place (`windows::open_path`, `SheetView::open_copy`), as files from Finder did. An untouched new drawing (`SheetView::is_untouched`) gives its window up to the file, and a file open already, or whose part is being edited (`shows_file`), has its window brought to the front. In a browser they replace the drawing, as before.
+- A new window is set off from the one in front, on its screen (`windows::set_off`); it used to open exactly over it. Windows open one after another, so several files at launch are set off too.
+- On macOS a window's saved height had its title bar in it, so the window grew by that much each launch; `windows::title_bar` takes it off.
+- What opens windows moved from `main.rs` to `windows.rs`.
+- No Window menu, and on Linux a file opened from the file manager still starts a second eCad.
+- No saved field. Tests: `windows/tests.rs`.

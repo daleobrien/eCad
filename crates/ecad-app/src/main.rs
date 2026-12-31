@@ -46,16 +46,17 @@ mod text_shape;
 mod toolbar;
 #[cfg(target_family = "wasm")]
 mod web_page;
+mod windows;
 #[cfg(target_family = "wasm")]
 mod workers;
 mod workspace;
 
 use std::path::PathBuf;
 
-use ecad_core::{Drawing, Part};
+use ecad_core::Drawing;
 use gpui::prelude::*;
 use gpui::*;
-use sheet_view::{library_edit::is_part_file, SheetView};
+use sheet_view::SheetView;
 
 gpui::actions!(
     ecad,
@@ -157,7 +158,8 @@ fn main() {
         })
         .detach();
         cx.on_action(|_: &NewWindow, cx| {
-            open_window(cx, Drawing::new_drawing(), "Untitled".to_string(), None);
+            let name = "Untitled".to_string();
+            windows::open_window(cx, Drawing::new_drawing(), name, None).detach();
         });
 
         // Menu actions act on the active window's sheet. What shows another
@@ -168,9 +170,7 @@ fn main() {
             });
         });
         cx.on_action(|_: &Open, cx| {
-            with_sheet(cx, |view, window, cx| {
-                view.once_saved(window, cx, SheetView::open)
-            });
+            with_sheet(cx, |view, window, cx| view.open(window, cx));
         });
         cx.on_action(|_: &Examples, cx| {
             with_sheet(cx, |view, window, cx| view.open_examples(window, cx));
@@ -281,9 +281,17 @@ fn main() {
         });
         cx.on_action(|action: &OpenRecentFile, cx| {
             let path = action.path.clone();
-            with_sheet(cx, move |view, window, cx| {
-                view.once_saved(window, cx, move |view, cx| view.load_path(&path, cx))
-            });
+            if cfg!(target_family = "wasm") {
+                with_sheet(cx, move |view, window, cx| {
+                    view.once_saved(window, cx, move |view, cx| view.load_path(&path, cx))
+                });
+            } else {
+                // Once the window in front is done being updated.
+                cx.defer(move |cx| {
+                    let from = windows::front(cx);
+                    windows::open_path(&path, from, cx).detach();
+                });
+            }
         });
         cx.on_action(|_: &ChooseLibraryFolder, cx| {
             with_sheet(cx, |view, _window, cx| view.choose_library_folder(cx));
@@ -333,14 +341,18 @@ fn main() {
 
         let mut opened: Vec<PathBuf> = std::iter::from_fn(|| opened_rx.try_recv().ok()).collect();
         let first = (!opened.is_empty()).then(|| opened.remove(0));
-        show(cx, load_initial(first));
-        for path in opened {
-            open_file_window(cx, &path);
-        }
-        // Files sent while eCad runs each get a window of their own.
+        let first = windows::show(cx, windows::load_initial(first));
+        // The rest, and files sent while eCad runs, one at a time: each is
+        // set off from the window before.
         cx.spawn(async move |cx| {
+            first.await;
+            for path in opened {
+                cx.update(|cx| windows::open_path(&path, windows::front(cx), cx))
+                    .await;
+            }
             while let Ok(path) = opened_rx.recv().await {
-                cx.update(|cx| open_file_window(cx, &path));
+                cx.update(|cx| windows::open_path(&path, windows::front(cx), cx))
+                    .await;
             }
         })
         .detach();
@@ -396,14 +408,7 @@ fn with_sheet(
     cx: &mut App,
     f: impl FnOnce(&mut SheetView, &mut Window, &mut Context<SheetView>) + 'static,
 ) {
-    let handle = cx
-        .active_window()
-        .and_then(|w| w.downcast::<SheetView>())
-        .or_else(|| {
-            cx.windows()
-                .into_iter()
-                .find_map(|w| w.downcast::<SheetView>())
-        });
+    let handle = windows::front(cx);
     match handle {
         Some(handle) => cx.defer(move |cx| {
             if let Err(error) = handle.update(cx, |view, window, cx| f(view, window, cx)) {
@@ -412,68 +417,6 @@ fn with_sheet(
         }),
         None => eprintln!("no eCad window to act on"),
     }
-}
-
-/// A file read, for a window to show.
-enum Opened {
-    /// A drawing, its name, and its file if it has one.
-    Drawing(Box<Drawing>, String, Option<PathBuf>),
-    /// A library part, edited over a new drawing (`library_edit.rs`).
-    Part(Box<Part>, PathBuf),
-}
-
-impl Opened {
-    fn new_drawing() -> Self {
-        let drawing = Box::new(Drawing::new_drawing());
-        Self::Drawing(drawing, "Untitled".to_string(), None)
-    }
-}
-
-/// Show what was opened in a window of its own.
-fn show(cx: &mut App, opened: Opened) {
-    match opened {
-        Opened::Drawing(drawing, name, path) => open_window(cx, *drawing, name, path),
-        Opened::Part(part, file) => {
-            let untitled = "Untitled".to_string();
-            open_window_with(
-                cx,
-                Drawing::new_drawing(),
-                untitled,
-                None,
-                move |view, cx| view.edit_part_file(&part, file, cx),
-            );
-        }
-    }
-}
-
-/// The drawing (or part) to show at launch: the file the system asked to open, else
-/// the one named on the command line, else the most recently used drawing
-/// that still opens, else a new one.
-fn load_initial(opened: Option<PathBuf>) -> Opened {
-    #[cfg(target_family = "wasm")]
-    if web_page::wants_new() {
-        return Opened::new_drawing();
-    }
-    let candidates = opened
-        .or_else(|| std::env::args().nth(1).map(PathBuf::from))
-        .into_iter()
-        .chain(
-            recent::files()
-                .into_iter()
-                .filter(|path| ecad_core::disk::is_file(path)),
-        );
-    for path in candidates {
-        match load_file(&path) {
-            Ok(opened) => return opened,
-            Err(error) => problems::tell(format!("Could not open {}: {error:#}", path.display())),
-        }
-    }
-    #[cfg(target_family = "wasm")]
-    match ecad_core::document::read_drawing(include_bytes!("../assets/sample.ecad")) {
-        Ok(drawing) => return Opened::Drawing(Box::new(drawing), "Sample".to_string(), None),
-        Err(error) => eprintln!("could not open the sample: {error:#}"),
-    }
-    Opened::new_drawing()
 }
 
 /// Save every drawing that has changed and has a file (in a browser, every
@@ -489,117 +432,9 @@ pub(crate) fn autosave_all(cx: &mut App) {
     }
 }
 
-/// Load a file for a window. A drawing goes at the head of the recent list.
-fn load_file(path: &std::path::Path) -> anyhow::Result<Opened> {
-    if is_part_file(path) {
-        let part = ecad_core::document::load_part(path)?;
-        return Ok(Opened::Part(Box::new(part), path.to_path_buf()));
-    }
-    let (drawing, note) = ecad_core::document::load_drawing_noted(path)?;
-    if let Some(note) = note {
-        problems::tell(format!("{}: {note}", path.display()));
-    }
-    let name = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("Untitled")
-        .to_string();
-    recent::add(path);
-    Ok(Opened::Drawing(
-        Box::new(drawing),
-        name,
-        Some(path.to_path_buf()),
-    ))
-}
-
-/// Open `path` in a new window (a file sent by Finder or `open -a`).
-fn open_file_window(cx: &mut App, path: &std::path::Path) {
-    match load_file(path) {
-        Ok(opened) => {
-            show(cx, opened);
-            refresh_menus(cx);
-        }
-        Err(error) => {
-            problems::tell(format!("Could not open {}: {error:#}", path.display()));
-            cx.refresh_windows();
-        }
-    }
-}
-
-/// What Linux knows eCad's windows by: the name of its `.desktop` file
-/// (`Resources/linux/`), which gives them their icon. macOS has the bundle's.
-const APP_ID: &str = "com.daleobrien.eCad";
-
-fn open_window(cx: &mut App, drawing: Drawing, name: String, path: Option<PathBuf>) {
-    open_window_with(cx, drawing, name, path, |_, _| {});
-}
-
-/// Open a window on `drawing`, and do `first` to it before it's shown.
-fn open_window_with(
-    cx: &mut App,
-    drawing: Drawing,
-    name: String,
-    path: Option<PathBuf>,
-    first: impl FnOnce(&mut SheetView, &mut Context<SheetView>) + 'static,
-) {
-    let bounds = WindowBounds::Windowed(load_window_bounds(cx));
-    let options = WindowOptions {
-        window_bounds: Some(bounds),
-        window_min_size: Some(size(px(640.0), px(420.0))),
-        titlebar: Some(TitlebarOptions {
-            title: Some(format!("eCad — {name}").into()),
-            appears_transparent: false,
-            traffic_light_position: None,
-        }),
-        app_id: Some(APP_ID.to_string()),
-        ..Default::default()
-    };
-    // Opening is asynchronous since GPUI 0.3; report a failure when it lands.
-    let opening = cx.open_window(options, move |window, cx| {
-        let view = cx.new(move |cx| {
-            let mut view = SheetView::new(drawing, name, path, cx);
-            view.watch_file(cx);
-            first(&mut view, cx);
-            view
-        });
-        let closing = view.downgrade();
-        window.on_window_should_close(cx, move |window, cx| {
-            closing
-                .update(cx, |view, cx| view.may_close(window, cx))
-                .unwrap_or(true)
-        });
-        view
-    });
-    cx.spawn(async move |_| {
-        if let Err(error) = opening.await {
-            eprintln!("could not open the eCad window: {error:#}");
-        }
-    })
-    .detach();
-}
-
 /// Rebuild the menus so File ▸ Open Recent shows the current list.
 pub(crate) fn refresh_menus(cx: &mut App) {
     cx.defer(|cx| cx.set_menus(menus::menus()));
-}
-
-/// The window's saved size and position, or a sensible default.
-fn load_window_bounds(cx: &App) -> Bounds<Pixels> {
-    if let Some(dir) = paths::state_dir() {
-        if let Ok(text) = ecad_core::disk::read_to_string(dir.join("window_state.txt")) {
-            let nums: Vec<f32> = text
-                .split_whitespace()
-                .filter_map(|s| s.parse().ok())
-                .collect();
-            if nums.len() == 4 && nums[2] >= 300.0 && nums[3] >= 200.0 {
-                return Bounds::new(
-                    point(px(nums[0]), px(nums[1])),
-                    size(px(nums[2]), px(nums[3])),
-                );
-            }
-        }
-    }
-    Bounds::centered(None, size(px(1200.0), px(800.0)), cx)
 }
 
 /// App-level tests on GPUI's test platform: an app with no screen and no

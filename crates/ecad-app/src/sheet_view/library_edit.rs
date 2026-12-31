@@ -53,6 +53,14 @@ pub(crate) struct LibraryEdit {
     view: ViewState,
 }
 
+impl LibraryEdit {
+    /// The files open here: what's edited, and the drawing put aside.
+    pub(super) fn files(&self) -> impl Iterator<Item = &Path> {
+        let (EditKind::Part { file, .. } | EditKind::Footprint { file, .. }) = &self.kind;
+        std::iter::once(file.as_path()).chain(self.path.as_deref())
+    }
+}
+
 /// Whether `path` is a part's file, by its name.
 pub(crate) fn is_part_file(path: &Path) -> bool {
     path.extension()

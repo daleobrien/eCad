@@ -6,7 +6,14 @@ free reference (U1, U2, R1…).
 
 eCad reopens the drawing you used last (or the file named on the command line).
 A drawing opened from Finder, the Dock or `open -a eCad.app file.ecad` opens
-instead; while eCad is running, each one opens in a window of its own.
+instead.
+
+Each file has a window of its own, however it's opened: **Open…**, Open Recent,
+an example, or (on macOS) Finder while eCad is running. A new, empty drawing
+nothing's been done to gives its window to the file instead, and a file that's
+open already comes to the front. A new window is set off a little from the one
+in front, where the system lets eCad place it (Wayland doesn't). In a browser there's
+one window, and each drawing takes the last one's place.
 
 The window and the drawing are set in Inter, and pins in JetBrains Mono, both
 built into the app.
@@ -985,8 +992,8 @@ first; repeated file names also show their folder, and **Clear Menu** empties
 the list. Edits are **autosaved** about a second after you stop, for drawings
 that have a file path.
 
-New Drawing, Open, Open Recent, the KiCad drawing imports, closing the window
-and Quit first save a drawing that has a file. For anything they can't save (a
+New Drawing, the KiCad drawing imports, closing the window and Quit (and, in a
+browser, Open, Open Recent and an example) first save a drawing that has a file. For anything they can't save (a
 drawing with no file yet, a library part you're editing, a file something else
 has changed) they ask: **Save**, **Don't Save** or **Cancel**.
 
@@ -2089,7 +2096,7 @@ of your drawing:
 
 A part's file (`.ecadpart`) opened from Finder or the command line is edited
 in a window of its own, over a new drawing, whether or not it's in your
-library; **File ▸ Open…** edits it over the drawing you have open.
+library. So is one opened with **File ▸ Open…**.
 
 It opens zoomed in to fill the view, without the sheet's border and title
 block, and the panel never shows the sheet's details: with nothing picked it

@@ -242,6 +242,36 @@ impl SheetView {
         self.file.dirty = false;
     }
 
+    /// Whether this is a new drawing nothing's been done to, which a file
+    /// can be opened in place of.
+    pub(crate) fn is_untouched(&self) -> bool {
+        self.file.path.is_none()
+            && !self.file.dirty
+            && self.display_name == "Untitled"
+            && self.library_edit.is_none()
+            && self.editing.is_none()
+            && self.history.undo.is_empty()
+            && self.history.redo.is_empty()
+    }
+
+    /// Whether `path` is open here: the drawing's file, put aside or not, or
+    /// the library part being edited.
+    pub(crate) fn shows_file(&self, path: &Path) -> bool {
+        // Either may be named through a link, or from the current folder.
+        let whole = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        let path = whole(path);
+        let edited = self.library_edit.iter().flat_map(|edit| edit.files());
+        let mut here = self.file.path.as_deref().into_iter().chain(edited);
+        here.any(|file| whole(file) == path)
+    }
+
+    /// Show a copy of an example in place of this drawing.
+    pub(super) fn show_example(&mut self, drawing: Drawing, title: String, cx: &mut Context<Self>) {
+        self.show_unsaved(drawing, title, cx);
+        // There's nothing of theirs in it to lose yet.
+        self.file.dirty = false;
+    }
+
     /// Show `drawing`, which has no file yet, in place of this one.
     pub(super) fn show_unsaved(&mut self, drawing: Drawing, name: String, cx: &mut Context<Self>) {
         self.put_away(cx);
@@ -610,7 +640,18 @@ impl SheetView {
         self.routing.nudge = Default::default();
     }
 
-    pub(crate) fn open(&mut self, cx: &mut Context<Self>) {
+    /// Ask for a file, and open it in a window of its own (`windows.rs`). A
+    /// browser's page shows it here, once what's here is saved.
+    pub(crate) fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if cfg!(target_family = "wasm") {
+            self.once_saved(window, cx, |view, cx| view.pick_and_open(None, cx));
+        } else {
+            let from = window.window_handle().downcast::<Self>();
+            self.pick_and_open(from, cx);
+        }
+    }
+
+    fn pick_and_open(&mut self, from: Option<WindowHandle<Self>>, cx: &mut Context<Self>) {
         let picked = file_dialogs::pick_drawing("Open an eCad drawing", cx);
         cx.spawn(async move |this, cx| {
             let Some(path) = picked.await else {
@@ -621,7 +662,11 @@ impl SheetView {
                 return;
             };
             cx.update(|app| {
-                this.update(app, |view, cx| view.load_path(&path, cx)).ok();
+                if cfg!(target_family = "wasm") {
+                    this.update(app, |view, cx| view.load_path(&path, cx)).ok();
+                } else {
+                    crate::windows::open_path(&path, from, app).detach();
+                }
             });
         })
         .detach();

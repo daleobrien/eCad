@@ -255,11 +255,7 @@ impl SheetView {
                 match drawing {
                     Ok(drawing) => {
                         view.close_examples(cx);
-                        view.once_saved(window, cx, move |view, cx| {
-                            view.show_unsaved(drawing, example.title, cx);
-                            // There's nothing of theirs in it to lose yet.
-                            view.file.dirty = false;
-                        });
+                        view.open_copy(drawing, example.title, window, cx);
                     }
                     Err(error) => {
                         eprintln!("the example {}: {error}", example.id);
@@ -270,6 +266,26 @@ impl SheetView {
             .ok();
         })
         .detach();
+    }
+
+    /// Open an example's `drawing` in a window of its own, or here if there's
+    /// nothing here yet. A browser's page has only here.
+    fn open_copy(
+        &mut self,
+        drawing: Drawing,
+        title: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let show = move |view: &mut Self, cx: &mut Context<Self>| {
+            view.show_example(drawing, title, cx);
+        };
+        if cfg!(target_family = "wasm") || self.is_untouched() {
+            self.once_saved(window, cx, show);
+        } else {
+            let (new, name) = (Drawing::new_drawing(), "Untitled".to_string());
+            crate::windows::open_window_with(cx, new, name, None, show).detach();
+        }
     }
 
     /// The picker over the window, while it's open.

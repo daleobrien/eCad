@@ -66,7 +66,7 @@ impl Layout {
                 slots.extend([LineWidth, LineStyle, Colour].map(Slot::Item));
             }
             ToolbarContext::Pcb => {
-                slots.extend([Route, Via, Pour, Layer, BoardText].map(Slot::Item));
+                slots.extend([Route, Via, Pour, Layer, ViewFromBelow, BoardText].map(Slot::Item));
                 slots.push(Slot::Space);
                 slots.extend(
                     [
@@ -82,7 +82,7 @@ impl Layout {
                 slots.push(Slot::Space);
                 slots.extend([Rotate, OtherSide, DeleteCopper].map(Slot::Item));
                 slots.push(Slot::Space);
-                slots.extend([Layers, BoardSettings, ViewFromBelow].map(Slot::Item));
+                slots.extend([Layers, BoardSettings].map(Slot::Item));
             }
         }
         slots.push(Slot::Space);
@@ -215,6 +215,7 @@ mod tests {
                 ToolbarItem::Via,
                 ToolbarItem::Pour,
                 ToolbarItem::Layer,
+                ToolbarItem::ViewFromBelow,
                 ToolbarItem::BoardText
             ])
         );

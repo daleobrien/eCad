@@ -168,6 +168,52 @@ impl SheetView {
         self.pcb.layers.active = layer;
     }
 
+    /// Work on `layer`, as the user picked it: with a route going, copper is
+    /// reached by a via.
+    pub(crate) fn pick_layer(&mut self, layer: BoardLayer, cx: &mut Context<Self>) {
+        match layer {
+            BoardLayer::Copper(copper) if copper != self.routing.layer => {
+                self.route_to_layer(copper, cx);
+            }
+            _ => self.set_active_layer(layer),
+        }
+        cx.notify();
+    }
+
+    /// Work on the face looked at, once the board is turned over: the top
+    /// from above, the bottom from below. A layer inside the board stays, as
+    /// does everything with a route, a pour or a shape half drawn.
+    pub(super) fn work_on_near_face(&mut self) {
+        let begun = |line: Option<&Stroke>| line.is_some_and(|line| !line.points.is_empty());
+        if !self.tool.route_points().is_empty()
+            || begun(self.tool.outline())
+            || begun(self.tool.draft_mut().as_deref())
+        {
+            return;
+        }
+        let back = self.pcb.from_below;
+        let face = if back {
+            CopperLayer::Bottom
+        } else {
+            CopperLayer::Top
+        };
+        let outer = |layer| matches!(layer, CopperLayer::Top | CopperLayer::Bottom);
+        let there = self
+            .board_ref()
+            .is_some_and(|board| board.layers().contains(&face));
+        if there && outer(self.routing.layer) {
+            self.routing.layer = face;
+        }
+        self.draft.back = back;
+        self.pcb.layers.active = match self.pcb.layers.active {
+            BoardLayer::Copper(layer) if there && outer(layer) => BoardLayer::Copper(face),
+            BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => {
+                BoardLayer::of_drawing(drawing, back)
+            }
+            other => other,
+        };
+    }
+
     /// Every layer the board has, in the panel's order.
     fn all_layers(&self) -> Vec<BoardLayer> {
         let copper = self
@@ -295,7 +341,7 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     cx.stop_propagation();
-                    this.set_active_layer(layer);
+                    this.pick_layer(layer, cx);
                     cx.notify();
                 }),
             );
@@ -439,8 +485,7 @@ impl SheetView {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                        this.set_active_layer(layer);
-                        cx.notify();
+                        this.pick_layer(layer, cx);
                     }),
                 );
         }
@@ -449,11 +494,11 @@ impl SheetView {
 }
 
 impl SheetView {
-    /// How copper is coloured now: its colours turn over with the board
-    /// unless they're to be kept.
+    /// How copper is coloured now: each layer keeps its colour when the board
+    /// is turned over, unless they're to turn over with it.
     pub(crate) fn copper_look(&self) -> CopperLook {
         CopperLook {
-            flipped: self.pcb.from_below && !self.layer_look.keep_colours,
+            flipped: self.pcb.from_below && self.layer_look.turn_colours,
             opaque: self.layer_look.opaque,
             theme: self.layer_look.theme,
         }
@@ -477,10 +522,10 @@ impl SheetView {
     /// over and the colours turning over with it.
     pub(crate) fn toggle_keep_colours(&mut self, cx: &mut Context<Self>) {
         let look = self.layer_look;
-        let keep_colours = !look.keep_colours;
+        let turn_colours = !look.turn_colours;
         self.set_layer_look(
             LayerLook {
-                keep_colours,
+                turn_colours,
                 ..look
             },
             cx,

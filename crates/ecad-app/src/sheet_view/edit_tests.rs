@@ -800,8 +800,10 @@ fn the_side_that_stands_out_is_picked_first(cx: &mut TestAppContext) {
     let at = board_of(&before).placements[R1].offset;
     view.update(cx, |view, _| {
         let order = |view: &SheetView| view.board_placements_at(at);
-        view.set_active_layer(BoardLayer::Copper(CopperLayer::Bottom));
         assert_eq!(order(view), [top, bottom]);
+        // The face worked on is in front.
+        view.set_active_layer(BoardLayer::Copper(CopperLayer::Bottom));
+        assert_eq!(order(view), [bottom, top]);
         for mode in [LayerMode::Dim, LayerMode::Grey, LayerMode::Hide] {
             view.pcb.layers.mode = mode;
             assert_eq!(order(view), [bottom, top]);
@@ -809,6 +811,75 @@ fn the_side_that_stands_out_is_picked_first(cx: &mut TestAppContext) {
         view.pcb.layers.mode = LayerMode::Show;
         view.pcb.from_below = true;
         assert_eq!(order(view), [bottom, top]);
+        view.set_active_layer(BoardLayer::Copper(CopperLayer::Top));
+        assert_eq!(order(view), [top, bottom]);
+    });
+}
+
+#[gpui::test]
+fn turning_the_board_over_works_on_the_face_looked_at(cx: &mut TestAppContext) {
+    use ecad_core::{BoardLayer, FootprintLayer};
+    let view = view(crossed(), cx);
+    let top = BoardLayer::Copper(CopperLayer::Top);
+    let bottom = BoardLayer::Copper(CopperLayer::Bottom);
+    view.update(cx, |view, cx| {
+        view.set_active_layer(top);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), bottom);
+        assert!(view.draft.back);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), top);
+        // Drawing goes to the same layer of the other face.
+        view.set_active_layer(BoardLayer::Front(FootprintLayer::Fab));
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), BoardLayer::Back(FootprintLayer::Fab));
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        view.toggle_view_from_below();
+        // A route going stays on its layer.
+        begin(view, &gnd_way()[..2]);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), top);
+        view.tool = Tool::Select;
+        view.toggle_view_from_below();
+        // So does a layer inside the board.
+        view.set_layer_count(4, cx);
+        let inner = BoardLayer::Copper(CopperLayer::Inner(1));
+        view.set_active_layer(inner);
+        view.toggle_view_from_below();
+        assert_eq!(view.active_layer(), inner);
+    });
+}
+
+#[gpui::test]
+fn a_layer_picked_while_routing_is_reached_by_one_via(cx: &mut TestAppContext) {
+    use ecad_core::BoardLayer;
+    let view = view(crossed(), cx);
+    let at = Pt::new(5.0, 8.0);
+    view.update(cx, |view, cx| {
+        let pick = |view: &mut SheetView, layer, cx: &mut Context<SheetView>| {
+            view.pick_layer(BoardLayer::Copper(layer), cx);
+        };
+        // With no route going it's only a choice.
+        pick(view, CopperLayer::Bottom, cx);
+        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert!(board_of(&view.drawing).vias.is_empty());
+        begin(view, &[G1, at]);
+        // The layer it's on already.
+        pick(view, CopperLayer::Top, cx);
+        assert_eq!(view.tool.route_points(), [G1, at]);
+        let before = board_of(&view.drawing).tracks.len();
+        pick(view, CopperLayer::Bottom, cx);
+        let board = board_of(&view.drawing);
+        assert_eq!(board.tracks.len(), before + 1);
+        assert_eq!(board.tracks.last().unwrap().layer, CopperLayer::Top);
+        assert_eq!(board.vias.len(), 1);
+        assert_eq!(board.vias[0].at, at);
+        assert_eq!(view.active_layer(), BoardLayer::Copper(CopperLayer::Bottom));
+        assert_eq!(view.tool.route_points(), [at]);
+        // Back again at the same corner needs no other.
+        pick(view, CopperLayer::Top, cx);
+        assert_eq!(board_of(&view.drawing).vias.len(), 1);
+        assert_eq!(view.tool.route_points(), [at]);
     });
 }
 

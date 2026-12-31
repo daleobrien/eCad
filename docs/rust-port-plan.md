@@ -2004,3 +2004,12 @@ Entries up to 2026-12-19 are in
 ### 2026-12-31 — Solid pours look as tracks do
 
 - Show: Solid paints a pour in its layer's track colour (`PourLook::Copper`, `render/pour.rs`), so it follows Copper (see-through or opaque), Others and the theme, with no edge line. The other three are as they were.
+
+### 2026-12-31 — Turning the board over and picking a layer work together
+
+- The layer worked on is in front from either side (`render/board.rs`, `coats`): its tracks and its face's parts over all, its pours over the others' but under the near face's tracks and parts. A drawing layer brings its face. Through-hole pads come last (`Coat::ThroughPads`). Clicks follow (`board_placements_at`, `board_copper_at`, which took the bottom's tracks first).
+- **From below** keeps each layer's colour at first (`LayerLook::turn_colours`). `layer-look.txt` says `turn-colours` for the other; a file with neither word is from before, when turning over was how it started, and now keeps them.
+- View from Below works on the face looked at (`work_on_near_face`), but for inner layers and anything half drawn.
+- `pick_layer`, for every way to pick one: with a route going, `route_to_layer` drops a via at the last corner, as V does, unless a via or plated hole is there. Before, the whole unfinished track changed layer. V's via is now the board's `new_via`, not always 0.6 mm.
+- Toolbar: colour dots on the layers (`layer_choices_with_colours`), View from Below beside them. Page Up and Page Down pick the top and bottom.
+- No saved field. Tests: `render/board.rs`, `layer_look.rs`, `edit_tests.rs` (`turning_the_board_over_works_on_the_face_looked_at`, `a_layer_picked_while_routing_is_reached_by_one_via`).

@@ -3,7 +3,7 @@
 //! layer drawn as controls.
 
 use super::help::help_tip;
-use super::segmented::{chooser, layer_choices};
+use super::segmented::{chooser, layer_choices_with_colours};
 use super::*;
 use crate::focus::chip_text;
 use crate::settings::ui::{
@@ -424,7 +424,8 @@ impl SheetView {
         )
     }
 
-    /// The copper layer new tracks go on, in the shared chooser: side by side
+    /// The copper layer new tracks go on, in the shared chooser, each with a
+    /// dot of its colour on the board: side by side
     /// for up to six layers, a stepper beyond.
     fn layer_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let layers = self
@@ -434,10 +435,12 @@ impl SheetView {
         chooser(
             cx,
             "route-layer",
-            layer_choices(&layers),
+            layer_choices_with_colours(&layers, |layer| {
+                self.swatch(ecad_core::BoardLayer::Copper(layer))
+            }),
             self.routing.layer,
-            |this, layer, _cx| {
-                this.set_active_layer(ecad_core::BoardLayer::Copper(layer));
+            |this, layer, cx| {
+                this.pick_layer(ecad_core::BoardLayer::Copper(layer), cx);
             },
         )
         .into_any_element()

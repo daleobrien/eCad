@@ -350,11 +350,12 @@ impl SheetView {
         self.viewport.before_fit = None;
     }
 
-    /// Look at the board from its other face, keeping the same part of the
-    /// board in the middle of the view. (A view fitted to the sheet stays
+    /// Look at the board from its other face, and work on that one, keeping
+    /// the same part of the board in the middle of the view. (A view fitted to the sheet stays
     /// as it is.)
     pub(crate) fn toggle_view_from_below(&mut self) {
         self.pcb.from_below = !self.pcb.from_below;
+        self.work_on_near_face();
         if self.viewport.fits {
             return;
         }

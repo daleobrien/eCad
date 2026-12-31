@@ -29,7 +29,7 @@ One row along the top, as in the Swift app. There are two layouts: the
   **Rotate, Flip, Outline/Solid, Group, Explode**; the **line width**, the
   **line style** and the **colour** well (click either for a pop-up); then **zoom out / in** and **fit**.
 - PCB: **Route**, **Via** (place vias; while routing, drop one), **Pour**, the **copper layer** for new
-  tracks, the footprint pad and drawing tools, **Rotate**, **Other Side**,
+  tracks, **View from Below**, the footprint pad and drawing tools, **Rotate**, **Other Side**,
   **Delete** tracks and vias, **Layers** (`layers`) and **PCB Settings**.
 
 At the right end, a **focus chip** shows which layout you have: `(Board: Top)`
@@ -1122,7 +1122,8 @@ size and number of copper layers: 1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28 or
 32, picked with **‹ ›**. Only counts that keep every track and copper fill on
 a layer are offered. The toolbar's layer chooser shows up to six layers side
 by side (inner layers by number); with more it becomes **‹ layer ›** buttons.
-**L** still steps through the layers, and a via swaps to the layer at the same
+Each has a dot of its colour on the board. **Page Up** picks the top and
+**Page Down** the bottom; while routing, **L** steps through the layers. A via swaps to the layer at the same
 depth from the other side.
 
 To put the board on another sheet, **right-click** that sheet's tab and choose
@@ -1143,13 +1144,16 @@ side, line style, fill, net symbol, a part's labels and pin names and the
 layer count — uses
 the same control: a grey strip with the chosen option raised in white.
 
-- **View from Below** (beside PCB Settings in the PCB toolbar) shows the board
+- **View from Below** (beside the layer chooser in the PCB toolbar) shows the board
   as seen from underneath: mirrored left to right, with the bottom copper
   nearest. The view moves with it, so the part of the board you were looking
   at stays in the middle. Everything still works the same way; press it again
-  to look from above. It only changes the view, not the board. The colours
-  turn over with it, so the face you're looking at is always red;
-  **From below** in the View card has each layer keep its own instead.
+  to look from above. It only changes the view, not the board. You work on
+  the face you're looking at: Top becomes Bottom, and a drawing layer the same
+  one of the other face. A layer inside the board stays, and so does the layer
+  of a route, pour or shape you're half way through. Picking a layer never
+  turns the board over. Each layer keeps its colour; **From below** in the
+  View card has them turn over with the board instead.
 - Silkscreen goes under the pads the solder mask leaves bare, any part's, as
   it isn't printed on them. The Gerbers leave a small gap round them too, which isn't shown here.
 - Each footprint's silkscreen is drawn on the face it lands on: solid on the
@@ -1180,9 +1184,12 @@ the same control: a grey strip with the chosen option raised in white.
   - Each layer has its colour and an eye. Click a layer to work on it: new
     tracks go on a copper layer, new footprint drawing on a drawing layer
     (the same choice as the toolbar's copper chooser, **L**, and the drawing
-    tools' layer and face). Its tracks and pads are drawn over the other
-    layers and every pour, though never over the tracks and parts of the face
-    you're looking at.
+    tools' layer and face). It's drawn in front, from either side: its
+    tracks and pads over everything, and its pours over the other pours, but
+    under the tracks and parts of the face you're looking at. A click picks
+    what's in front first. Through-hole pads and vias are always on top. With
+    a route going, picking another copper layer takes the route there by a via
+    at its last corner.
   - An eye hides or shows its layer; **⌥-click** an eye to show only that
     layer (the Board group stays), and ⌥-click it again to put back what
     showed before.
@@ -1201,9 +1208,9 @@ the same control: a grey strip with the chosen option raised in white.
     under it show, or opaque, the nearest copper hiding what's under it, as
     on a real board. It's a setting of eCad's, kept for every drawing
     (`layer-look.txt` in the state folder); Cmd-K has it too.
-  - **From below** sets the colours when you look from below: they turn over
-    with the board (at first), so the nearest copper is always red, or each
-    layer keeps its own, so the back is blue from either side. It's kept as
+  - **From below** sets the colours when you look from below: each layer
+    keeps its own (at first), so the back is blue from either side, or they
+    turn over with the board, so the nearest copper is always red. It's kept as
     Copper is, and is in Cmd-K as *Keep Layer Colours when Flipped*.
 - **Colours**, in the View card, names the board's colour theme. Click it
   for the others; pointing at one shows what it's like, on a small board with pads, tracks and silkscreen on
@@ -1334,12 +1341,15 @@ the same control: a grey strip with the chosen option raised in white.
   tracks weren't there, and accepting the new way takes the old track away.
 - **Route** in the PCB toolbar (or **Route Tracks** in ⌘K) starts the
   router: click to drop corners (they run straight then at 45°), **L**
-  switches layer, **V** drops a via and switches layer, **Tab** lays the
+  goes on to the next layer, **V** to the other side, **Tab** lays the
   new router's way to the next pad (below), **Enter** finishes,
   **Backspace** removes the last corner and **Esc** stops. Tracks snap to
   pads, track corners and vias, and anywhere along a track. A route started
   on a track that comes back onto the same track finishes there, and
   replaces the stretch of the old track between its ends (re-routing).
+  Changing layer any way (**L**, **V**, **Page Up**, **Page Down**, the
+  toolbar or the Layers card) finishes the track at its last corner and drops
+  a via there, unless a via or through-hole pad is there already.
 - **Teardrops.** **Teardrops** in the Board card, under Layers (on: a track flaring
   into a via; off: a track meeting it squarely) adds a wedge of
   copper where each track meets a pad or via of its net, widening from the
@@ -2215,7 +2225,8 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 | W | Wire mode (schematic), or stop routing in the PCB |
 | B | Bus mode (schematic) |
 | Tab | While routing in the PCB, lay the new router's way to the next pad |
-| R / F / L | Rotate / Flip / Fill |
+| R / F / L | Rotate / Flip / Fill (while routing, L is the next layer) |
+| Page Up / Page Down | Work on the top / bottom copper |
 | ← ↑ → ↓ (⌥) | Nudge (fine) |
 | Delete / Backspace | Delete selection / last wire corner |
 | = / − / 0 | Zoom in / out / fit |

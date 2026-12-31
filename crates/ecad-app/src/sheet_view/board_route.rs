@@ -242,39 +242,67 @@ impl SheetView {
         }
     }
 
+    /// **V** while routing: a via at the last corner, and on from it on the
+    /// layer it leads to.
     pub(crate) fn add_via(&mut self, cx: &mut Context<Self>) {
+        self.route_to_layer(self.via_layer(), cx);
+        cx.notify();
+    }
+
+    /// Route on `layer`. A route going is finished at its last corner, with a
+    /// via there unless something already goes through the board, and goes on
+    /// from it.
+    pub(crate) fn route_to_layer(&mut self, layer: CopperLayer, cx: &mut Context<Self>) {
+        let picked = ecad_core::BoardLayer::Copper(layer);
         let Some(last) = self.tool.route_points().last().copied() else {
-            self.routing.layer = self.via_layer();
-            cx.notify();
+            self.set_active_layer(picked);
             return;
         };
         self.finish_route(cx);
-        self.push_undo();
-        if let Some(board) = self.board_mut() {
-            if !board.vias.iter().any(|v| v.at.distance(last) < 0.01) {
+        if !self.through_at(last) {
+            self.push_undo();
+            if let Some(board) = self.board_mut() {
+                let (diameter, drill) = board.new_via();
                 board.vias.push(ecad_core::Via {
                     id: Uuid::new_v4(),
                     at: last,
-                    diameter: 0.6,
-                    drill: 0.3,
+                    diameter,
+                    drill,
                     span: None,
                     net: None,
                 });
             }
         }
-        self.routing.layer = self.via_layer();
+        self.set_active_layer(picked);
         self.tool.route_from(last);
         // Going on from the via: a route of its own, round the copper as
         // it is now (the track just finished, and what it pushed).
         self.begin_route(last);
-        cx.notify();
+    }
+
+    /// Whether a via or a plated through-hole pad has its middle at `at`.
+    fn through_at(&self, at: Pt) -> bool {
+        let here = |p: Pt| p.distance(at) < 0.01;
+        let Some(board) = self.board_ref() else {
+            return false;
+        };
+        board.vias.iter().any(|via| here(via.at))
+            || board.placements.iter().any(|placement| {
+                let footprint = self.footprint_cache.get(&placement.footprint);
+                footprint.and_then(Option::as_ref).is_some_and(|f| {
+                    f.pads.iter().any(|pad| {
+                        pad.drill.is_some() && !pad.unplated && here(placement.world(pad.center))
+                    })
+                })
+            })
     }
 
     pub(crate) fn cycle_route_layer(&mut self, cx: &mut Context<Self>) {
         self.step_route_layer(true, cx);
     }
 
-    /// Route on the next layer down (`forward`) or up, wrapping round.
+    /// Route on the next layer down (`forward`) or up, wrapping round, by a
+    /// via if a route is going.
     pub(crate) fn step_route_layer(&mut self, forward: bool, cx: &mut Context<Self>) {
         let layers = self
             .board_ref()
@@ -290,8 +318,7 @@ impl SheetView {
         } else {
             (i + n - 1) % n
         };
-        self.set_active_layer(ecad_core::BoardLayer::Copper(layers[next]));
-        cx.notify();
+        self.pick_layer(ecad_core::BoardLayer::Copper(layers[next]), cx);
     }
 
     /// The layer a via from the routing layer leads to.

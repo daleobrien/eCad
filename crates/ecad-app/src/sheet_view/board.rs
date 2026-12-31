@@ -129,18 +129,23 @@ impl SheetView {
     }
 
     /// The footprints under `bp`, the one a click picks first: those on the
-    /// face that stands out ([`Self::face_strength`]; the one looked at, when
-    /// neither does), and on a face those with a pad there, then the
+    /// face that stands out ([`Self::face_strength`]; when neither does, the
+    /// one worked on, as it's in front, or else the one looked at), and on a face those with a pad there, then the
     /// smallest. One `bp` is only just outside counts when it's inside none.
     pub(crate) fn board_placements_at(&self, bp: Pt) -> Vec<Uuid> {
         let Some(board) = self.board_ref() else {
             return Vec::new();
         };
-        let near = self.pcb.from_below;
-        let first_face = if self.face_strength(!near) > self.face_strength(near) {
-            !near
+        use ecad_core::BoardLayer;
+        let front = match self.active_layer() {
+            BoardLayer::Copper(CopperLayer::Top) | BoardLayer::Front(_) => false,
+            BoardLayer::Copper(CopperLayer::Bottom) | BoardLayer::Back(_) => true,
+            _ => self.pcb.from_below,
+        };
+        let first_face = if self.face_strength(!front) > self.face_strength(front) {
+            !front
         } else {
-            near
+            front
         };
         let areas: Vec<(&ecad_core::BoardPlacement, Rect)> = board
             .placements
@@ -308,14 +313,21 @@ impl SheetView {
             .map(|via| via.id)
     }
 
-    /// The track or via under `bp`, vias first, then top copper first.
+    /// The track or via under `bp`, vias first, then as they're drawn: the
+    /// layer worked on, then from the face looked at to the other.
     pub(crate) fn board_copper_at(&self, bp: Pt) -> Option<Uuid> {
         if let Some(via) = self.board_via_at(bp) {
             return Some(via);
         }
         let board = self.board_ref()?;
         let reach = self.board_reach(4.0);
-        for layer in board.layers().into_iter().rev() {
+        let mut layers = board.layers();
+        if self.pcb.from_below {
+            layers.reverse();
+        }
+        let active = self.active_layer();
+        layers.sort_by_key(|&layer| ecad_core::BoardLayer::Copper(layer) != active);
+        for layer in layers {
             for track in board.tracks.iter().rev() {
                 if track.layer != layer {
                     continue;

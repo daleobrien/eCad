@@ -2067,3 +2067,8 @@ Entries up to 2026-12-19 are in
 - Every side measured against all other nets' copper on nine boards, with and without pours, Wide and Fill (36 runs): no gap broken, 0.0085 mm to spare at least. Fill takes up to 0.65 s there on an M3 Pro, about what the pours do; Wide 0.2 s.
 - The Gerbers draw a layer's pours and expanded copper largest first, so clearing a hole takes nothing inside it. With Expand off they're as before.
 - Drawing revision 16. Tests: `expand.rs`, `tests/expand.rs`, `tests/format.rs`, `edit_tests.rs` (`expanded_tracks_are_worked_out_without_a_pour`).
+
+### 2027-01-01 — make install
+
+- `make install` builds `eCad.app` and puts it in `/Applications`, in place of the one there (`INSTALL_DIR=` for another folder). It's copied in under another name and then swapped, so a copy that fails leaves the old app.
+- No code change and no tests.

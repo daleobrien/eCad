@@ -2,7 +2,7 @@
 # Run `make` (or `make help`) for the list of tasks.
 
 .DEFAULT_GOAL := help
-.PHONY: help build release quick run test check app open macos linux cover clean web serve-web site deploy-web
+.PHONY: help build release quick run test check app open install macos linux cover clean web serve-web site deploy-web
 
 LIBRARY ?= Library
 APP     := eCad.app
@@ -76,6 +76,17 @@ app: release ## Build a OSX app (release build)
 
 open: app ## Build the OSX app and open
 	open "$(APP)"
+
+# Copied beside the old app first and then swapped in, so a copy that fails
+# leaves the old one as it was. A running eCad stays the old one until reopened.
+INSTALL_DIR ?= /Applications
+install: app ## Build the OSX app and install it in /Applications (INSTALL_DIR=)
+	@test -d "$(INSTALL_DIR)" || { echo "make install: no folder $(INSTALL_DIR)"; exit 2; }
+	rm -rf "$(INSTALL_DIR)/.$(APP).new"
+	ditto "$(APP)" "$(INSTALL_DIR)/.$(APP).new"
+	rm -rf "$(INSTALL_DIR)/$(APP)"
+	mv "$(INSTALL_DIR)/.$(APP).new" "$(INSTALL_DIR)/$(APP)"
+	@echo "Installed $(INSTALL_DIR)/$(APP)"
 
 # A disk image with the app beside a shortcut to Applications, to drag it to,
 # put together in a new temporary folder. `hdiutil` now and then finds the disk

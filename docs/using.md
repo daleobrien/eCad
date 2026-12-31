@@ -2277,6 +2277,7 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
 Download `ecad-macos-arm64.dmg` from [Releases](https://github.com/daleobrien/eCad/releases/latest),
 which has the newest build of main (or make it with `make macos`), open it and
 drag eCad onto Applications. It needs macOS 14 or later, on Apple silicon.
+From the source, `make install` builds it and puts it there.
 
 Apple hasn't checked the app, so macOS won't open a downloaded copy at first.
 Try to open it once, then choose **Open Anyway** in **System Settings ▸ Privacy

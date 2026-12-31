@@ -2,7 +2,7 @@ title Array Amplifier
 board 158 86
 holes M3 4
 power PVDD 3V3
-width PVDD=2 3V3=0.4 SW=1.5 A1+=0.8 A1-=0.8 B1+=0.8 B1-=0.8 A2+=0.8 A2-=0.8 B2+=0.8 B2-=0.8 A3+=0.8 A3-=0.8 B3+=0.8 B3-=0.8 A4+=0.8 A4-=0.8 B4+=0.8 B4-=0.8 S1+=0.8 S1-=0.8 S2+=0.8 S2-=0.8 S3+=0.8 S3-=0.8 S4+=0.8 S4-=0.8 S5+=0.8 S5-=0.8 S6+=0.8 S6-=0.8 S7+=0.8 S7-=0.8 S8+=0.8 S8-=0.8
+width GND=0.4 PVDD=2 3V3=0.4 SW=1.5 A1+=0.8 A1-=0.8 B1+=0.8 B1-=0.8 A2+=0.8 A2-=0.8 B2+=0.8 B2-=0.8 A3+=0.8 A3-=0.8 B3+=0.8 B3-=0.8 A4+=0.8 A4-=0.8 B4+=0.8 B4-=0.8 S1+=0.8 S1-=0.8 S2+=0.8 S2-=0.8 S3+=0.8 S3-=0.8 S4+=0.8 S4-=0.8 S5+=0.8 S5-=0.8 S6+=0.8 S6-=0.8 S7+=0.8 S7-=0.8 S8+=0.8 S8-=0.8
 # Ground's is what one pin's track carries: the pours take the rest.
 current PVDD=4 SW=1 3V3=0.3 GND=0.7
 pour PVDD top 0 28 158 20
@@ -66,6 +66,32 @@ track PDN top 99.805 38.25 100.355 38.25 100.905 37.7 100.905 26.45
 track PDN top 135.805 38.25 136.355 38.25 136.905 37.7 136.905 26.45
 via PDN 28.905 26.45 64.905 26.45 100.905 26.45 136.905 26.45
 track PDN bottom 28.905 26.45 136.905 26.45
+# And down to the resistors that feed them.
+via DATA 101.8 31
+track DATA top 101.8 31 101.8 21.35
+via FS 103.5 30.35
+track FS top 103.5 30.35 103.5 21.35
+via CLK 105.2 29.7
+track CLK top 105.2 29.7 105.2 21.35
+via SDA 113 27.75
+track SDA top 113 27.75 113 17.75
+via SCL 117 27.1
+track SCL top 117 27.1 117 17.75
+via PDN 121 26.45
+track PDN top 121 26.45 121 17.75
+via MUTE 125 29.05
+track MUTE top 125 29.05 125 17.75
+via FAULT 129 28.4
+track FAULT top 129 28.4 129 17.75
+# Grounds on the far side of these, so the chip's supply can pass between.
+via GND 17.5 38.95
+track GND top 17.5 38.95 18.5 38.95
+via GND 53.5 38.95
+track GND top 53.5 38.95 54.5 38.95
+via GND 89.5 38.95
+track GND top 89.5 38.95 90.5 38.95
+via GND 125.5 38.95
+track GND top 125.5 38.95 126.5 38.95
 
 group Power
 note 12 V for small speakers, 24 V for big ones, never more than 26 V.
@@ -94,18 +120,18 @@ C6 c0603 = 100nF near U6.VCC : 3V3 GND
 R4 r0603 = 100Ω near U6.1A : DATA+ DATA-
 R5 r0603 = 100Ω near U6.2A : FS+ FS-
 R6 r0603 = 100Ω near U6.3A : CLK+ CLK-
-R7 r0603 = 33Ω near U6.1Y : DATA_R DATA
-R8 r0603 = 33Ω near U6.2Y : FS_R FS
-R9 r0603 = 33Ω near U6.3Y : CLK_R CLK
+R7 r0603 = 33Ω @ 101.8 20.6 r1 : DATA_R DATA
+R8 r0603 = 33Ω @ 103.5 20.6 r1 : FS_R FS
+R9 r0603 = 33Ω @ 105.2 20.6 r1 : CLK_R CLK
 
 group Control
 note Settings over I2C, 3.3 V. Pull PDN or MUTE low to stop the sound; FAULT goes low when a chip is in trouble.
 J3 Connectors/JST XH/JST XH 6P @ 125 6 : GND SDA SCL PDN MUTE FAULT
-R10 r0603 = 4.7kΩ @ 117 17 r1 : 3V3 SDA
-R11 r0603 = 4.7kΩ @ 121 17 r1 : 3V3 SCL
-R12 r0603 = 10kΩ @ 125 17 r1 : 3V3 PDN
-R13 r0603 = 10kΩ @ 129 17 r1 : 3V3 MUTE
-R14 r0603 = 10kΩ @ 133 17 r1 : 3V3 FAULT
+R10 r0603 = 4.7kΩ @ 113 17 r1 : 3V3 SDA
+R11 r0603 = 4.7kΩ @ 117 17 r1 : 3V3 SCL
+R12 r0603 = 10kΩ @ 121 17 r1 : 3V3 PDN
+R13 r0603 = 10kΩ @ 125 17 r1 : 3V3 MUTE
+R14 r0603 = 10kΩ @ 129 17 r1 : 3V3 FAULT
 
 sheet Channels 1 to 4
 

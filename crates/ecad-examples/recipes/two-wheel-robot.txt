@@ -2,8 +2,8 @@ title Two-Wheel Robot
 board 78 84
 holes M3 4
 power 3V3 BATT VM VSYS
-pour VM top 36.4 29.5 7 6
-current BATT=2 BSW=2 VM=2 MA1=1 MA2=1 MB1=1 MB2=1 VSYS=0.4 VINT=0.1
+pour VM top 36.4 27.5 8.5 8
+current BATT=2 BSW=2 VM=2 MA1=1 MA2=1 MB1=1 MB2=1 VSYS=0.4 VINT=0.1 GND=1
 
 group Power
 note Three AA cells or one protected LiPo cell. Q1 is for a battery the wrong way round.
@@ -26,7 +26,7 @@ group Motors
 note Each gives a motor up to 1 A: R2 and R3 set that.
 U2 ICs/Drivers/DRV8833.HTSSOP-16 @ 34 34 : nSLEEP=SLEEP AOUT1=MA1 AOUT2=MA2 AISEN=SENSEA BOUT1=MB1 BOUT2=MB2 BISEN=SENSEB AIN1=AIN1 AIN2=AIN2 BIN1=BIN1 BIN2=BIN2 VM=VM VCP=VCP VINT=VINT GND=GND PAD=GND
 C3 c1206 = 10µF @ 41.5 34 : VM GND
-C4 c0603 = 10nF @ 39.6 30.8 r1 : VCP VM
+C4 c0603 = 10nF @ 39.6 30.2 r1 : VCP VM
 C5 c0603 = 2.2µF @ 40.6 36.8 : VINT GND
 R2 r1206 = 0.2Ω near U2.AISEN : SENSEA GND
 R3 r1206 = 0.2Ω near U2.BISEN : SENSEB GND

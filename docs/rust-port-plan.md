@@ -2067,3 +2067,11 @@ Entries up to 2026-12-19 are in
 - Every side measured against all other nets' copper on nine boards, with and without pours, Wide and Fill (36 runs): no gap broken, 0.0085 mm to spare at least. Fill takes up to 0.65 s there on an M3 Pro, about what the pours do; Wide 0.2 s.
 - The Gerbers draw a layer's pours and expanded copper largest first, so clearing a hole takes nothing inside it. With Expand off they're as before.
 - Drawing revision 16. Tests: `expand.rs`, `tests/expand.rs`, `tests/format.rs`, `edit_tests.rs` (`expanded_tracks_are_worked_out_without_a_pour`).
+
+### 2027-01-01 — Six examples drawn again for the new pours
+
+- With a pour's least neck and no spokes to nowhere, six boards in ecad-examples had a pad their pour no longer reached: garage-door-controller, usb-c-pd-trigger, arduino-compatible, two-wheel-robot, sensor-box and array-amplifier. Each is routed again.
+- The robot's motor supply pours over a little more, with C4 0.6 mm lower, so it gets round C4 to its driver. The robot's and the sensor box's recipes say what ground carries.
+- `joints.rs` squares off a track that joins another part way along it, not only at a corner.
+- The amplifier's recipe now lays the tracks from the shared lines to the resistors that feed them, as the router took a second track to the pin and met the first at 45°. It lays a ground via beside four capacitors too, out of the gap each chip's supply comes through.
+- No saved field. Tests: `joints.rs`.

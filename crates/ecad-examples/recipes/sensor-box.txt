@@ -2,7 +2,7 @@ title Sensor Box
 board 70 68
 power VBUS 3V3 VCO2
 width VBUS=0.6 3V3=0.4 VCO2=0.4
-current VBUS=1 3V3=0.6 VCO2=0.25
+current VBUS=1 3V3=0.6 VCO2=0.25 GND=0.3
 keepout Antenna 13 62.6 44 5.4
 keepout-top Humidity 63.6 6.4 0.8 1.2
 

@@ -43,8 +43,13 @@ fn first_sharp(tracks: &[Track]) -> Option<(usize, bool, [Pt; 2])> {
             let others = tracks.iter().enumerate();
             for (_, other) in others.filter(|(m, o)| *m != n && o.layer == track.layer) {
                 for pair in other.points.windows(2) {
-                    for (here, there) in [(pair[0], pair[1]), (pair[1], pair[0])] {
-                        if here.distance(at) > 0.001 {
+                    let [a, b] = [pair[0], pair[1]];
+                    // At one of its corners, or part way along.
+                    if a.distance(at) + at.distance(b) > a.distance(b) + 0.001 {
+                        continue;
+                    }
+                    for there in [a, b] {
+                        if there.distance(at) < 0.001 {
                             continue;
                         }
                         if let Some(points) = squared(at, from, there) {
@@ -84,6 +89,21 @@ mod tests {
         // It lands on the other track, straight under where it turned off.
         assert!(land.y.abs() < 1e-9 && (land.x - turn.x).abs() < 1e-9);
         assert!(turn.y > 0.3);
+    }
+
+    #[test]
+    fn a_track_that_joins_part_way_along_is_squared_off() {
+        use ecad_core::CopperLayer::Top;
+        let across = [Pt::new(-9.0, 0.0), Pt::new(9.0, 0.0)];
+        let joins = [Pt::new(5.0, 5.0), Pt::new(0.0, 0.0)];
+        let track = |points: [Pt; 2]| Track::new(Top, 0.25, points.to_vec());
+        let mut tracks = [track(across), track(joins)];
+        square(&mut tracks);
+        assert_eq!(tracks[0].points, across);
+        let [_, turn, land] = tracks[1].points[..] else {
+            panic!()
+        };
+        assert!(land.y.abs() < 1e-9 && (land.x - turn.x).abs() < 1e-9);
     }
 
     #[test]

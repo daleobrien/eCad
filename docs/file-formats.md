@@ -96,6 +96,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 13 | Boards' `copper_weight` in micrometres (`"35 µm"`) as well as ounces. An app from before keeps it, but takes the number as ounces, so 35 µm as 35 oz. eCad itself writes ounces. |
 | Drawing (version 3) | 14 | Pours' `neck`. An app from before keeps it, but fills down to the fab's narrowest track. |
 | Drawing (version 3) | 15 | The style `"arcs"` (tracks at any angle, their bends arcs), on `class_rules`, `net_classes` and the board's `routes`. An app from before can't open a drawing that uses it. |
+| Drawing (version 3) | 16 | Boards' `expand_tracks`. An app from before keeps it, but draws and exports tracks as wide as they're drawn. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -303,6 +304,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
 | `vias_in_pads` | Written only as `false`: the router keeps its vias out of pads of their own net. Vias already there, or put there by hand, stay. |
 | `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. Sharp corners between a net's copper are filled the same way with or without it. |
+| `expand_tracks` | The most tracks grow on each side into the free space round them, mm, as a finish: in the Gerbers and on screen (worked out from the copper; the tracks' `width` stays as drawn). eCad sets 1 (Wide) or 10 (Fill). Missing for not at all. |
 | `round_corners` | Written only as `true`: each bend in a track is made as an arc, in the Gerbers and on screen (worked out from the copper; the tracks' `points` stay the sharp corners). |
 
 **Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`

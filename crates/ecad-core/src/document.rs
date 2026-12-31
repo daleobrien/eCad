@@ -49,7 +49,7 @@ pub const FOOTPRINT_VERSION: u32 = 3;
 /// Current revision of each file kind: the additive changes since its
 /// version, listed in `docs/file-formats.md`. Bump one when a kind gains
 /// fields an older app wouldn't show.
-pub const DRAWING_REVISION: u32 = 15;
+pub const DRAWING_REVISION: u32 = 16;
 pub const PART_REVISION: u32 = 5;
 pub const FOOTPRINT_REVISION: u32 = 3;
 

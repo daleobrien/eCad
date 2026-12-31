@@ -367,7 +367,11 @@ fn draw_layer_pours(
         paint_fills(
             view,
             bs,
-            overlay.pours,
+            overlay
+                .pours
+                .iter()
+                .filter(|fill| fill.layer == layer)
+                .flat_map(|fill| &fill.shapes),
             (layer, alpha, overlay.shown),
             overlay.pour_look,
             window,
@@ -917,6 +921,18 @@ pub(crate) fn draw_board_tracks(
     };
     let color = faded(bs.layer_copper(layer, overlay.shown), alpha);
     let selection = overlay.selection;
+    paint_fills(
+        view,
+        bs,
+        overlay
+            .expanded
+            .iter()
+            .filter(|grown| grown.layer == layer)
+            .flat_map(|grown| &grown.shapes),
+        (layer, alpha, overlay.shown),
+        overlay.expanded_look,
+        window,
+    );
     for drop in overlay.teardrops.iter().filter(|d| d.layer == layer) {
         let pts: Vec<Pt> = drop.outline.iter().map(|p| bs.pt(*p)).collect();
         fill_poly(&pts, color, view, window);

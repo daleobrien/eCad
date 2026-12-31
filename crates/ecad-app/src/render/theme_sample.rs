@@ -242,6 +242,8 @@ pub(crate) fn paint_theme_sample(
         sketch_brush: None,
         pours: &sample.fills,
         teardrops: &[],
+        expanded: &[],
+        expanded_look: PourLook::Copper(1.0),
         rounded: &sample.no_tracks,
         unfitted: &sample.no_items,
         pour_look,

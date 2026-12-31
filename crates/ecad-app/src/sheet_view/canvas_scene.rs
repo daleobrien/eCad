@@ -76,6 +76,8 @@ struct BoardScene {
     fills: Arc<Vec<Fill>>,
     pour_look: crate::render::PourLook,
     teardrops: Vec<ecad_core::teardrop::Teardrop>,
+    expanded: Arc<Vec<ecad_core::expand::Expanded>>,
+    expanded_look: crate::render::PourLook,
     rounded: HashMap<Uuid, Vec<Pt>>,
     /// Routes a footprint drag carries, laid again where they'd go.
     reflowing: Arc<Vec<ecad_core::laid::Reflowed>>,
@@ -317,9 +319,10 @@ impl SheetView {
         let route = self.route_scene();
         let topo = self.topo_ghost(cx);
         let (fills, updating) = self.pour_fills(cx);
-        let (fills, updating, teardrops, rounded, lit) = match better {
+        let (fills, expanded, updating, teardrops, rounded, lit) = match better {
             Some(better) => (
                 better.fills.clone(),
+                better.expanded.clone(),
                 false,
                 better.derived.teardrops.clone(),
                 rounded_in(&better.derived),
@@ -327,6 +330,7 @@ impl SheetView {
             ),
             None => (
                 fills,
+                self.expanded_shown(),
                 updating,
                 self.derived().teardrops.clone(),
                 rounded_in(&self.derived()),
@@ -358,6 +362,8 @@ impl SheetView {
             fills,
             pour_look: self.pour_shade.look(updating),
             teardrops,
+            expanded,
+            expanded_look: super::pours::expanded_look(updating),
             rounded,
             reflowing: self.reflow_ghosts(cx),
             suggested: self.routes_shown(),
@@ -516,6 +522,8 @@ impl BoardScene {
             sketch_brush: self.sketch_brush,
             pours: &self.fills,
             teardrops: &self.teardrops,
+            expanded: &self.expanded,
+            expanded_look: self.expanded_look,
             rounded: &self.rounded,
             unfitted: &self.unfitted,
             pour_look: self.pour_look,

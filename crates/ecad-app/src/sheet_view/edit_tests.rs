@@ -1400,6 +1400,30 @@ fn a_refill_leaves_pads_joined_through_a_pour(cx: &mut TestAppContext) {
     });
 }
 
+/// Tracks expanded are worked out as pours are, away from the screen, on a
+/// board with no pour too; turned off, or undone, they're gone at once.
+#[gpui::test]
+fn expanded_tracks_are_worked_out_without_a_pour(cx: &mut TestAppContext) {
+    let mut drawing = routed();
+    let board = board_in(&mut drawing);
+    board.zones.clear();
+    assert!(!board.tracks.is_empty());
+    let view = view(drawing, cx);
+    view.update(cx, |view, cx| {
+        assert!(!view.pour_fills(cx).1, "nothing to work out");
+        view.set_expand_tracks(ecad_core::expand::WIDE, cx);
+        assert!(view.pour_fills(cx).1, "being worked out");
+        assert!(view.expanded_shown().is_empty());
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        assert!(!view.pour_fills(cx).1);
+        assert!(!view.expanded_shown().is_empty());
+        view.undo();
+        assert!(view.expanded_shown().is_empty());
+    });
+}
+
 /// A pour added is picked with the Pours activity open, vias suggested for it
 /// go when the pours change, and taking it away lets go of it.
 #[gpui::test]

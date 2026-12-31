@@ -76,12 +76,16 @@ pub fn piece_contains(piece: &[Vec<Pt>], p: Pt) -> bool {
 
 /// The area of a piece of fill: its outline's less its holes'.
 fn piece_area(piece: &[Vec<Pt>]) -> f64 {
-    let ring = |c: &Vec<Pt>| {
-        let side = |i: usize| (c[i], c[(i + 1) % c.len()]);
-        let twice = (0..c.len()).map(side).map(|(a, b)| a.x * b.y - b.x * a.y);
-        twice.sum::<f64>() / 2.0
-    };
-    piece.iter().map(ring).sum::<f64>().abs()
+    piece.iter().map(|c| ring_area(c)).sum::<f64>().abs()
+}
+
+/// The area inside `ring`, less than 0 when it goes clockwise.
+pub(crate) fn ring_area(ring: &[Pt]) -> f64 {
+    let side = |i: usize| (ring[i], ring[(i + 1) % ring.len()]);
+    let twice = (0..ring.len())
+        .map(side)
+        .map(|(a, b)| a.x * b.y - b.x * a.y);
+    twice.sum::<f64>() / 2.0
 }
 
 /// Whether `p` is inside `ring` (even-odd), worked out just as
@@ -204,6 +208,21 @@ fn fill_zones_with(
         .collect();
     dead::take_out_floating(&mut fills, &board.zones, copper, &nets);
     fills
+}
+
+/// `contours` (outlines anticlockwise, holes clockwise) grown by `by` and
+/// rounded by it, as a pour is ([`rounding`]): pieces, each an outline then its
+/// holes.
+pub(crate) fn grown(contours: Vec<Vec<Pt>>, by: f64) -> Vec<Vec<Vec<Pt>>> {
+    let flat = |c: Vec<Pt>| c.into_iter().map(|p| [p.x, p.y]).collect();
+    let shapes = cutout::in_shapes(contours.into_iter().map(flat).collect());
+    let boxes = shapes.iter().flatten().map(cutout::bounds);
+    let grid = cutout::steady_grid(boxes.map(|b| rounding::wider(b, by)));
+    let points = |c: outlines::Contour| c.into_iter().map(|[x, y]| Pt::new(x, y)).collect();
+    rounding::grown_back(grid, shapes, by)
+        .into_iter()
+        .map(|shape| shape.into_iter().map(points).collect())
+        .collect()
 }
 
 /// A pour's priority: its own, else from its net's kind.

@@ -56,6 +56,13 @@ pub enum Icon {
     CornersRound,
     /// A track bending at a point: sharp corners.
     CornersSharp,
+    /// Two thin tracks: as drawn.
+    ExpandOff,
+    /// The same two, thick: tracks made wide.
+    ExpandWide,
+    /// The same two, filling the square but a gap between: tracks expanded
+    /// into all the free space.
+    ExpandFill,
     /// A track widening into a via: teardrops on.
     TeardropOn,
     /// A track meeting a via squarely: teardrops off.
@@ -227,6 +234,9 @@ impl Icon {
             Icon::Plus => "Add",
             Icon::CornersRound => "Rounded corners",
             Icon::CornersSharp => "Sharp corners",
+            Icon::ExpandOff => "Tracks as drawn",
+            Icon::ExpandWide => "Wide tracks",
+            Icon::ExpandFill => "Tracks filling free space",
             Icon::TeardropOn => "Teardrops on",
             Icon::TeardropOff => "Teardrops off",
             Icon::PlaceAuto => "Placed automatically",
@@ -611,6 +621,9 @@ pub fn paint_icon(
         | Icon::Plus
         | Icon::CornersRound
         | Icon::CornersSharp
+        | Icon::ExpandOff
+        | Icon::ExpandWide
+        | Icon::ExpandFill
         | Icon::TeardropOn
         | Icon::TeardropOff
         | Icon::PlaceAuto

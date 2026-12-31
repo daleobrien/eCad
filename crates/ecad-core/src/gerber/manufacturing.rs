@@ -1,4 +1,5 @@
 use super::*;
+use crate::pour::ring_area;
 use crate::reference_spot::{drawing_spots, silk_pen};
 
 /// How far silkscreen keeps from a solder-mask opening, millimetres, so a mask
@@ -40,6 +41,7 @@ pub fn manufacturing(
     let board = drawing.pages.get(index)?.board.as_ref()?;
     // The pours, filled now, and the copper they join.
     let mut fills = crate::pour::fill_board(drawing, footprints);
+    let expanded = crate::expand::for_drawing(drawing, footprints, &fills);
     let copper = BoardCopper::with_fills(drawing, footprints, Some(&fills));
     // Lowest priority first, so a higher pour inside a lower one's hole
     // is drawn after that hole is cleared.
@@ -60,19 +62,28 @@ pub fn manufacturing(
     for layer in board.layers() {
         let (file, function) = layer.gerber(board.layer_count);
         let mut g = GerberWriter::new(function, false);
-        for fill in fills.iter().filter(|fill| fill.layer == layer) {
-            for piece in &fill.shapes {
-                let Some((outline, holes)) = piece.split_first() else {
-                    continue;
-                };
-                g.region(outline);
-                if !holes.is_empty() {
-                    g.clear(true);
-                    for hole in holes {
-                        g.region(hole);
-                    }
-                    g.clear(false);
+        let poured = fills.iter().filter(|fill| fill.layer == layer);
+        let grown = expanded.iter().filter(|grown| grown.layer == layer);
+        let mut pieces: Vec<&Vec<Vec<Pt>>> = poured.flat_map(|fill| &fill.shapes).collect();
+        let pours = pieces.len();
+        pieces.extend(grown.flat_map(|grown| &grown.shapes));
+        // Tracks' expanded copper can be in a pour's hole, and a pour in its:
+        // the larger is drawn first, so clearing its hole takes nothing.
+        if pieces.len() > pours {
+            let size = |piece: &[Vec<Pt>]| piece.first().map_or(0.0, |o| ring_area(o).abs());
+            pieces.sort_by(|a, b| size(b).total_cmp(&size(a)));
+        }
+        for piece in pieces {
+            let Some((outline, holes)) = piece.split_first() else {
+                continue;
+            };
+            g.region(outline);
+            if !holes.is_empty() {
+                g.clear(true);
+                for hole in holes {
+                    g.region(hole);
                 }
+                g.clear(false);
             }
         }
         for site in &copper.pads {

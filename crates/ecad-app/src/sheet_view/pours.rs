@@ -8,11 +8,15 @@
 //! too ([`SheetView::standing_fills`]): the ratsnest and Design Check. With
 //! none, every pad reaching a pour through a via would show as unrouted
 //! until the refill landed.
+//!
+//! The copper tracks are expanded by ([`ecad_core::expand`]) goes by the fills,
+//! so it's worked out with them, and fades with them while it's behind.
 
 use std::sync::Weak;
 
 use super::*;
 use crate::render::PourLook;
+use ecad_core::expand::{self, Expanded};
 use ecad_core::pour::{fill_board, Fill};
 use ecad_core::{CopperLayer, Netlist};
 
@@ -20,6 +24,8 @@ use ecad_core::{CopperLayer, Netlist};
 #[derive(Default)]
 pub(crate) struct PourState {
     fills: Arc<Vec<Fill>>,
+    /// The copper tracks are expanded by, among those fills.
+    expanded: Arc<Vec<Expanded>>,
     made_from: Weak<Drawing>,
     footprints: (usize, usize),
     /// Each pour's net and layer when it was filled.
@@ -46,7 +52,7 @@ impl SheetView {
             .drawing
             .board_page_index()
             .and_then(|page| self.drawing.pages[page].board.as_ref())
-            .is_some_and(|board| !board.zones.is_empty());
+            .is_some_and(|board| !board.zones.is_empty() || board.expand_tracks > 0.0);
         if !any {
             // Nothing to fill: up to date at once.
             self.pours = PourState {
@@ -72,15 +78,18 @@ impl SheetView {
             board.zones.iter().map(zone).collect()
         });
         self.pours.running = true;
-        let task = cx
-            .background_executor()
-            .spawn(async move { fill_board(&drawing, &loaded) });
+        let task = cx.background_executor().spawn(async move {
+            let fills = fill_board(&drawing, &loaded);
+            let expanded = expand::for_drawing(&drawing, &loaded, &fills);
+            (fills, expanded)
+        });
         cx.spawn(async move |this, cx| {
-            let fills = task.await;
+            let (fills, expanded) = task.await;
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     view.pours = PourState {
                         fills: Arc::new(fills),
+                        expanded: Arc::new(expanded),
                         made_from,
                         footprints,
                         zones,
@@ -151,6 +160,17 @@ impl SheetView {
         self.pours.fills.clone()
     }
 
+    /// The copper tracks are expanded by, as last worked out; none once
+    /// that's turned off.
+    pub(crate) fn expanded_shown(&self) -> Arc<Vec<Expanded>> {
+        let on = self.board_ref().is_some_and(|b| b.expand_tracks > 0.0);
+        if on {
+            self.pours.expanded.clone()
+        } else {
+            Arc::default()
+        }
+    }
+
     /// The fill of pour `zone`, as last worked out.
     pub(crate) fn pour_fill(&self, zone: Uuid) -> Option<&Fill> {
         self.pours.fills.iter().find(|fill| fill.zone == zone)
@@ -160,6 +180,21 @@ impl SheetView {
     pub(crate) fn pours_updating(&self) -> bool {
         self.pours.running
     }
+}
+
+/// How strong copper that's worked out is painted: under half as strong
+/// while it's behind the drawing.
+fn strength(updating: bool) -> f32 {
+    if updating {
+        0.45
+    } else {
+        1.0
+    }
+}
+
+/// How the copper tracks are expanded by is painted: as they are.
+pub(crate) fn expanded_look(updating: bool) -> PourLook {
+    PourLook::Copper(strength(updating))
 }
 
 /// How strongly pours are filled on screen: the Pours activity's Show.
@@ -236,7 +271,7 @@ impl PourShade {
     /// How pours are painted; under half as strong while a refill is under
     /// way.
     pub(crate) fn look(self, updating: bool) -> PourLook {
-        let now = if updating { 0.45 } else { 1.0 };
+        let now = strength(updating);
         match self {
             Self::Solid => PourLook::Copper(now),
             Self::SeeThrough => PourLook::Tinted(0.3 * now),

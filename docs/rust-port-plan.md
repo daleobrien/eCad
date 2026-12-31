@@ -2056,3 +2056,14 @@ Entries up to 2026-12-19 are in
 - The other styles are as they were: Route on `quick`, 200 steps, 27 boards, gives the same connections, lengths and vias on every board as `bef5511`.
 - Seen, not changed: a track narrow all the way between two tight pads may be 6 mm (`neck::narrow_all_the_way`), but Design Check allows 3 (`BoardCopper::is_pad_end`), so it warns of it, in any style.
 - Drawing revision 15; an app from before can't open a drawing that uses it. Tests: `band/tests.rs`, `corners.rs`, `tests/corners.rs`, `tests/format.rs`.
+
+### 2027-01-01 — Tracks expanded into free space
+
+- **Expand** in the Board card: Off, Wide (1 mm a side) or Fill (10 mm). A finish, `ecad-core::expand`, as rounded corners are: drawn and in the Gerbers, never saved as copper, and routing, Design Check, lengths and the Electrical card go by the tracks as drawn.
+- Asked for as growing tracks bit by bit so none shuts another in. Where that ends is worked out at once: each bit of space goes to the nearest track's edge, less half the gap (`Field::claim`, `share`). If copper is only where the other track is farther by a gap, two are always a gap apart.
+- On a grid 0.1 mm apart (`STEP`), outlined between points where there's 0.2 mm to spare and grown by that, which rounds corners (`pour::grown`). 0.02 mm is kept over every gap for what the grid loses.
+- It goes by the pours' fills and fills what they leave, so no pour is cut. The app works it out in the pours' refill (`PourState::expanded`).
+- Left as drawn (`held`): high-speed nets, pairs, and nets with a length set, whose meanders would be filled in.
+- Every side measured against all other nets' copper on nine boards, with and without pours, Wide and Fill (36 runs): no gap broken, 0.0085 mm to spare at least. Fill takes up to 0.65 s there on an M3 Pro, about what the pours do; Wide 0.2 s.
+- The Gerbers draw a layer's pours and expanded copper largest first, so clearing a hole takes nothing inside it. With Expand off they're as before.
+- Drawing revision 16. Tests: `expand.rs`, `tests/expand.rs`, `tests/format.rs`, `edit_tests.rs` (`expanded_tracks_are_worked_out_without_a_pour`).

@@ -6,6 +6,7 @@
 //! change, and clicks find what's in the drawing.
 
 use ecad_core::derived::Derived;
+use ecad_core::expand::{self, Expanded};
 use ecad_core::pour::{fill_board, Fill};
 use ecad_core::Board;
 
@@ -16,16 +17,19 @@ pub(crate) struct Better {
     found: Arc<Improved>,
     pub(crate) derived: Derived,
     pub(crate) fills: Arc<Vec<Fill>>,
+    pub(crate) expanded: Arc<Vec<Expanded>>,
 }
 
 impl Better {
     fn new(found: Arc<Improved>, footprints: HashMap<String, Footprint>) -> Self {
         let fills = fill_board(&found.drawing, &footprints);
+        let expanded = expand::for_drawing(&found.drawing, &footprints, &fills);
         let derived = Derived::work_out(&found.drawing, footprints, Some(&fills));
         Self {
             found,
             derived,
             fills: Arc::new(fills),
+            expanded: Arc::new(expanded),
         }
     }
 

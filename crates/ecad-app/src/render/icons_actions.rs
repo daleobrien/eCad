@@ -252,6 +252,69 @@ pub(crate) fn action_shape(
                 icon_poly(stroke, sp, &edge, false);
             }
         }
+        Icon::ExpandOff => {
+            // Two tracks, each with a step up.
+            for (x, y) in [(0.0, 9.0), (2.0, 0.0)] {
+                let track = [
+                    (3.0, 6.0 + y),
+                    (9.0 + x, 6.0 + y),
+                    (14.0 + x, 10.0 + y),
+                    (21.0, 10.0 + y),
+                ];
+                icon_poly(stroke, sp, &track, false);
+            }
+        }
+        Icon::ExpandWide | Icon::ExpandFill => {
+            let (upper, lower) = if icon == Icon::ExpandWide {
+                (
+                    [
+                        (3.0, 17.0),
+                        (3.0, 13.0),
+                        (9.8, 13.0),
+                        (14.8, 17.0),
+                        (21.0, 17.0),
+                        (21.0, 21.0),
+                        (13.2, 21.0),
+                        (8.2, 17.0),
+                    ],
+                    [
+                        (3.0, 8.0),
+                        (3.0, 4.0),
+                        (11.8, 4.0),
+                        (16.8, 8.0),
+                        (21.0, 8.0),
+                        (21.0, 12.0),
+                        (15.2, 12.0),
+                        (10.2, 8.0),
+                    ],
+                )
+            } else {
+                (
+                    [
+                        (3.0, 21.0),
+                        (3.0, 12.0),
+                        (9.8, 12.0),
+                        (14.8, 16.0),
+                        (21.0, 16.0),
+                        (21.0, 21.0),
+                        (15.0, 21.0),
+                        (9.0, 21.0),
+                    ],
+                    [
+                        (3.0, 9.0),
+                        (3.0, 3.0),
+                        (9.0, 3.0),
+                        (15.0, 3.0),
+                        (21.0, 3.0),
+                        (21.0, 13.0),
+                        (15.8, 13.0),
+                        (10.8, 9.0),
+                    ],
+                )
+            };
+            icon_poly(fill, sp, &upper, true);
+            icon_poly(fill, sp, &lower, true);
+        }
         Icon::TeardropOn | Icon::TeardropOff => {
             // A via on the right (a thick ring, its drill hole open), a
             // solid track coming in from the left on its centre line:

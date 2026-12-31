@@ -501,6 +501,11 @@ pub struct Board {
     /// [`crate::corners`]). Saved only when on.
     #[serde(skip_serializing_if = "is_false")]
     pub round_corners: bool,
+    /// The most tracks are expanded by on each side into the free space
+    /// round them, as a finish (see [`crate::expand`]), millimetres; 0 for
+    /// not at all, and then it isn't saved.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub expand_tracks: f64,
     /// Whether the router may put a via in a pad of its own net (see
     /// [`crate::route::Router::via_needs`]). A via in a pad draws solder
     /// down its hole unless the fab fills it. Saved only when off.
@@ -523,6 +528,10 @@ fn is_true(value: &bool) -> bool {
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 
 impl Default for Board {
@@ -551,6 +560,7 @@ impl Default for Board {
             auto_place: true,
             teardrops: false,
             round_corners: false,
+            expand_tracks: 0.0,
             vias_in_pads: true,
             small_vias: false,
             extra: Default::default(),

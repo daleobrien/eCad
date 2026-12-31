@@ -6,7 +6,6 @@
 //! while a refill is under way.
 
 use super::*;
-use ecad_core::pour::Fill;
 
 /// How strong a pour's edge is, against its layer's colour.
 const EDGE: f32 = 0.7;
@@ -55,12 +54,12 @@ fn inks(
     (fill, Some(with(copper, alpha * EDGE)))
 }
 
-/// The fills on `layer`, at layer strength `alpha` and in grey if `shown`
+/// `pieces` of copper on `layer` (each an outline then its holes), at layer strength `alpha` and in grey if `shown`
 /// has it so, painted as `look` says.
-pub(crate) fn paint_fills(
+pub(crate) fn paint_fills<'a>(
     view: &View,
     bs: BoardToSheet<'_>,
-    fills: &[Fill],
+    pieces: impl Iterator<Item = &'a Vec<Vec<Pt>>>,
     (layer, alpha, shown): (CopperLayer, f32, &LayerView),
     look: PourLook,
     window: &mut Window,
@@ -69,39 +68,37 @@ pub(crate) fn paint_fills(
     let hatched = matches!(look, PourLook::Hatched(_));
     let mut line_colour = bs.layer_copper(layer, shown);
     line_colour.a = alpha * HATCH_LINE;
-    for fill in fills.iter().filter(|fill| fill.layer == layer) {
-        for shape in &fill.shapes {
-            if hatched {
-                let rings: Vec<&[Pt]> = shape
-                    .iter()
-                    .filter(|c| c.len() >= 3)
-                    .map(|c| c.as_slice())
-                    .collect();
-                // Falling, so a pour doesn't look like a keep-out.
-                for (a, b) in super::keepout::hatch_across(&rings, HATCH, -1.0) {
-                    stroke_poly(&[bs.pt(a), bs.pt(b)], false, 0.8, line_colour, view, window);
-                }
-            }
-            let contours: Vec<Vec<Pt>> = shape
+    for shape in pieces {
+        if hatched {
+            let rings: Vec<&[Pt]> = shape
                 .iter()
                 .filter(|c| c.len() >= 3)
-                .map(|c| c.iter().map(|p| bs.pt(*p)).collect())
+                .map(|c| c.as_slice())
                 .collect();
-            let mut path = PathBuilder::fill();
+            // Falling, so a pour doesn't look like a keep-out.
+            for (a, b) in super::keepout::hatch_across(&rings, HATCH, -1.0) {
+                stroke_poly(&[bs.pt(a), bs.pt(b)], false, 0.8, line_colour, view, window);
+            }
+        }
+        let contours: Vec<Vec<Pt>> = shape
+            .iter()
+            .filter(|c| c.len() >= 3)
+            .map(|c| c.iter().map(|p| bs.pt(*p)).collect())
+            .collect();
+        let mut path = PathBuilder::fill();
+        for contour in &contours {
+            path.move_to(view.sp(contour[0]));
+            for p in &contour[1..] {
+                path.line_to(view.sp(*p));
+            }
+            path.close();
+        }
+        if let Ok(path) = path.build() {
+            window.paint_path(path, fill_colour);
+        }
+        if let Some(edge) = edge_colour {
             for contour in &contours {
-                path.move_to(view.sp(contour[0]));
-                for p in &contour[1..] {
-                    path.line_to(view.sp(*p));
-                }
-                path.close();
-            }
-            if let Ok(path) = path.build() {
-                window.paint_path(path, fill_colour);
-            }
-            if let Some(edge) = edge_colour {
-                for contour in &contours {
-                    stroke_poly(contour, true, 1.0, edge, view, window);
-                }
+                stroke_poly(contour, true, 1.0, edge, view, window);
             }
         }
     }

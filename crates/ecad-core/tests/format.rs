@@ -777,6 +777,20 @@ fn drawing_version_three_revision_fifteen_keeps_tracks_with_arcs() {
 }
 
 #[test]
+fn drawing_version_three_revision_sixteen_keeps_tracks_expanded() {
+    let by = |drawing: &ecad_core::model::Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.as_ref().unwrap().expand_tracks
+    };
+    assert_eq!(by(&round_trips("drawing-v3-r16.json")), 1.0);
+    let before = read_drawing(&fixture("drawing-v3-r15.json")).unwrap();
+    assert_eq!(by(&before), 0.0);
+    // As drawn is left out of the file.
+    let plain = serde_json::to_string(&ecad_core::Board::default()).unwrap();
+    assert!(!plain.contains("expand_tracks"));
+}
+
+#[test]
 fn footprint_revision_three_keeps_a_pads_own_clearance() {
     use ecad_core::document::{read_footprint, write_footprint};
     let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();

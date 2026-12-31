@@ -438,6 +438,9 @@ pub struct BoardOverlay<'a> {
     pub pour_look: PourLook,
     /// Teardrops where tracks meet pads and vias.
     pub teardrops: &'a [ecad_core::teardrop::Teardrop],
+    /// The copper tracks are expanded by, and how it's painted.
+    pub expanded: &'a [ecad_core::expand::Expanded],
+    pub expanded_look: PourLook,
     /// Tracks with rounded corners, by id: their points as made.
     pub rounded: &'a HashMap<Uuid, Vec<Pt>>,
     /// Placements of parts not fitted in the variant chosen, drawn faded.

@@ -1398,6 +1398,18 @@ the same control: a grey strip with the chosen option raised in white.
   drag and route round (a track being edited shows its handles there). The
   Gerbers have them as true arcs, and pours, Design Check and lengths go by the
   rounded copper.
+- **Expanded tracks.** **Expand** in the Board card, under Layers, grows
+  tracks into the free space round them, for looks: **Off** as drawn, **Wide**
+  up to 1 mm more on each side, **Fill** until the space is used up (10 mm at
+  most). All grow together, so two tracks share what's between them evenly and
+  neither shuts the other in. They keep the usual gaps from everything else,
+  and from their own nets' pads, which are no harder to solder for it. Pours
+  come first: only what they leave is filled, so on a board poured all over
+  there's little to see. High-speed nets, differential pairs and nets with a
+  length set stay as drawn, as their width or length matters. Like
+  rounded corners it's worked out from the tracks, which stay as they are to
+  drag and route; the Gerbers have it. It fades for a moment after each
+  change, as pours do, until it catches up.
 - **Placing vias by hand.** When not routing, **Via** in the PCB toolbar
   (or **V** on the board) turns on the Via tool: a ghost via follows the
   cursor, and each click drops one. It snaps to a pad's middle, a track's

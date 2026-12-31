@@ -119,7 +119,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Copying parts from one drawing to another: `clip.rs` (the text on the clipboard, and what pasting it changes), used by `sheet_view/clipboard.rs`.
 - Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
   delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
-  track), `net_props.rs` (nets and classes). `net_trade.rs` is two pins trading nets on the sheet, for a pin swap (`swaps.rs`), and `part_change.rs` a part changed for another in its place (chosen in `sheet_view/part_picker.rs`). `corners.rs` rounds tracks' corners and
+  track), `net_props.rs` (nets and classes). `net_trade.rs` is two pins trading nets on the sheet, for a pin swap (`swaps.rs`), and `part_change.rs` a part changed for another in its place (chosen in `sheet_view/part_picker.rs`). `corners.rs` rounds tracks' corners (after `square_entry.rs` has them meet pads and vias square) and
   `teardrop.rs` adds teardrops and fills sharp wedges (found by `wedge.rs`, which Design Check's acid traps use too), both worked out, never saved; `arc_path.rs` is a path with true arcs. `pad_polygon.rs` adds up and grows polygon pads' outlines
   (KiCad's custom pads, read by `kicad/custom_pad.rs`; copper a footprint only draws is `kicad/artwork.rs`). `random.rs` is chance
   that repeats, from a seed. `track_electrical.rs` is a track's resistance, impedance and the rest

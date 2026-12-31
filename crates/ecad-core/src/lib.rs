@@ -92,6 +92,7 @@ pub mod rules;
 pub mod segment_drag;
 pub mod shape_edit;
 pub mod shove;
+mod square_entry;
 pub mod starter_library;
 pub mod suggest;
 pub mod svg;

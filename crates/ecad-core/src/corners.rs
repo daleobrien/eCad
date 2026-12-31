@@ -10,6 +10,9 @@
 //! and a corner is left sharp where even [`TIGHTEST`] doesn't fit, or where
 //! its own net's copper joins it. Two tracks that meet end to end share
 //! the arc, half each.
+//!
+//! First the bends at pads' and vias' edges are moved out, so tracks meet
+//! them square ([`crate::square_entry`]).
 
 use std::collections::HashMap;
 
@@ -36,12 +39,12 @@ const TURNS: (f64, f64) = (0.02, 2.4);
 pub struct Finished {
     /// The copper, rounded tracks as short straight pieces.
     pub copper: BoardCopper,
-    /// The rounded tracks as they are, by index into the copper's tracks.
+    /// The tracks that changed as they are, by index into the copper's tracks.
     pub paths: HashMap<usize, ArcPath>,
 }
 
 impl Finished {
-    /// The rounded tracks' points as short straight pieces, by track.
+    /// The changed tracks' points as short straight pieces, by track.
     pub fn points(&self) -> HashMap<Uuid, Vec<Pt>> {
         self.paths
             .keys()
@@ -59,15 +62,23 @@ pub fn for_board(board: &Board, copper: &BoardCopper, limits: &NetLimits) -> Opt
         .then(|| round(copper, limits, &board.outline, board.teardrops))
 }
 
-/// `copper`'s corners rounded, inside `outline`, with room left at pads and
-/// vias for `teardrops`.
+/// `copper`'s tracks square to their pads and their corners rounded, inside
+/// `outline`, with room left at pads and vias for `teardrops`.
 fn round(copper: &BoardCopper, limits: &NetLimits, outline: &[Pt], teardrops: bool) -> Finished {
+    let (copper, squared) = crate::square_entry::squared(copper, limits, outline);
+    let copper = &copper;
     let mut corners = corners(copper, limits, teardrops);
     // Two arcs can come nearer each other than either does to the other's
     // corner, or keep clear only while both are round: so all are tried at
     // once, and those in the way made tighter until none is.
     loop {
-        let finished = with_corners(copper, &corners);
+        let mut finished = with_corners(copper, &corners);
+        // Those changed with no bend left to round.
+        for &t in &squared {
+            if let Some(path) = ArcPath::lines(&copper.tracks[t].points) {
+                finished.paths.entry(t).or_insert(path);
+            }
+        }
         let router = Router::from_parts(finished.copper.clone(), limits.clone(), Vec::new());
         let mut settled = true;
         for corner in corners.iter_mut().filter(|c| c.radius > 0.0) {
@@ -242,9 +253,12 @@ fn corners(copper: &BoardCopper, limits: &NetLimits, teardrops: bool) -> Vec<Cor
             length / 2.0
         } else {
             // Straight where it lands, and past that for a teardrop.
-            let kept = landing(&router, track.layer, next, start_of(t).net)
-                .map_or(0.0, |(_, radius)| {
-                    radius * if teardrops { 2.0 } else { 1.0 }
+            let kept =
+                landing(&router, track.layer, next, start_of(t).net).map_or(0.0, |(_, radius)| {
+                    if teardrops {
+                        return radius * 2.0;
+                    }
+                    crate::square_entry::under(copper, t, next, at).unwrap_or(radius)
                 });
             length - kept
         };

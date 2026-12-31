@@ -1363,7 +1363,11 @@ the same control: a grey strip with the chosen option raised in white.
   inside the bend, so one that would come too near another net's copper or
   the board's edge is made tighter, or the corner is left sharp. So is a corner
   with a via, a pad or another track of its net on it, or one so near a
-  pad that the pad or its teardrop covers it. Like teardrops, they're
+  pad that the pad or its teardrop covers it. Tracks also meet pads and vias
+  square: one that would cross the edge on a slant, or leave by a corner, goes
+  straight out from the pad first, then curves onto its line, and a short one between a pad and a via
+  goes straight from one to the other. It keeps its slant where there's no room,
+  or where another track joins it right at the pad. Like teardrops, they're
   worked out from the tracks as they are, which keep their sharp corners to
   drag and route round (a track being edited shows its handles there). The
   Gerbers have them as true arcs, and pours, Design Check and lengths go by the

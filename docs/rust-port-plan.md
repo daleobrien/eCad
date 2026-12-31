@@ -1945,3 +1945,12 @@ Entries up to 2026-12-19 are in
 - The board view drew each line of a footprint with square-cut ends, so lines meeting at a corner left a notch (the 36Keys switch's outline). They now have round ends and corners, as the Gerbers' round pen always gave them.
 - `render::RoundStrokes` gathers a part's lines and paints those of one width and colour as one path, so faint ones on the far face are no darker where they meet. `draw_graphic` adds to it, for every footprint layer, the previews and a footprint being drawn (there each piece is painted on its own, to keep its order among the pads).
 - No saved field. Seen in the app on a copy of 36Keys-2-layer; no new test, as it's only painting.
+
+### 2026-12-31 — Tracks meet pads and vias square
+
+- A track whose last bend is at a pad's edge, or under the pad, crossed the edge on a slant. It was no acid trap once filled, but it looked wrong. With **Corners** rounded, `square_entry::squared` now moves that bend out along the track, before the arcs are made: straight out from the pad, at least a track's width past its edge, then an arc onto its old line.
+- A round pad or via is left straight from its middle, a straight side at a right angle anywhere along it. Within 10° of square is left as it is. One going off slantwise by a corner goes straight out from the end of a side, then across to its old line, by whichever side and place turns it least (`turned`). A track through a pad is done on both sides, and one up to 14 widths long between two pads or vias goes straight from one to the other where that's square to both.
+- It's left on its slant where the new way would come too near another net's copper or the board's edge, where its own net's copper joins the piece that would go, at polygon pads, and where what it goes to is too near a corner for two bends (a few 0.5 mm tracks from switch pads to their vias). Boards with sharp corners aren't changed: the way out is seldom at 45°.
+- An arc by a pad now keeps straight only as far as the track is under the pad (`square_entry::under`), not the radius of the circle inside it. With teardrops it's as before.
+- On 36Keys-2-layer 72 tracks change, and sharp wedges to fill go from 8 to 1, where three tracks meet beside a pad. `Derived::work_out` goes from 35 to about 52 ms there (debug).
+- No saved field; the saved tracks don't move. A board made again gets the new ends in its Gerbers. Tests: `square_entry.rs`.

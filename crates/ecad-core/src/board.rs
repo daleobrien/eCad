@@ -487,7 +487,8 @@ pub struct Board {
     #[serde(skip_serializing_if = "is_true")]
     pub auto_place: bool,
     /// Teardrops where tracks meet pads and vias, as a finish (see
-    /// [`crate::teardrop`]). Saved only when on.
+    /// [`crate::teardrop`], which fills sharp wedges either way). Saved only
+    /// when on.
     #[serde(skip_serializing_if = "is_false")]
     pub teardrops: bool,
     /// Each bend in a track as an arc, as a finish (see

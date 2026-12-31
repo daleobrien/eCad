@@ -11,8 +11,9 @@
 //!
 //! A sharp wedge left between two pieces of a net's copper
 //! ([`crate::wedge`]: a track running past a pad's edge, or into another
-//! track) is filled too, out to an arc that touches both. The arc's radius
-//! is the track's width, less where that comes too near something else.
+//! track) is filled out to an arc that touches both, whether `teardrops` is
+//! on or not: nobody wants an acid trap. The arc's radius is the track's
+//! width, less where that comes too near something else.
 
 use crate::board::CopperLayer;
 use crate::corners::clear_of_edge;
@@ -37,11 +38,12 @@ pub struct Teardrop {
     pub outline: Vec<Pt>,
 }
 
-/// The teardrops for the board `router` knows: one at each end of each
-/// track that lands on a pad or via of its own net, where there's room, then
-/// the sharp wedges left, filled where that stays inside `outline`.
-pub fn teardrops(router: &Router, outline: &[Pt]) -> Vec<Teardrop> {
-    let mut out = at_ends(router);
+/// The teardrops for the board `router` knows: with `ends`, one at each end
+/// of each track that lands on a pad or via of its own net, where there's
+/// room; then the sharp wedges left, filled where that stays inside
+/// `outline`.
+pub fn teardrops(router: &Router, outline: &[Pt], ends: bool) -> Vec<Teardrop> {
+    let mut out = if ends { at_ends(router) } else { Vec::new() };
     let copper = router.copper();
     let nets = copper.net_of_group();
     // Each ends on its track, as wide as it is.
@@ -53,7 +55,9 @@ pub fn teardrops(router: &Router, outline: &[Pt]) -> Vec<Teardrop> {
     // Those the copper leaves, a teardrop over the tip or not, then those
     // the teardrops do.
     let mut found = wedges(copper, Vec::new());
-    found.extend(wedges(copper, drops.collect()));
+    if ends {
+        found.extend(wedges(copper, drops.collect()));
+    }
     for wedge in found {
         let done = |(group, drop): &(usize, Teardrop)| {
             *group == wedge.group
@@ -143,19 +147,16 @@ fn at_ends(router: &Router) -> Vec<(usize, Teardrop)> {
     out
 }
 
-/// The teardrops for `board` with `copper` and `limits`, if it has them
-/// turned on. Give it the copper as it's made, its corners rounded
+/// The teardrops for `board` with `copper` and `limits`: at tracks' ends if
+/// it has them turned on, and its sharp wedges filled either way. Give it the copper as it's made, its corners rounded
 /// ([`crate::corners`]).
 pub fn for_board(
     board: &crate::board::Board,
     copper: &crate::board_copper::BoardCopper,
     limits: &crate::rules::NetLimits,
 ) -> Vec<Teardrop> {
-    if !board.teardrops {
-        return Vec::new();
-    }
     let router = Router::from_parts(copper.clone(), limits.clone(), Vec::new());
-    teardrops(&router, &board.outline)
+    teardrops(&router, &board.outline, board.teardrops)
 }
 
 /// The pad or via of net `net` that a track end at `end` on `layer` lands
@@ -259,7 +260,7 @@ mod tests {
 
     #[test]
     fn each_end_on_a_pad_takes_one() {
-        let drops = teardrops(&board(&[]), &[]);
+        let drops = teardrops(&board(&[]), &[], true);
         assert_eq!(drops.len(), 2);
         assert!(drops.iter().all(|d| d.net == Some(0)));
         // One at each pad, reaching along the track.
@@ -272,7 +273,7 @@ mod tests {
     fn one_too_near_another_net_is_left_out() {
         // Another net's pad clear of the track near A, but not of a
         // wedge there.
-        let drops = teardrops(&board(&[(0.5, 0.85)]), &[]);
+        let drops = teardrops(&board(&[(0.5, 0.85)]), &[], true);
         assert_eq!(drops.len(), 1);
         assert!(drops[0].outline[1].x > 5.0);
     }
@@ -286,7 +287,7 @@ mod tests {
             let limits = NetLimits::uniform(0.2, FabLimits::default());
             let router = Router::from_parts(c, limits, Vec::new());
             // Two at the pads, and the rest where the tracks part.
-            teardrops(&router, &[]).split_off(2)
+            teardrops(&router, &[], true).split_off(2)
         };
         let reach = |drop: &Teardrop| drop.outline.iter().fold(0.0, |x: f64, p| x.max(p.x));
         let open = branched(&[]);
@@ -311,7 +312,7 @@ mod tests {
         let raw = wedges(&c, Vec::new());
         assert!(!raw.is_empty());
         let limits = NetLimits::uniform(0.2, FabLimits::default());
-        let drops = teardrops(&Router::from_parts(c, limits, Vec::new()), &[]);
+        let drops = teardrops(&Router::from_parts(c, limits, Vec::new()), &[], true);
         for wedge in raw {
             let covers = |d: &Teardrop| polygon_contains(&d.outline, wedge.mouth);
             assert!(drops.iter().any(covers), "open at {:?}", wedge.tip);

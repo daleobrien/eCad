@@ -2,7 +2,7 @@
 //! straight track between their pads, and a GND pour over the board.
 //! With the board's teardrops on, each end of the track takes one, the
 //! Gerbers carry them, and the pour keeps its gap from them; off, there
-//! are none.
+//! are none, but a sharp wedge is filled all the same.
 
 use std::collections::HashMap;
 
@@ -123,6 +123,26 @@ fn each_end_of_the_track_takes_a_teardrop_in_the_gerbers() {
     assert_eq!(
         regions(&top_copper(&on, &footprints)),
         regions(&top_copper(&off, &footprints)) + 2
+    );
+}
+
+#[test]
+fn a_sharp_wedge_is_filled_in_the_gerbers_with_teardrops_off() {
+    let (plain, footprints) = board(false, false);
+    // Past the top edge of the pad at (20, 25), so sharp on both its sides.
+    let mut past = plain.clone();
+    let page = past.board_page_index().unwrap();
+    past.pages[page].board.as_mut().unwrap().tracks[0].points = vec![
+        Pt::new(18.0, 27.55),
+        Pt::new(20.0, 25.55),
+        Pt::new(22.0, 27.55),
+    ];
+    let found = drops(&past, &footprints);
+    assert!(!found.is_empty());
+    let regions = |g: &str| g.matches("G36*").count();
+    assert_eq!(
+        regions(&top_copper(&past, &footprints)),
+        regions(&top_copper(&plain, &footprints)) + found.len()
     );
 }
 

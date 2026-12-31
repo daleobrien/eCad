@@ -1897,3 +1897,10 @@ Entries up to 2026-12-19 are in
 - `build.yml`'s new `publish-web` job puts the web app at `ecad.do.id.au` on each push to main, once the `web` job has built it and the `linux` job's tests pass. It publishes the site that `web` built, kept with the run as `website`. Pull requests build the site but don't publish it.
 - It takes the place of `web.yml`, which ran only by hand. Its one run, on 2026-12-26, did publish, then waited on `web/check_site.sh` until it was cancelled: Cloudflare answers GitHub's machines with 403. So a 403 there is now a warning, and the site's headers have to be checked from elsewhere. `make deploy-web` still publishes from this computer.
 - Not run on GitHub yet. No saved field.
+
+### 2026-12-31 — Acid traps filled with teardrops off too
+
+- Sharp wedges were filled only with the board's `teardrops` on, so a board without them had its traps reported and left. `teardrop::for_board` now fills them on every board, and `teardrops` is only for the flares at pads and vias. The board view, pours, Design Check and Gerbers all take them from there.
+- On 36Keys-2-layer with teardrops off, 10 traps go to none. On 27 boards (the 36Keys copies, the multivibrators and `Samples/`) one is left, the 0.09 mm slot no arc fits, and Check still reports it.
+- `ecad-examples draw` no longer turns teardrops on to be rid of traps.
+- No saved field. A board made again gets the fills in its Gerbers. Tests: `tests/teardrops.rs`, `tests/dfm.rs`.

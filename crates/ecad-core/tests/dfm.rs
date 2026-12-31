@@ -197,15 +197,17 @@ fn a_wedge_under_a_pad_or_via_or_filled_is_no_trap() {
     };
     let (d, f) = drawing(m, vec![], fork(5.0, 5.0), vec![via]);
     assert!(of(Rule::AcidTrap, &found(&d, &f, None)).is_empty());
-    // In the open it's one, until the board's teardrops fill it.
+    // In the open it's filled, with the board's teardrops on or off.
     let (mut d, f) = drawing(m, vec![], fork(5.0, 5.0), vec![]);
+    assert_eq!(of(Rule::AcidTrap, &found(&d, &f, None)).len(), 1);
     let traps = |d: &Drawing| {
         let report = ecad_core::checks::run(d, &f, None);
         let all = report.open.iter();
         all.filter(|i| i.rule == Rule::AcidTrap).count()
     };
-    assert_eq!(traps(&d), 1);
     let page = d.board_page_index().unwrap();
+    assert!(!d.pages[page].board.as_ref().unwrap().teardrops);
+    assert_eq!(traps(&d), 0);
     d.pages[page].board.as_mut().unwrap().teardrops = true;
     assert_eq!(traps(&d), 0);
 }

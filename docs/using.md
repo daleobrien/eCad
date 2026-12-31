@@ -579,7 +579,9 @@ fab profile):
   the wedge (one warning for each joint, pad or via). A wedge covered by
   another pad, a via or a pour of the same net isn't one, nor is a gap that
   opens out within half the track's width, as beside a small round pad.
-  Turning **Teardrops** on fills those there's room to fill.
+  eCad fills each one there's room to fill with copper, in an arc, on screen
+  and in the Gerbers, so a warning is for one that's too tight. Move the track
+  to be rid of it.
 - **Slivers:** a piece of a pour thinner than the fab's narrowest track.
 - **Silkscreen on pads:** a footprint's silkscreen, or your own text, running over pads on its
   face, its own or another part's (one warning per part whose pads it
@@ -1344,9 +1346,10 @@ the same control: a grey strip with the chosen option raised in white.
   track and they follow), drawn on the board, written to the Gerbers, and
   pours keep their gap from them. One that would come too near another
   net's copper is left out, as is one where the track is nearly as wide as
-  the pad. They also fill sharp corners with an arc: where a track runs past
-  a pad's or via's edge, or joins another track, at less than a right angle.
-  The arc's radius is the track's width, or less where that's too tight.
+  the pad. Sharp corners are filled with an arc whether Teardrops is on or
+  off: where a track runs past a pad's or via's edge, or joins another track,
+  at less than a right angle. The arc's radius is the track's width, or less
+  where that's too tight.
 - **Copper thickness.** **Copper** in the Board card, under Layers, is how thick
   the copper on each layer is: 35 µm (1 oz, the usual), 70 or 105. The fab's
   minimums, the widths worked out from current, tracks' resistance and the cost

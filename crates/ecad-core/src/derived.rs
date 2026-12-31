@@ -24,7 +24,7 @@ pub struct Derived {
     pub copper: Option<BoardCopper>,
     /// The board's connections still to route (none without a board).
     pub connections: Connections,
-    /// Its teardrops, when the board has them on.
+    /// Its teardrops, when the board has them on, and its sharp wedges filled.
     pub teardrops: Vec<Teardrop>,
     /// Its copper as it's made, when the board has rounded corners.
     pub finished: Option<Finished>,
@@ -55,7 +55,7 @@ impl Derived {
             .board_page_index()
             .and_then(|page| drawing.pages[page].board.as_ref());
         let (finished, teardrops) = match (board, copper.as_ref()) {
-            (Some(board), Some(copper)) if board.teardrops || board.round_corners => {
+            (Some(board), Some(copper)) => {
                 let limits = crate::rules::NetLimits::new(drawing, &netlist, board);
                 let finished = crate::corners::for_board(board, copper, &limits);
                 let made = finished.as_ref().map_or(copper, |f| &f.copper);

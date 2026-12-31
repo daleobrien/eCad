@@ -300,7 +300,7 @@ board point *p* is drawn at `origin + p × scale`.
 | `texts` | The user's own text on the board: each an `id`, its `text`, where the middle of the words is (`at`, board millimetres), its `rotation` (radians anticlockwise seen from above; missing for none), `size` (a capital's height, mm; 1 if missing), `radius` (the arc it follows, mm: more than 0 arched over the arc's centre, less hung below it; missing when straight), `layer` (`"silk"` if missing, or as a footprint's; only the silkscreen is made) and `back: true` on the bottom, where it's mirrored before it is turned. Written only when there are some. |
 | `auto_place` | Written only as `false`: footprints are then placed by hand rather than following the schematic. |
 | `vias_in_pads` | Written only as `false`: the router keeps its vias out of pads of their own net. Vias already there, or put there by hand, stay. |
-| `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, and sharp corners between a net's copper filled, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. |
+| `teardrops` | Written only as `true`: teardrops are added where tracks meet pads and vias, in the Gerbers and on screen (worked out from the copper, never saved as copper), and pours keep clear of them. Sharp corners between a net's copper are filled the same way with or without it. |
 | `round_corners` | Written only as `true`: each bend in a track is made as an arc, in the Gerbers and on screen (worked out from the copper; the tracks' `points` stay the sharp corners). |
 
 **Copper layers** are `"top"`, `"bottom"`, or `"inner1"` to `"inner30"`

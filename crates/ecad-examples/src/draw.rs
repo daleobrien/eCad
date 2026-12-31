@@ -75,14 +75,6 @@ pub fn draw(recipe: &Recipe, examples: &Path, routed: bool) -> Result<Vec<String
                 if list::problems(&squared).len() < before.len() {
                     drawing = squared;
                 }
-                // Branches part way along a track: teardrops fill them.
-                let mut filled = drawing.clone();
-                for board in filled.pages.iter_mut().filter_map(|p| p.board.as_mut()) {
-                    board.teardrops = true;
-                }
-                if list::problems(&filled).len() < list::problems(&drawing).len() {
-                    drawing = filled;
-                }
             }
         }
         // The pins routing swapped are how it was drawn, so none is marked.

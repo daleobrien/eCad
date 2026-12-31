@@ -1275,11 +1275,16 @@ the same control: a grey strip with the chosen option raised in white.
   first click picks the one on the side you're looking at, or on the active
   layer's side when the other layers are dimmed, grey or hidden. On one side,
   the smaller part goes first, unless you click on the other's pad.
-  Click again in the same place for the next one underneath, and so on round
-  to the first; a click elsewhere on the selected part keeps it, so you can
-  pick its pads in turn. The outline under the pointer shows which one a click picks.
+  The outline under the pointer shows which one a click picks.
   Dragging moves the selected part, even when it's underneath, and
   **shift/⌘-click** adds the top one to it.
+- **Clicking through.** Click again in the same place for the next thing
+  underneath, whatever it is: a part, a via or track, a text, the board's
+  edge, a pour or a keep-out area. After the last comes the first again. So
+  to pick a keep-out under a part, keep clicking there until its card shows.
+  A track you drew by hand takes two clicks: the second picks the piece of it
+  there. A click elsewhere on the selected part keeps it, so you can pick its
+  pads in turn, and a drag never goes on to the next thing.
 - Clicking on a pad also picks the pad. Its net lights up: a cyan ring round
   every pad on the net (bolder on the one picked) and a glow along the tracks
   and vias joined to them on the board, and the net's wires, labels and pins
@@ -1547,7 +1552,8 @@ the same control: a grey strip with the chosen option raised in white.
   Keep-out Area** draws one the way the Pour tool draws a pour (click
   its corners, then the first again or double-click; **Esc** stops). It
   shows hatched in pink. A new one is on every layer and keeps everything
-  out; click inside one (where nothing else is) to pick it, and its
+  out; click inside one to pick it (again in the same place, if something
+  else is there, until it's reached), and its
   **Keep-out** card sets its **Name**, its **Layer** (**All**, or one copper
   layer: for parts, the top or bottom layer means parts on that side), and
   for each of **Tracks**, **Vias**, **Pours** and **Parts** whether it

@@ -2020,3 +2020,10 @@ Entries up to 2026-12-19 are in
 
 - In eCad's theme a surface pad's bare copper is gold (`BoardColours::exposed`, `BoardToSheet::layer_pad` and `pad_copper`), as it was before the themes. Only on the face in front, as `coats` has it (`front_layer`), so the other face's pads can be told apart; and not where the solder mask covers it (`Pad::no_mask`) or when its layer is in grey. The other themes have none.
 - No saved field. Tests: `render/board.rs` (`bare_pads_on_the_face_in_front_are_gold`).
+
+### 2027-01-01 — Clicking through everything on the board
+
+- Clicking again in one place picks the next thing there, whatever it is: drafts, texts, vias, tracks, footprints, the board's edge, pours, keep-outs, then round again (`sheet_view/click_through.rs`: `BoardPick`, `board_stack_at`, `board_next_under`, `pick_on_board`). Before, only footprints and one via took turns, so a keep-out under a part couldn't be picked.
+- It moves on when the button is let go without a drag (`board_press_was_click`). A piece of a track is picked before going on from the track. A footprint clicked through to is what a drag moves, not a track over it.
+- `board_copper_at`, `board_text_at`, `pour_at` and `keepout_at` have forms that give all there (`board_coppers_at`, `board_texts_at`, `pours_at`, `keepouts_at`).
+- No saved field. Tests: `edit_tests.rs` (`clicking_again_goes_through_everything_there`, `a_part_clicked_through_to_is_dragged`, `a_second_click_picks_the_via_in_a_pad`).

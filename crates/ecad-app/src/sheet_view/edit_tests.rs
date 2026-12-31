@@ -12,11 +12,13 @@ use std::path::Path;
 
 use ecad_core::connections::{Connections, End};
 use ecad_core::draft::{BoardDraft, DraftItem, PadKind};
+use ecad_core::keepout::Keepout;
 use ecad_core::laid::reflow_routes;
 use ecad_core::net_props::BaseClass;
 use ecad_core::{suggest, Board, BoardCopper, BoardPlacement, Track, Via};
 use gpui::{Entity, TestAppContext};
 
+use super::click_through::BoardPick;
 use super::net_edit::ClassPick;
 use super::*;
 
@@ -710,7 +712,7 @@ fn a_via_is_picked_and_deleted_with_its_track_selected(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
-    let (before, via, _) = with_via(G2, Pt::new(12.0, 2.0));
+    let (before, via, track) = with_via(G2, Pt::new(12.0, 2.0));
     let r2 = board_of(&before).placements[R2].id;
     let view = view(before.clone(), cx);
     assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
@@ -731,9 +733,91 @@ fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
     let after = drawing_of(&view, cx);
     assert!(board_of(&after).vias.is_empty());
     assert_eq!(board_of(&after).placements, board_of(&before).placements);
-    // With no via there, clicking again keeps the footprint.
+    // With no via there, clicking again goes on to the track.
     assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
-    assert_eq!(click(&view, cx, G2), HashSet::from([r2]));
+    assert_eq!(click(&view, cx, G2), HashSet::from([track]));
+}
+
+/// Clicking at one place goes through what's there, in order, and round.
+#[gpui::test]
+fn clicking_again_goes_through_everything_there(cx: &mut TestAppContext) {
+    let (mut before, r1, r2) = stacked();
+    let board = board_in(&mut before);
+    let at = board.placements[R1].offset;
+    let around = |by: f64| {
+        let corners = [(-by, -by), (by, -by), (by, by), (-by, by)];
+        corners.map(|(x, y)| at + Pt::new(x, y)).to_vec()
+    };
+    let track = Track::new(CopperLayer::Top, 0.25, vec![at, at + Pt::new(6.0, 0.0)]);
+    let crossing = Track::new(CopperLayer::Bottom, 0.25, vec![at, at + Pt::new(5.0, 0.0)]);
+    let (large, small) = (Keepout::new(around(3.0)), Keepout::new(around(2.0)));
+    let here = at + Pt::new(0.2, 0.0);
+    let through = [
+        BoardPick::Item(track.id),
+        BoardPick::Item(crossing.id),
+        BoardPick::Item(r1),
+        BoardPick::Item(r2),
+        BoardPick::Keepout(small.id),
+        BoardPick::Keepout(large.id),
+    ];
+    board.tracks = vec![track, crossing];
+    board.keepouts = vec![large, small];
+    let view = view(before.clone(), cx);
+    view.update(cx, |view, _| {
+        assert_eq!(view.board_stack_at(here), through);
+        // Close in, so the tracks' corners are out of reach.
+        view.viewport.zoom = 100.0;
+    });
+    let picked = |cx: &mut TestAppContext| {
+        click(&view, cx, here);
+        view.update(cx, |view, _| view.board_picked())
+    };
+    for _ in 0..2 {
+        for (i, &pick) in through.iter().enumerate() {
+            assert_eq!(picked(cx), Some(pick));
+            // A track's piece is picked before going on from it.
+            if i < 2 {
+                view.update(cx, |view, _| assert!(view.picked_piece().is_none()));
+                assert_eq!(picked(cx), Some(pick));
+                view.update(cx, |view, _| assert!(view.picked_piece().is_some()));
+            }
+        }
+    }
+    // A click elsewhere starts again from the top.
+    let aside = here + Pt::new(0.5, 0.0);
+    click(&view, cx, aside);
+    view.update(cx, |view, _| {
+        assert_eq!(view.board_picked(), Some(through[0]))
+    });
+    assert_eq!(&drawing_of(&view, cx), &before);
+}
+
+/// A part clicked through to is what a drag from there moves, not the track
+/// over it, and dragging doesn't go on to the next thing.
+#[gpui::test]
+fn a_part_clicked_through_to_is_dragged(cx: &mut TestAppContext) {
+    let (mut before, r1, _) = stacked();
+    let board = board_in(&mut before);
+    let at = board.placements[R1].offset;
+    let track = Track::new(CopperLayer::Top, 0.25, vec![at, at + Pt::new(6.0, 0.0)]);
+    let tracks = vec![track];
+    board.tracks = tracks.clone();
+    let view = view(before, cx);
+    let here = at + Pt::new(0.2, 0.0);
+    click(&view, cx, here);
+    view.update(cx, |view, _| view.pcb.selection = HashSet::from([r1]));
+    view.update(cx, |view, cx| {
+        let sheet = on_sheet(view, here);
+        view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
+    });
+    drag_to(&view, cx, here + Pt::new(2.0, 0.0));
+    view.update(cx, |view, cx| {
+        view.board_mouse_up(cx);
+        assert_eq!(view.pcb.selection, HashSet::from([r1]));
+        let board = view.board_ref().unwrap();
+        assert!(board.placements[R1].offset.x > at.x);
+        assert_eq!(board.tracks, tracks);
+    });
 }
 
 /// Route from `points[0]` on the top, its corners as given.

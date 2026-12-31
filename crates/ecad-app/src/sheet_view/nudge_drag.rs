@@ -83,7 +83,7 @@ impl SheetView {
 
     /// Whether a route drag from `grab` to `at` has gone far enough to
     /// count.
-    fn dragged_far(&self, grab: Pt, at: Pt) -> bool {
+    pub(crate) fn dragged_far(&self, grab: Pt, at: Pt) -> bool {
         grab.distance(at) >= self.board_reach(DRAG_PIXELS)
     }
 

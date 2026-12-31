@@ -131,6 +131,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `interface.rs` (ports).
 - App: the Route activity's buttons are in `sheet_view/route_actions.rs` (the Actions card); the Route button and its choices are `sheet_view/route_button.rs`
   (kept by `route_choice.rs`); its runs are `candidates_card.rs` and `improve_card.rs`.
+- App: clicking again in one place on the board, through all that's there, is `sheet_view/click_through.rs`.
 - App: the handle that turns a footprint to any angle is `sheet_view/turn_drag.rs`.
 - App: which pins can swap is chosen in the Pins card (`sheet_view/pins.rs`), in the column `sheet_view/swap_column.rs` draws; the swaps found are `swap_card.rs`.
 - The user's own text on the board, printed on it: `board_text.rs` (not `draft.rs`, a footprint being drawn, never made), its tool and details `sheet_view/board_text.rs`.

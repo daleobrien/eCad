@@ -107,22 +107,31 @@ impl SheetView {
     /// The text under `bp` (board millimetres), on a layer that shows. One
     /// on the far face gives way to what's over it.
     pub(crate) fn board_text_at(&self, bp: Pt) -> Option<Uuid> {
-        let board = self.board_ref()?;
+        let first = *self.board_texts_at(bp).first()?;
+        let texts = &self.board_ref()?.texts;
+        let near = texts
+            .iter()
+            .any(|t| t.id == first && t.back == self.pcb.from_below);
+        let covered =
+            || self.board_copper_at(bp).is_some() || !self.board_placements_at(bp).is_empty();
+        (near || !covered()).then_some(first)
+    }
+
+    /// The texts under `bp` on layers that show, those on the face looked at
+    /// first.
+    pub(crate) fn board_texts_at(&self, bp: Pt) -> Vec<Uuid> {
+        let Some(board) = self.board_ref() else {
+            return Vec::new();
+        };
         let reach = self.board_reach(2.0);
         let shown = self.shown_layers();
-        let near = |text: &BoardText| text.back == self.pcb.from_below;
         let under = |text: &&BoardText| {
             let layer = BoardLayer::of_drawing(text.layer, text.back);
             shown.alpha(layer).is_some() && text.distance_to(bp) <= reach
         };
-        let mut found = board.texts.iter().rev().filter(under);
-        let first = found.next()?;
-        if let Some(text) = std::iter::once(first).chain(found).find(|t| near(t)) {
-            return Some(text.id);
-        }
-        let covered =
-            self.board_copper_at(bp).is_some() || !self.board_placements_at(bp).is_empty();
-        (!covered).then_some(first.id)
+        let mut found: Vec<&BoardText> = board.texts.iter().rev().filter(under).collect();
+        found.sort_by_key(|text| text.back != self.pcb.from_below);
+        found.into_iter().map(|text| text.id).collect()
     }
 
     /// How many of the selected board items are texts.

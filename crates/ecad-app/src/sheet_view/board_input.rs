@@ -2,6 +2,7 @@
 //! (turning one is `turn_drag.rs`),
 //! tracks, vias, the board outline and band selection.
 
+use super::click_through::BoardPick;
 use super::*;
 use ecad_core::board_text::BoardTextField;
 
@@ -35,8 +36,15 @@ impl SheetView {
         }
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         self.pcb.pad = None;
-        self.pcb.next_under = None;
-        let again = self.pressed_there(bp);
+        // Clicked again there, what's picked gives way to what's under it
+        // once the button is let go without a drag.
+        let again = !toggling && self.pressed_there(bp);
+        let picked = self.board_picked().filter(|_| again);
+        let piece = self.picked_piece();
+        self.pcb.next_under = picked.and_then(|picked| self.board_next_under(picked, bp));
+        // A footprint clicked through to is the one held, whatever's over it.
+        let held = matches!(picked, Some(BoardPick::Item(id))
+            if self.board_placements_at(bp).contains(&id));
         self.pcb.last_press = Some(bp);
         self.routing.picked_connections.clear();
         self.net_pick = None;
@@ -50,11 +58,16 @@ impl SheetView {
         self.pcb.track_piece = None;
         // Pressing a track the new router laid gets ready to drag the
         // route somewhere new.
-        if !toggling && self.press_route(bp) {
+        if !toggling && !held && self.press_route(bp) {
             cx.notify();
             return;
         }
         if !toggling && self.press_selected_track(bp, pitch) {
+            // A piece just picked stays; it takes another click to go on.
+            let now = self.picked_piece();
+            if now.is_some_and(|now| piece.is_none_or(|was| was.index != now.index)) {
+                self.pcb.next_under = None;
+            }
             cx.notify();
             return;
         }
@@ -85,7 +98,7 @@ impl SheetView {
             cx.notify();
             return;
         }
-        if let Some(id) = self.board_draft_at(bp) {
+        if let Some(id) = self.board_draft_at(bp).filter(|_| !held) {
             if toggling {
                 if !self.pcb.selection.remove(&id) {
                     self.pcb.selection.insert(id);
@@ -113,7 +126,7 @@ impl SheetView {
             cx.notify();
             return;
         }
-        if let Some(id) = self.board_text_at(bp) {
+        if let Some(id) = self.board_text_at(bp).filter(|_| !held) {
             if ev.click_count >= 2 && !toggling {
                 self.pcb.selection = HashSet::from([id]);
                 self.show_properties();
@@ -146,7 +159,7 @@ impl SheetView {
         }
         // A track or via over a footprint wins over the footprint, unless
         // the press is on one of its pads.
-        let copper_first = if self.board_pad_at(bp).is_none() {
+        let copper_first = if !held && self.board_pad_at(bp).is_none() {
             self.board_copper_at(bp)
         } else {
             None
@@ -163,11 +176,6 @@ impl SheetView {
             .find(|id| !toggling && self.pcb.selection.contains(id))
             .or(under.first());
         if let Some(&id) = pressed {
-            // Clicked again there, a footprint gives way to what's under it, or to
-            // the via in its pad, once the button is let go without a drag.
-            if again && !toggling && self.pcb.selection == HashSet::from([id]) {
-                self.pcb.next_under = self.board_next_under(id, bp);
-            }
             // A click on a pad picks the pad too, lighting up its net.
             self.pcb.pad = self.board_pad_of(id, bp);
             if ev.click_count >= 2 && !toggling {
@@ -431,7 +439,18 @@ impl SheetView {
         if self.sketch_release(cx) {
             return;
         }
-        if self.release_route(cx) {
+        let next = self.pcb.next_under.take();
+        let next = next.filter(|_| self.board_press_was_click());
+        let released = self.release_route(cx);
+        if let (Some(next), Some(at)) = (next, self.pcb.last_press) {
+            self.pick_on_board(next, at);
+            self.pcb.via_drag_ends.clear();
+            self.pcb.drag = BoardDrag::Idle;
+            self.pcb.hover = self.board_hover_at(at);
+            cx.notify();
+            return;
+        }
+        if released {
             cx.notify();
             return;
         }
@@ -441,30 +460,22 @@ impl SheetView {
         // there, picks the pour.
         if let BoardDrag::Band { origin, current } = self.pcb.drag {
             if origin.distance(current) < 1e-6 && self.pcb.selection.is_empty() {
-                if let Some(pour) = self.pour_at(origin) {
+                if let Some(&pour) = self.pours_at(origin).first() {
                     self.show_pour(pour);
                 } else {
-                    self.pcb.picked_keepout = self.keepout_at(origin);
+                    self.pcb.picked_keepout = self.keepouts_at(origin).first().copied();
                     if self.pcb.picked_keepout.is_some() {
                         self.show_properties();
                     }
                 }
             }
         }
-        // A second click on a footprint: what's under it, or the via in its
-        // pad.
-        let next = self.pcb.next_under.take();
         if let BoardDrag::Move {
             start,
             recorded: false,
             ..
         } = self.pcb.drag
         {
-            if let Some(next) = next {
-                self.pcb.selection = HashSet::from([next]);
-                self.pcb.pad = self.board_pad_of(next, start);
-                self.show_properties();
-            }
             self.pcb.hover = self.board_hover_at(start);
         }
         // Footprints moved or turned: the routes they carry follow.

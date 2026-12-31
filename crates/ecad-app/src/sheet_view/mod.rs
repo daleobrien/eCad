@@ -20,6 +20,7 @@ mod canvas_scene;
 mod cards;
 mod caret;
 mod check_panel;
+mod click_through;
 mod clipboard;
 mod command_palette;
 mod commands;

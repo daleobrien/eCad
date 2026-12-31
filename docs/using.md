@@ -1348,8 +1348,8 @@ the same control: a grey strip with the chosen option raised in white.
   net's copper is left out, as is one where the track is nearly as wide as
   the pad. Sharp corners are filled with an arc whether Teardrops is on or
   off: where a track runs past a pad's or via's edge, or joins another track,
-  at less than a right angle. The arc's radius is the track's width, or less
-  where that's too tight.
+  at less than a right angle. The arc's radius is twice the track's width, or
+  less where that's too tight.
 - **Copper thickness.** **Copper** in the Board card, under Layers, is how thick
   the copper on each layer is: 35 µm (1 oz, the usual), 70 or 105. The fab's
   minimums, the widths worked out from current, tracks' resistance and the cost

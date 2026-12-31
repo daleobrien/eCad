@@ -1904,3 +1904,9 @@ Entries up to 2026-12-19 are in
 - On 36Keys-2-layer with teardrops off, 10 traps go to none. On 27 boards (the 36Keys copies, the multivibrators and `Samples/`) one is left, the 0.09 mm slot no arc fits, and Check still reports it.
 - `ecad-examples draw` no longer turns teardrops on to be rid of traps.
 - No saved field. A board made again gets the fills in its Gerbers. Tests: `tests/teardrops.rs`, `tests/dfm.rs`.
+
+### 2026-12-31 — Wider arcs where sharp corners are filled
+
+- The arc filling a sharp wedge has twice the track's width as its radius, or 1.5, 1, a half or a quarter of it where that doesn't fit (`teardrop::ARCS`). It was the width at most, which still looked notched on 36Keys-2-layer.
+- A wide fill can reach round copper of another net that sits in the gap, with its edge clear of it: `teardrop::surrounds` turns that size down.
+- No saved field. Tests: `teardrop.rs`.

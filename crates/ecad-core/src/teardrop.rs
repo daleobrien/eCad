@@ -12,10 +12,11 @@
 //! A sharp wedge left between two pieces of a net's copper
 //! ([`crate::wedge`]: a track running past a pad's edge, or into another
 //! track) is filled out to an arc that touches both, whether `teardrops` is
-//! on or not: nobody wants an acid trap. The arc's radius is the track's
-//! width, less where that comes too near something else.
+//! on or not: nobody wants an acid trap. The arc's radius is twice
+//! the track's width, less where that comes too near something else.
 
 use crate::board::CopperLayer;
+use crate::board_copper::BoardCopper;
 use crate::corners::clear_of_edge;
 use crate::geometry::{polygon_contains, Pt};
 use crate::route::{Router, Start};
@@ -27,7 +28,7 @@ const ACROSS: f64 = 0.85;
 const REACH: f64 = 1.0;
 
 /// The arc filling a sharp wedge, in track widths: the first that fits.
-const ARCS: [f64; 3] = [1.0, 0.5, 0.25];
+const ARCS: [f64; 5] = [2.0, 1.5, 1.0, 0.5, 0.25];
 
 /// One teardrop, or a sharp wedge filled: its layer, net and outline
 /// (corners in order).
@@ -85,7 +86,10 @@ pub fn teardrops(router: &Router, outline: &[Pt], ends: bool) -> Vec<Teardrop> {
                     arc[arc.len() - 1],
                 )
                 .is_none();
-            (clear && clear_of_edge(outline, &arc, edge)).then_some(shape)
+            let fits = clear
+                && clear_of_edge(outline, &arc, edge)
+                && !surrounds(copper, wedge.layer, wedge.group, &shape);
+            fits.then_some(shape)
         });
         if let Some(outline) = filled {
             let drop = Teardrop {
@@ -97,6 +101,30 @@ pub fn teardrops(router: &Router, outline: &[Pt], ends: bool) -> Vec<Teardrop> {
         }
     }
     out.into_iter().map(|(_, drop)| drop).collect()
+}
+
+/// Whether something not of `group` is inside `shape` on `layer`: in the gap
+/// it fills, clear of its edge.
+fn surrounds(copper: &BoardCopper, layer: CopperLayer, group: usize, shape: &[Pt]) -> bool {
+    let inside = |p: Pt| polygon_contains(shape, p);
+    let other = |i: usize| copper.group[i] != group;
+    let (tracks, vias) = (
+        copper.track_base(),
+        copper.track_base() + copper.tracks.len(),
+    );
+    copper
+        .pads
+        .iter()
+        .enumerate()
+        .any(|(i, pad)| other(i) && (pad.unplated || pad.has_layer(layer)) && inside(pad.center))
+        || copper.tracks.iter().enumerate().any(|(i, track)| {
+            other(tracks + i) && track.layer == layer && track.points.iter().any(|p| inside(*p))
+        })
+        || copper
+            .vias
+            .iter()
+            .enumerate()
+            .any(|(i, via)| other(vias + i) && via.on(layer) && inside(via.at))
 }
 
 /// The teardrops at tracks' ends, each with its connected group.
@@ -297,6 +325,39 @@ mod tests {
         let tight = branched(&[(5.95, 0.7)]);
         assert_eq!(tight.len(), 1);
         assert!(reach(&tight[0]) < reach(&open[0]) - 0.1);
+    }
+
+    #[test]
+    fn a_fill_never_covers_another_nets_copper_in_the_gap() {
+        // Wide tracks 30° apart, and another net's small pad between them,
+        // clear of the arc a full-size fill would have.
+        let way = |x: f64, y: f64| {
+            let mut track = track(&[(0.0, 0.0), (x, y)]);
+            track.width = 1.0;
+            track
+        };
+        let filled = |others: bool| {
+            // The tracks' own first, which they're joined to.
+            let mut pads = vec![pad("A", 0.0, 0.0, 0)];
+            if others {
+                let (x, y) = (15f64.to_radians().cos(), 15f64.to_radians().sin());
+                let mut small = pad("X", 4.0 * x, 4.0 * y, 1);
+                small.radius = 0.1;
+                pads.push(small);
+            }
+            let tracks = vec![(way(20.0, 0.0), Some(0)), (way(17.32, 10.0), Some(0))];
+            let c = copper(pads, tracks, Vec::new());
+            let limits = NetLimits::uniform(0.2, FabLimits::default());
+            teardrops(&Router::from_parts(c, limits, Vec::new()), &[], false)
+        };
+        let at = Pt::new(
+            4.0 * 15f64.to_radians().cos(),
+            4.0 * 15f64.to_radians().sin(),
+        );
+        let covers = |drops: &[Teardrop]| drops.iter().any(|d| polygon_contains(&d.outline, at));
+        assert!(covers(&filled(false)), "full size without it");
+        let around = filled(true);
+        assert!(!around.is_empty() && !covers(&around));
     }
 
     #[test]

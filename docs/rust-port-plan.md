@@ -2000,3 +2000,7 @@ Entries up to 2026-12-19 are in
 - `rounding::pinches`: a neck left thinner than the least width where two rounded ends met is cut, but for one within 0.01 mm of it: 36Keys' two-layer board has a ground connection through one 0.091 mm wide.
 - Circles over 0.75 mm in radius have 64 sides to look at; still 32 while routing, as with 64 sizif128 ended 14 open, not 1.
 - Route eval, `quick`, 1,000 steps, 27 boards: no rules broken in either, open 167 → 164 with 14 more wanted, vias 2788 → 2805, length +0.5%, slivers 11 → 8, CPU +1%. Worse: sizif128 1 → 4 open (at 900 and 1,200 steps too; it was 4 before pours' corners were first rounded). A refill of 36Keys' two pours for the screen takes 0.23 s, from 0.03, away from the page's thread.
+
+### 2026-12-31 — Solid pours look as tracks do
+
+- Show: Solid paints a pour in its layer's track colour (`PourLook::Copper`, `render/pour.rs`), so it follows Copper (see-through or opaque), Others and the theme, with no edge line. The other three are as they were.

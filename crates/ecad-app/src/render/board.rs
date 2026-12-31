@@ -338,7 +338,7 @@ fn draw_layer_pours(
             bs,
             overlay.pours,
             (layer, alpha, overlay.shown),
-            (overlay.pour_strength, overlay.pour_hatched),
+            overlay.pour_look,
             window,
         );
     }

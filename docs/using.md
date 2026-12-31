@@ -1488,11 +1488,12 @@ the same control: a grey strip with the chosen option raised in white.
   copper: pads, tracks and vias its fill reaches are joined, so connections
   made through a pour drop out of the ratsnest and Design Check.
 - The **Pours** activity has these cards:
-  - **View**: **Show** sets how strongly pours are filled on screen:
-    **Solid**, **See-through** (at first), **Faint** or **Hatched** (barely
+  - **View**: **Show** sets how pours are filled on screen: **Solid** (just
+    as tracks are, see-through or opaque by the Layers activity's
+    **Copper**), **See-through** (at first), **Faint** or **Hatched** (barely
     filled and lined across, falling to the right so it isn't taken for a
-    keep-out, and what's beneath shows through). Each fill also has a thin
-    edge, so even a faint pour reads.
+    keep-out, and what's beneath shows through). All but Solid also have a
+    thin edge, so even a faint pour reads.
   - **Actions**: **+** adds a pour over the whole board. The hatched outline
     draws one of its own shape, as the **Pour** tool in the PCB toolbar
     does: click its corners (on the 0.5 mm grid, or 0.1 mm with Option),

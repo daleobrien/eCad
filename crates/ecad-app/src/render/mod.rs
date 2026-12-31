@@ -433,17 +433,15 @@ pub struct BoardOverlay<'a> {
     /// When the stroke is a paint brush: the layer it paints and how far
     /// it reaches either side, board millimetres.
     pub sketch_brush: Option<(CopperLayer, f64)>,
-    /// The pours as last filled, and how strongly they're filled.
+    /// The pours as last filled, and how they're painted.
     pub pours: &'a [ecad_core::pour::Fill],
+    pub pour_look: PourLook,
     /// Teardrops where tracks meet pads and vias.
     pub teardrops: &'a [ecad_core::teardrop::Teardrop],
     /// Tracks with rounded corners, by id: their points as made.
     pub rounded: &'a HashMap<Uuid, Vec<Pt>>,
     /// Placements of parts not fitted in the variant chosen, drawn faded.
     pub unfitted: &'a HashSet<Uuid>,
-    pub pour_strength: f32,
-    /// Pours lined across rather than filled (the Pours activity's Hatched).
-    pub pour_hatched: bool,
     /// A pour's outline being drawn, or the picked pour's.
     pub pour_outline: Option<PourOutline<'a>>,
     /// The keep-out picked, drawn bolder.

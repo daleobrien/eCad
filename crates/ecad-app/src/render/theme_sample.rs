@@ -208,10 +208,10 @@ fn make() -> Sample {
 }
 
 /// The sample board filling `bounds`, its copper as `look` says and its
-/// pours filled at the strength, and hatched or not, in `pours`.
+/// pours as `pour_look` does.
 pub(crate) fn paint_theme_sample(
     look: CopperLook,
-    (pour_strength, pour_hatched): (f32, bool),
+    pour_look: PourLook,
     bounds: Bounds<Pixels>,
     window: &mut Window,
     cx: &mut App,
@@ -244,8 +244,7 @@ pub(crate) fn paint_theme_sample(
         teardrops: &[],
         rounded: &sample.no_tracks,
         unfitted: &sample.no_items,
-        pour_strength,
-        pour_hatched,
+        pour_look,
         pour_outline: None,
         picked_keepout: None,
         stitching: None,

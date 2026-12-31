@@ -2007,7 +2007,7 @@ Entries up to 2026-12-19 are in
 
 ### 2026-12-31 — Turning the board over and picking a layer work together
 
-- The layer worked on is in front from either side (`render/board.rs`, `coats`): its tracks and its face's parts over all, its pours over the others' but under the near face's tracks and parts. A drawing layer brings its face. Through-hole pads come last (`Coat::ThroughPads`). Clicks follow (`board_placements_at`, `board_copper_at`, which took the bottom's tracks first).
+- The layer worked on is in front from either side (`render/board.rs`, `coats`): its pours, tracks and its face's parts over all. (At first its pours were under the near face's tracks and parts, which then seemed to lie on a solid pour of the other face.) The marks round parts go with the last coat (`draw_part_marks`), so a pour doesn't hide them. A drawing layer brings its face. Through-hole pads come last (`Coat::ThroughPads`). Clicks follow (`board_placements_at`, `board_copper_at`, which took the bottom's tracks first).
 - **From below** keeps each layer's colour at first (`LayerLook::turn_colours`). `layer-look.txt` says `turn-colours` for the other; a file with neither word is from before, when turning over was how it started, and now keeps them.
 - View from Below works on the face looked at (`work_on_near_face`), but for inner layers and anything half drawn.
 - `pick_layer`, for every way to pick one: with a route going, `route_to_layer` drops a via at the last corner, as V does, unless a via or plated hole is there. Before, the whole unfinished track changed layer. V's via is now the board's `new_via`, not always 0.6 mm.

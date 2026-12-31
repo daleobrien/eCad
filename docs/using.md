@@ -1189,8 +1189,8 @@ the same control: a grey strip with the chosen option raised in white.
     tracks go on a copper layer, new footprint drawing on a drawing layer
     (the same choice as the toolbar's layer button, **L**, and the drawing
     tools' layer and face). It's drawn in front, from either side: its
-    tracks and pads over everything, and its pours over the other pours, but
-    under the tracks and parts of the face you're looking at. A click picks
+    pours, tracks and pads over all the other layers', so solid, opaque pours
+    hide what's under them just as they do from its own side. A click picks
     what's in front first. Through-hole pads and vias are always on top. With
     a route going, picking another copper layer takes the route there by a via
     at its last corner.

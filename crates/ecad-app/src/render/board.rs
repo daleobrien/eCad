@@ -382,12 +382,12 @@ enum Coat {
     Tracks(CopperLayer),
     /// What the parts have on a face, the one looked at when `near`: their
     /// pads and drawing. `through` for the last of them, which has the
-    /// through-hole pads as well.
+    /// through-hole pads as well, and the marks round the parts.
     Parts {
         near: bool,
         through: bool,
     },
-    /// The through-hole pads by themselves.
+    /// The through-hole pads by themselves, with the marks round the parts.
     ThroughPads,
 }
 
@@ -395,9 +395,9 @@ enum Coat {
 /// from the face turned away to the one looked at, each layer's tracks over
 /// its pours, and a face's parts over its copper. So a pour never covers its
 /// own face's tracks, pads or silkscreen. The `active` layer comes to the
-/// front: its tracks (and its face's parts) over everything, and its pours
-/// over all the others, but under the near face's tracks and parts, which
-/// they'd hide. Through-hole pads are on every layer, so always in front.
+/// front whole, pours and all (and its face's parts), as if it were the near
+/// one: another layer's tracks over its pours would seem to be on it.
+/// Through-hole pads are on every layer, so always in front.
 fn coats(layers: Vec<CopperLayer>, from_below: bool, active: Option<CopperLayer>) -> Vec<Coat> {
     let (near, far) = if from_below {
         (CopperLayer::Bottom, CopperLayer::Top)
@@ -408,6 +408,10 @@ fn coats(layers: Vec<CopperLayer>, from_below: bool, active: Option<CopperLayer>
     let far_parts = Coat::Parts {
         near: false,
         through: active == Some(far),
+    };
+    let near_parts = Coat::Parts {
+        near: true,
+        through: active.is_none(),
     };
     let mut out = Vec::new();
     // With no copper on the far face, what's drawn there is under it all.
@@ -423,15 +427,9 @@ fn coats(layers: Vec<CopperLayer>, from_below: bool, active: Option<CopperLayer>
             out.push(far_parts);
         }
     }
-    out.push(Coat::Pours(near));
-    out.extend(active.map(Coat::Pours));
-    let near_parts = Coat::Parts {
-        near: true,
-        through: active.is_none(),
-    };
-    out.extend([Coat::Tracks(near), near_parts]);
+    out.extend([Coat::Pours(near), Coat::Tracks(near), near_parts]);
     if let Some(layer) = active {
-        out.push(Coat::Tracks(layer));
+        out.extend([Coat::Pours(layer), Coat::Tracks(layer)]);
         out.push(if layer == far {
             far_parts
         } else {
@@ -510,7 +508,9 @@ pub fn paint_board(
                 let face = (bs, near, through);
                 draw_parts(view, footprints, names, face, overlay, window, cx);
             }
-            Coat::ThroughPads => draw_through_pads(view, footprints, bs, overlay, window),
+            Coat::ThroughPads => {
+                draw_through_pads(view, footprints, labels, bs, overlay, window, cx)
+            }
         }
     }
     draw_track_handles(view, board, bs, overlay, window);
@@ -608,8 +608,8 @@ pub fn paint_board(
 
 /// What the parts have on one face, the one looked at when `near_face`: their
 /// drawing, pads, and text (the reference in the middle when the footprint
-/// doesn't place it). With the near face go what's on both, through-hole pads
-/// and holes, and the marks round a part. Parts on the far face are drawn
+/// doesn't place it). With the last face drawn (`through`) go what's on both,
+/// through-hole pads and holes, and the marks round a part. Parts on the far face are drawn
 /// first, so the near face's are over them.
 fn draw_parts(
     view: &View,
@@ -626,35 +626,16 @@ fn draw_parts(
         through,
     };
     for placement in far_face_first(&board.placements, bs.seen_from_below()) {
-        let picked =
-            overlay.selection.contains(&placement.id) || overlay.linked.contains(&placement.id);
+        if through {
+            draw_part_marks(view, footprints, labels, placement, bs, overlay, window, cx);
+        }
         let Some(footprint) = footprints.get(&placement.footprint) else {
-            if near_face {
-                let label = labels.get(&placement.part);
-                draw_missing_footprint(view, placement, label, bs, picked, window, cx);
-            }
             continue;
         };
-        let world = footprint.placed_bounds(placement);
-        let corner_a = bs.pt(Pt::new(world.x, world.y));
-        let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
-        let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
-        if !near_face {
-            // Its halo goes with the near face, over all the copper.
-        } else if picked {
-            fill_rect_model(view, halo, pick_color(0.12), window);
-            stroke_rect_model(view, halo, 1.5, pick_color(1.0), window);
-        } else if overlay.hover == Some(placement.id) {
-            stroke_rect_model(view, halo, 1.0, pick_color(0.65), window);
-        }
-        // Not fitted in the variant chosen: its pads faded, its drawing
-        // left out, a faint box round it.
-        let unfitted = overlay.unfitted.contains(&placement.id);
-        if !unfitted {
+        // Not fitted in the variant chosen: its pads faded, its drawing left out.
+        if !overlay.unfitted.contains(&placement.id) {
             let shown = (overlay.shown, near_face, false);
             draw_footprint_graphics(footprint, placement, bs, shown, view, window);
-        } else if near_face {
-            stroke_rect_model(view, halo, 1.0, pick_color(0.3), window);
         }
         draw_pads(
             view,
@@ -697,20 +678,60 @@ fn draw_parts(
     }
 }
 
-/// The through-hole pads by themselves, over a layer inside the board that's
-/// in front, and the rings round the picked pad's net.
-fn draw_through_pads(
+/// The marks round a part: a halo while it's picked or pointed at, a faint
+/// box if it's not fitted in the variant chosen, and what stands in for a
+/// footprint that can't be found.
+#[allow(clippy::too_many_arguments)]
+fn draw_part_marks(
     view: &View,
     footprints: &HashMap<String, Footprint>,
+    labels: &PartLabels,
+    placement: &BoardPlacement,
     bs: BoardToSheet<'_>,
     overlay: &BoardOverlay,
     window: &mut Window,
+    cx: &mut App,
+) {
+    let picked =
+        overlay.selection.contains(&placement.id) || overlay.linked.contains(&placement.id);
+    let Some(footprint) = footprints.get(&placement.footprint) else {
+        let label = labels.get(&placement.part);
+        draw_missing_footprint(view, placement, label, bs, picked, window, cx);
+        return;
+    };
+    let world = footprint.placed_bounds(placement);
+    let corner_a = bs.pt(Pt::new(world.x, world.y));
+    let corner_b = bs.pt(Pt::new(world.max_x(), world.max_y()));
+    let halo = Rect::from_corners(corner_a, corner_b).inset(0.5);
+    if picked {
+        fill_rect_model(view, halo, pick_color(0.12), window);
+        stroke_rect_model(view, halo, 1.5, pick_color(1.0), window);
+    } else if overlay.hover == Some(placement.id) {
+        stroke_rect_model(view, halo, 1.0, pick_color(0.65), window);
+    }
+    if overlay.unfitted.contains(&placement.id) {
+        stroke_rect_model(view, halo, 1.0, pick_color(0.3), window);
+    }
+}
+
+/// The through-hole pads by themselves, over a layer inside the board that's
+/// in front, with the marks round the parts and the rings round the picked
+/// pad's net.
+fn draw_through_pads(
+    view: &View,
+    footprints: &HashMap<String, Footprint>,
+    labels: &PartLabels,
+    bs: BoardToSheet<'_>,
+    overlay: &BoardOverlay,
+    window: &mut Window,
+    cx: &mut App,
 ) {
     let pads = PadsOn {
         face: None,
         through: true,
     };
     for placement in far_face_first(&bs.board.placements, bs.seen_from_below()) {
+        draw_part_marks(view, footprints, labels, placement, bs, overlay, window, cx);
         let Some(footprint) = footprints.get(&placement.footprint) else {
             continue;
         };
@@ -1353,30 +1374,29 @@ mod tests {
         for from_below in [false, true] {
             for active in STACK {
                 let order = coats(STACK.to_vec(), from_below, Some(active));
-                let tracks = turn(&order, Coat::Tracks(active));
-                let pours = turn(&order, Coat::Pours(active));
-                for other in STACK.into_iter().filter(|l| *l != active) {
-                    assert!(tracks > turn(&order, Coat::Tracks(other)));
-                    assert!(pours > turn(&order, Coat::Pours(other)));
-                }
-                // Only its own face's parts, or through-hole pads, are over it.
-                assert_eq!(order.len(), tracks + 2);
+                // The whole of it, with only its own face's parts, or
+                // through-hole pads, after it: nothing of another layer's
+                // is over its pours.
+                let last = &order[order.len() - 3..];
+                assert_eq!(last[..2], [Coat::Pours(active), Coat::Tracks(active)]);
+                let near = (active == CopperLayer::Bottom) == from_below;
+                let parts = Coat::Parts {
+                    near,
+                    through: true,
+                };
+                let inside = matches!(active, CopperLayer::Inner(_));
+                assert_eq!(last[2], if inside { Coat::ThroughPads } else { parts });
             }
         }
-        // Its pours don't hide the near face's tracks and parts.
-        let order = coats(STACK.to_vec(), false, Some(CopperLayer::Bottom));
-        let pours = turn(&order, Coat::Pours(CopperLayer::Bottom));
-        assert!(pours < turn(&order, Coat::Tracks(CopperLayer::Top)));
-        let parts = |near, through| Coat::Parts { near, through };
-        assert!(pours < turn(&order, parts(true, false)));
-        // Its pads come with it.
-        assert_eq!(order.last(), Some(&parts(false, true)));
-        // Not worked on, it's under the near pour.
-        let order = coats(STACK.to_vec(), false, Some(CopperLayer::Top));
-        assert!(
-            turn(&order, Coat::Tracks(CopperLayer::Bottom))
-                < turn(&order, Coat::Pours(CopperLayer::Top))
-        );
+        // Worked on from the other side, a board of two layers is painted in
+        // the order it is from its own.
+        let two = || vec![CopperLayer::Top, CopperLayer::Bottom];
+        let copper = |from_below| {
+            let mut order = coats(two(), from_below, Some(CopperLayer::Top));
+            order.retain(|coat| matches!(coat, Coat::Pours(_) | Coat::Tracks(_)));
+            order
+        };
+        assert_eq!(copper(true), copper(false));
     }
 
     #[test]

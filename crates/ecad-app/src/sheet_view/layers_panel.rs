@@ -18,6 +18,10 @@ use crate::render::{paint_icon, CopperLook};
 use ecad_core::layer_view::layer_groups;
 use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerGroup, LayerView};
 
+/// The most dots the folded card has beside its title, enough for a board of
+/// two layers; more go under it, in as many rows as they need.
+const DOTS_BESIDE: usize = 9;
+
 /// The groups folded away at first.
 pub(crate) const FOLDED_AT_FIRST: [LayerGroup; 1] = [LayerGroup::Board];
 
@@ -289,14 +293,21 @@ impl SheetView {
             );
         let heading = div().flex().items_center().gap(px(6.0)).child(title);
         if !open {
-            let shown = layer_groups(&copper)
+            let shown: Vec<BoardLayer> = layer_groups(&copper)
                 .into_iter()
                 .flat_map(|(_, layers)| layers)
-                .filter(|layer| !self.pcb.layers.hidden.contains(layer));
-            let dots = shown.fold(div().flex().flex_none().gap(px(3.0)), |dots, layer| {
-                dots.child(self.layer_dot(layer, layer == active, cx))
+                .filter(|layer| !self.pcb.layers.hidden.contains(layer))
+                .collect();
+            let beside = shown.len() <= DOTS_BESIDE;
+            let dots = div().flex().gap(px(3.0)).children(
+                shown
+                    .into_iter()
+                    .map(|layer| self.layer_dot(layer, layer == active, cx)),
+            );
+            return Some(match beside {
+                true => card().child(heading.child(dots.flex_none())),
+                false => card().child(heading).child(dots.flex_wrap()),
             });
-            return Some(card().child(heading.child(dots)));
         }
         let mut content = card().gap(px(1.0)).child(heading);
         for (group, layers) in layer_groups(&copper) {

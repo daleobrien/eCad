@@ -1177,7 +1177,8 @@ the same control: a grey strip with the chosen option raised in white.
   what's set once for the board. Rest the pointer on a picture to see what
   it does.
 - The **Layers** card, folded, names the layer you're working on
-  and has a coloured dot for each layer that shows (a hidden layer has none);
+  and has a coloured dot for each layer that shows (a hidden layer has none),
+  under its name when there are many;
   click a dot to work on that layer. Unfolded it lists
   the board's layers in four groups — **Front** (top copper, then the front's
   silkscreen, courtyard, fab and notes), **Inner** (the inner copper, if any),

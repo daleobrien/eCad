@@ -217,6 +217,8 @@ fn with_clipboard_table(
     cx.spawn(async move |this, cx| {
         let item = text.await.ok().flatten();
         let found = item.and_then(|item| item.text());
+        // Nor is it a table if it's parts copied from a sheet.
+        let found = found.filter(|text| !ecad_core::clip::is_clip(text));
         let found = found.map(|text| parse(&text)).unwrap_or_default();
         this.update(cx, |view, cx| f(view, found, cx)).ok();
     })

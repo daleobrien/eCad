@@ -1,5 +1,5 @@
 //! Schematic editing: moving, rotating, flipping and deleting the selection,
-//! copy and paste, placing library parts (and the next unit of a multi-unit
+//! placing library parts (and the next unit of a multi-unit
 //! part), ink style, and laying wires and buses.
 
 use super::*;
@@ -87,48 +87,6 @@ impl SheetView {
         }
         self.selection.clear();
         self.editing = None;
-    }
-
-    // MARK: - Clipboard
-
-    pub(crate) fn copy(&mut self, cx: &mut Context<Self>) {
-        let selected: Vec<Part> = match self.drawing.pages.get(self.page_index) {
-            Some(page) => page
-                .parts
-                .iter()
-                .filter(|p| self.selection.contains(&p.id))
-                .cloned()
-                .collect(),
-            None => Vec::new(),
-        };
-        self.clipboard = selected;
-        cx.notify();
-    }
-
-    pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
-        if self.clipboard.is_empty() {
-            return;
-        }
-        let clip = self.clipboard.clone();
-        self.push_undo();
-        let offset = Pt::new(GRID_PITCH, -GRID_PITCH);
-        let mut ids = HashSet::new();
-        let mut pasted = Vec::new();
-        if let Some(page) = self.page_mut() {
-            for mut part in clip {
-                // Fresh ids for the copy, its grouped members, its units and
-                // its explosion pieces, so nothing collides with the original.
-                part.reassign_ids();
-                part.move_by(offset);
-                ids.insert(part.id);
-                pasted.push(part.clone());
-                page.parts.push(part);
-            }
-        }
-        self.clipboard = pasted;
-        self.selection = ids;
-        self.editing = None;
-        cx.notify();
     }
 
     /// The title-block field under `p`, if any.

@@ -1856,3 +1856,10 @@ Entries up to 2026-12-19 are in
 - What opens windows moved from `main.rs` to `windows.rs`.
 - No Window menu, and on Linux a file opened from the file manager still starts a second eCad.
 - No saved field. Tests: `windows/tests.rs`.
+
+### 2026-12-31 — Copy from one drawing to another
+
+- ⌘C puts the selected parts on the system's clipboard (`sheet_view/clipboard.rs`), not in the window, so they paste in another window, or another eCad. `clip.rs` (`ecad-core`) writes them as a drawing in its text form with only those parts and their footprints, and `Clip::paste` puts them in: fresh ids, a new reference for each one taken, and footprints the drawing hasn't got.
+- Units of one part copied together stay one part (`Part::reassign_all_ids`); each used to become a part of its own.
+- Copying with nothing selected leaves the clipboard alone. Text boxes and pin tables ignore parts on it. A browser keeps what's copied in the page, as it can't read the clipboard freely.
+- No saved field: `copiedFrom` is only in the clipboard's text. Tests: `clip.rs`, `sheet_view/clipboard/tests.rs`.

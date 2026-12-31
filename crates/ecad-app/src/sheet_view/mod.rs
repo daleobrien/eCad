@@ -20,6 +20,7 @@ mod canvas_scene;
 mod cards;
 mod caret;
 mod check_panel;
+mod clipboard;
 mod command_palette;
 mod commands;
 mod compare_card;
@@ -211,7 +212,11 @@ pub struct SheetView {
     pin_lit: Vec<(Uuid, i32)>,
     drag: Drag,
     history: ecad_core::history::History,
-    clipboard: Vec<Part>,
+    /// Which drawing this is, for telling what was copied from it: a new one
+    /// whenever another is shown (`clipboard.rs`).
+    drawing_id: Uuid,
+    /// What was pasted last, and how many times.
+    pasted: Option<(String, u32)>,
     editing: Option<EditState>,
     /// The cards' fields drawn last time, for Tab (`tab_stops.rs`).
     tab_stops: tab_stops::TabStops,

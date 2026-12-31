@@ -119,7 +119,9 @@ pub(crate) fn clipboard_key(key: &str, secondary: bool, edit: &mut TextEdit, cx:
         // In a browser there's nothing to read here: the paste comes as
         // text (`text_input.rs`).
         "v" => {
-            if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            let text = cx.read_from_clipboard().and_then(|item| item.text());
+            // Parts copied from a sheet aren't for a text box.
+            if let Some(text) = text.filter(|text| !ecad_core::clip::is_clip(text)) {
                 edit.insert(&text);
             }
         }

@@ -304,9 +304,17 @@ impl Part {
     /// together. Used when pasting, so the copies don't collide with the
     /// originals.
     pub fn reassign_ids(&mut self) {
+        Self::reassign_all_ids(std::slice::from_mut(self));
+    }
+
+    /// [`Self::reassign_ids`] for parts copied together, whose units and
+    /// pieces belong together across them.
+    pub fn reassign_all_ids(parts: &mut [Part]) {
         let mut units = HashMap::new();
         let mut explosions = HashMap::new();
-        self.reassign_ids_with(&mut units, &mut explosions);
+        for part in parts {
+            part.reassign_ids_with(&mut units, &mut explosions);
+        }
     }
 
     fn reassign_ids_with(

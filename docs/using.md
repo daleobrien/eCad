@@ -177,8 +177,18 @@ footprint and one line in the BOM.
 - **One part at a time:** changing a part's details, pin types or footprint
   in Properties changes only that part, never the library or other
   copies of it. To change the library's part, edit it from the Library activity (see below): saving that redraws its copies.
-- **⌘A** select all, **⌘C/X/V** copy, cut and paste (within the app),
+- **⌘A** select all, **⌘C/X/V** copy, cut and paste,
   **⌘Z** / **⇧⌘Z** undo and redo.
+- **From one drawing to another:** copy parts, wires and labels on a sheet in
+  one window and paste them in another. They land where they were on the first
+  sheet, or in the middle of the view if that's out of sight. A reference the
+  drawing has already is changed for the next free one, and a message says
+  which; pasted in the drawing it was copied from, a part keeps its reference.
+  The footprints the parts use come too, unless the drawing has its own by
+  that name, which it keeps (a message says if they differ). A net label joins
+  the net of that name. The nets' classes and colours, the board's layout and
+  tracks, and blocks aren't copied. What's copied goes on the system's
+  clipboard as text, in place of what was there.
 - The **History** activity (**Hi** in the activity bar, or **Edit ▸ History…**) shows the changes you've made: a scrubber with a mark per step of the undo history (up to 200, or fewer for a very large board),
   oldest at the left. Click a mark, or **Oldest**, **Earlier**, **Later**
   and **Latest**, to see the design as it was then; what that step changed

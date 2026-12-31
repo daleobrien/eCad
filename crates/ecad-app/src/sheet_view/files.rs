@@ -610,6 +610,8 @@ impl SheetView {
     /// Forget what belonged to the drawing shown before (the selection,
     /// drags, tools in hand, each sheet's view), for showing another.
     pub(crate) fn clear_for_drawing(&mut self) {
+        self.drawing_id = Uuid::new_v4();
+        self.pasted = None;
         self.page_index = 0;
         self.selection.clear();
         self.hover = None;

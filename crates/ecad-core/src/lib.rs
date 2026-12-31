@@ -16,6 +16,7 @@ pub mod bom;
 pub mod bus;
 pub mod calc;
 pub mod checks;
+pub mod clip;
 pub mod connections;
 pub mod copper_edit;
 pub mod copper_index;

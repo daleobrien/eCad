@@ -116,6 +116,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - How neat tracks look: `neat.rs` (N1), its weights in `tuning.rs`; `suggest/improve/play.rs` is what could move for nothing.
 - LCSC numbers in the BOM: `gerber/lcsc.rs`, its dated table `gerber/lcsc.txt`.
 - Library search: `part_search.rs` (what a part is found by, and plain passives offered with the value typed), shown by `sheet_view/library_search.rs`.
+- Copying parts from one drawing to another: `clip.rs` (the text on the clipboard, and what pasting it changes), used by `sheet_view/clipboard.rs`.
 - Edits the app and the server share: `placement_edit.rs` (move, turn, flip,
   delete by id), `part_edit.rs` (a part's fields), `draw_track.rs` (a drawn
   track), `net_props.rs` (nets and classes). `net_trade.rs` is two pins trading nets on the sheet, for a pin swap (`swaps.rs`), and `part_change.rs` a part changed for another in its place (chosen in `sheet_view/part_picker.rs`). `corners.rs` rounds tracks' corners and

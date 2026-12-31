@@ -761,10 +761,13 @@ impl SheetView {
                     self.selection = page.parts.iter().map(|p| p.id).collect();
                 }
             }
-            "c" if command => self.copy(cx),
-            "x" if command => {
+            "c" if command => {
                 self.copy(cx);
-                self.delete_selection();
+            }
+            "x" if command => {
+                if self.copy(cx) {
+                    self.delete_selection();
+                }
             }
             "v" if command => self.paste(cx),
             "escape" => match &mut self.tool {

@@ -1,5 +1,10 @@
 # Cargo settings for this workspace.
 
+# A build folder of its own, whatever `~/.cargo/config.toml` says: in one that
+# projects share, a build waits for any other project's to finish.
+[build]
+target-dir = "target"
+
 # `block` and `proc-macro-error2` come in through GPUI (its macOS bindings and
 # its `stacksafe` dependency), not from our code, and have no fixed releases
 # we can switch to. Cargo's "will be rejected by a future version of Rust"

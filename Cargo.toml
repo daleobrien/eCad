@@ -78,9 +78,26 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 wasm_thread = { version = "0.3.3", features = ["es_modules"] }
 
+# Debug builds, and tests: only the line numbers of our own code, for
+# backtraces, and nothing for dependencies. Full debug info is slow to write and
+# link; for a debugger, build with `CARGO_PROFILE_DEV_DEBUG=full`.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# `make quick`: optimised, to try the app at close to its real speed, but
+# without what makes a release slow to build. Never shipped or timed.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
 
 # `make web`: small, but for routing. Built for size, everything else takes a
 # fifth off the wasm and routing is as fast.

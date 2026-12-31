@@ -2,7 +2,7 @@
 # Run `make` (or `make help`) for the list of tasks.
 
 .DEFAULT_GOAL := help
-.PHONY: help build release run test check app open macos linux cover clean web serve-web site deploy-web
+.PHONY: help build release quick run test check app open macos linux cover clean web serve-web site deploy-web
 
 LIBRARY ?= Library
 APP     := eCad.app
@@ -11,6 +11,24 @@ APP     := eCad.app
 TARGET_DIR := $(shell cargo metadata --format-version 1 --no-deps 2>/dev/null | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
 BIN        := $(TARGET_DIR)/release/ecad
 
+# CRANELIFT=1 on build or run: our code compiled by Cranelift, quicker than
+# LLVM but making slower code, in a folder of its own. Dependencies stay on
+# LLVM, as Cranelift lacks some of the SIMD they use. Not for tests: on macOS a
+# panic in its code ends the program, even one that would be caught.
+CRANELIFT ?=
+DEV_CARGO := cargo
+ifneq ($(CRANELIFT),)
+DEV_CARGO = $(RUSTUP_CARGO) -Z codegen-backend \
+	--config 'profile.dev.codegen-backend="cranelift"' \
+	--config 'profile.dev.package."*".codegen-backend="llvm"' \
+	--config 'build.target-dir="target/cranelift"'
+build run: cranelift
+endif
+
+.PHONY: cranelift
+cranelift:
+	@rustup component add --toolchain $(NIGHTLY) rustc-codegen-cranelift
+
 .PHONY: help
 help: ## Show this help message
 	@echo "Usage: make [target]"
@@ -18,14 +36,17 @@ help: ## Show this help message
 	@echo "Targets:"
 	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-build: ## Build debug: cargo build --workspace (debug)
-	cargo build --workspace
+build: ## Build debug: cargo build --workspace (CRANELIFT=1 to compile faster)
+	$(DEV_CARGO) build --workspace
 
 release: ## Build release: cargo build --release
 	cargo build --release -p ecad-app
 
+quick: ## Build and run the app optimised, faster to build than a release (FILE=)
+	cargo run --profile quick -p ecad-app -- $(FILE)
+
 run: ## Build and run the app (make run FILE=drawing.ecad to open one)
-	cargo run -p ecad-app -- $(FILE)
+	$(DEV_CARGO) run -p ecad-app -- $(FILE)
 
 .PHONY: record-routing
 OUT ?= build/routing.mp4

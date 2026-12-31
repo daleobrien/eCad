@@ -32,6 +32,8 @@ The newest build of main, for macOS on Apple silicon and for Linux, is in
 ```bash
 make build   # cargo build --workspace
 make run     # run the app (make run FILE=drawing.ecad to open one)
+make quick   # the same, optimised: slower to build than make run, quicker than a release
+             # (CRANELIFT=1 on build or run compiles faster, to slower code)
 make test    # unit and integration tests
 make check   # fmt, clippy and tests
 make app     # build eCad.app in the project folder (ad-hoc signed)

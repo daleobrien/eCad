@@ -1870,3 +1870,11 @@ Entries up to 2026-12-19 are in
 - The Board card has a **Copper** row, 35, 70 or 105 µm (`SheetView::copper_row`, `COPPER_WEIGHTS`), and any other thickness the file gives. There was no way to change it before. One undo step.
 - A file may give `copper_weight` in either unit, `"1 oz"` or `"35 µm"` (`Board::copper_ounces`): drawing revision 13. eCad writes ounces (`Board::set_copper_ounces`), as an older eCad would read "35 µm" as 35 oz.
 - Tests: `rules/fab.rs`, `tests/cost.rs`, `tests/format.rs`, `sheet_view/edit_tests.rs`.
+
+### 2026-12-31 — Quicker builds while developing
+
+- `make quick` builds and runs the app with a new profile, `quick`: optimised, but with no LTO, more codegen units and incremental. After an edit to `ecad-core` it rebuilds in about 15 s, where a release takes about 135 s.
+- Debug builds keep only our own code's line numbers (`[profile.dev]`): a clean build of the app went from 47 s to 40 s and its folder from 2.7 GB to 1.3 GB. A rebuild after a small edit is no quicker, about 3.6 s either way. `CARGO_PROFILE_DEV_DEBUG=full` is for a debugger.
+- `CRANELIFT=1` on `make build` or `make run` compiles our code with Cranelift, into `target/cranelift`: 38 s clean, no quicker after a small edit. Not for tests: on macOS a panic in its code ends the program, so those that catch one abort.
+- `.cargo/config.toml` gives eCad its own `target`, so a build doesn't wait for another project's.
+- Timed on a Mac with other jobs running, 8 build jobs, so roughly. No saved field.

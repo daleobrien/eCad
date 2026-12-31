@@ -1954,3 +1954,10 @@ Entries up to 2026-12-19 are in
 - An arc by a pad now keeps straight only as far as the track is under the pad (`square_entry::under`), not the radius of the circle inside it. With teardrops it's as before.
 - On 36Keys-2-layer 72 tracks change, and sharp wedges to fill go from 8 to 1, where three tracks meet beside a pad. `Derived::work_out` goes from 35 to about 52 ms there (debug).
 - No saved field; the saved tracks don't move. A board made again gets the new ends in its Gerbers. Tests: `square_entry.rs`.
+
+### 2026-12-31 — An example that finds people by radar
+
+- New parts, from their makers' drawings: `Modules/Espressif/ESP32-C6-MINI-1` (the C3-MINI-1's pads, its own pins), `Modules/Sensors/HLK-LD2410C` and `Sensors/VEML7700` (the one that looks up).
+- How far the radar's row of pins is from its edge isn't given; it's scaled from the manual's figure 6. It moves only the outline drawn, not the pins.
+- `recipes/people-sensor.txt` draws the board, in ecad-examples.
+- No saved field.

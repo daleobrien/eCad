@@ -890,6 +890,21 @@ part Sensors/Photoresistor
   pin 1 ~ passive
   pin 2 ~ passive
 
+part Sensors/VEML7700
+  description Light sensor, 0 to about 140,000 lux, on I2C at 0x10. This is the one that looks up (VEML7700-TT)
+  maker Vishay
+  datasheet https://www.vishay.com/docs/84286/veml7700.pdf
+  checked 84286 rev. 1.8, pages 1 and 6
+  prefix U
+  in VEML7700 top view as -
+  pin 1 SCL input
+  pin 2 VDD power
+  pin 3 GND ground
+  pin 4 SDA i/o
+  ports named
+  fact supply 2.5..3.6V on VDD | 84286 rev. 1.8, page 2
+  fact 100nF on VDD | usual
+
 part Sensors/Thermistor
   description Thermistor, 10 kΩ at 25 °C, B 3977: the hotter, the lower its resistance. Put it in a divider with 10 kΩ
   maker Vishay

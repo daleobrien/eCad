@@ -299,6 +299,13 @@ board Switches/Rotary Encoder PEC11
   slots 0.55 6.6 2.8 3.6 1.8 2.6 right 0
   slots 11.95 6.6 2.8 3.6 1.8 2.6 right 0
 
+board Sensors/VEML7700 top view
+  description VEML7700, lying on its back to look up, 6.8 x 3 mm
+  from Vishay 6.550-5300.02-4, in 84286 rev. 1.8, page 10; its pads reach 0.4 mm past its leads
+  size 6.8 3
+  pitch 1.27
+  pads 1.495 2.6 0.7 1.6 right 1..4
+
 board Switches/Relay SRD
   description Relay, 19 x 15.5 mm, with a changeover contact
   from Songle SRD, page 1, its drilling seen from below, as Omron's G5LE-1 says of the same one

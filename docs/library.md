@@ -53,9 +53,9 @@ on the 10 mm grid:
 | Boards/Espressif | ESP32-DevKitC, S3-DevKitC-1, C3-DevKitM-1, C6-DevKitC-1 |
 | Boards/ESP32 | ESP32-CAM, Waveshare ESP32-S3-Zero, LOLIN S2 Mini and D1 Mini |
 | Boards/Adafruit | Feather and QT Py, for any board of that shape |
-| Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1; Adafruit's BME280, MPU-6050, microSD and 0.96" OLED breakouts, and MAX98357 amplifier; A4988 stepper driver carrier |
+| Modules | ESP32-WROOM-32E, ESP32-S3-WROOM-1, ESP32-C3-MINI-1, ESP32-C6-MINI-1; LD2410C radar; Adafruit's BME280, MPU-6050, microSD and 0.96" OLED breakouts, and MAX98357 amplifier; A4988 stepper driver carrier |
 | Battery | LiPo cell on a JST PH connector, CR2032 holder |
-| Sensors, Sound | DHT22, DS18B20, TCRT5000, photoresistor, thermistor, buzzer |
+| Sensors, Sound | DHT22, DS18B20, TCRT5000, VEML7700, photoresistor, thermistor, buzzer |
 | Mechanical | mounting holes for M2, M2.5 and M3, test point |
 
 A chip that comes in several packages is a part for each, named for it:

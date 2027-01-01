@@ -121,7 +121,7 @@ older one loses nothing (it just doesn't show).
 `migrate`. An older app refuses a newer version rather than guess.
 
 Each version and revision has a saved file under
-`crates/ecad-core/tests/fixtures`, which `tests/format.rs` opens and saves
+`crates/ecad-core/tests/fixtures`, which `tests/it/format.rs` opens and saves
 again; add one with each change.
 
 Saving writes to a temporary file beside the target and renames it into

@@ -3,11 +3,9 @@
 //! those it can make shorter; hand-drawn copper stays, and nothing more is
 //! left to route.
 
-mod common;
-
 use std::collections::HashMap;
 
-use common::{board_of, errors, pour_board, pour_footprints, SMD};
+use crate::common::{board_of, errors, pour_board, pour_footprints, SMD};
 use ecad_core::band::Style;
 use ecad_core::footprint::Footprint;
 use ecad_core::laid::fingerprint;

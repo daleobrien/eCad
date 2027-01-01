@@ -2,9 +2,7 @@
 //! sharing room at a price that rises each round until they settle, then
 //! laid one by one.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ecad_core::band::Style;
 use ecad_core::engine::{negotiate, Ask, Job, Rounds, RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::route::Router;

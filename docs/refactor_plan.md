@@ -42,19 +42,31 @@ half-moved.
 
 ### F1: tests
 
-- [ ] Move `crates/ecad-core/tests/*.rs` into `tests/it/`, as modules of one
+- [x] Move `crates/ecad-core/tests/*.rs` into `tests/it/`, as modules of one
   `main.rs`, so 3 programs are linked and not 54. `fixtures` stays where it is.
   `pathfinder_early.rs` and `pathfinder_left_out.rs` stay as they are: each
   sets `tuning`, which can be set only once in a program.
-- [ ] Compare the count and names of tests before and after.
-- [ ] Keep a routing run from before F2, to compare each part with:
+- [x] Compare the count and names of tests before and after.
+- [x] Keep a routing run from before F2, to compare each part with:
   `ecad-eval cases`, and the `quick` split with a budget in steps, not
   seconds, so it repeats. Every copper hash must stay the same.
-- [ ] `edit_tests.rs`: add a test for each thing Esc and Return do in
+- [x] `edit_tests.rs`: add a test for each thing Esc and Return do in
   `on_key`, and each thing a press on the board can land on, in order. F4
   relies on them.
-- [ ] Note how long a build takes after a one-line change in `geometry.rs`,
-  and in `suggest/`, with the machine otherwise idle.
+- [x] Note how long a build takes after a one-line change in `geometry.rs`,
+  and in `suggest/`, with the machine otherwise idle (taken with the
+  machine shared, so rough: see the progress log).
+
+The run to compare with is `evals/refactor-before` (and
+`-cases`), made at `ac54ada` before any code moved, with `--jobs 3 --threads 1`
+and the default steps. Repeat it under another name and set every line's
+`status`, `copper` and `ways` hashes side by side (`compare` doesn't):
+
+```
+ecad-eval cases --name <name>-cases
+ECAD_CORPUS=~/Code/pcb-corpus ecad-eval run --name <name> --split quick \
+  --routers route,pathfinder,improve --jobs 3 --threads 1
+```
 
 ### F2: layers in `ecad-core`
 

@@ -2,11 +2,9 @@
 //! placed, pushed aside for a new track by the router's rules, with Design
 //! Check after; pads never move.
 
-mod common;
-
 use std::collections::{HashMap, HashSet};
 
-use common::*;
+use crate::common::*;
 use ecad_core::band::Style;
 use ecad_core::connections::Connections;
 use ecad_core::footprint::Footprint;

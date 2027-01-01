@@ -45,7 +45,7 @@ its own. How the files look today is in [`file-formats.md`](file-formats.md).
 ## Testing
 
 `crates/ecad-core/tests/fixtures` holds a saved file for each version and
-revision of each kind; `tests/format.rs` opens each, checks what it should
+revision of each kind; `tests/it/format.rs` opens each, checks what it should
 hold, and saves it again. Add a fixture with every version or revision, and
 a test that a newer file's unknown fields survive a save when adding a
 structure.

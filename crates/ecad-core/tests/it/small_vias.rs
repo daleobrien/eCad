@@ -2,12 +2,10 @@
 //! the board's smallest, never one below its rules, unless its net keeps
 //! its full size, and none unless the run is allowed them.
 
-mod common;
-
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use common::*;
+use crate::common::*;
 use ecad_core::board::allowing_small_vias;
 use ecad_core::engine::{default_engine, RouteEngine};
 use ecad_core::model::{Drawing, Page, Part, Primitive, PrimitiveKind};

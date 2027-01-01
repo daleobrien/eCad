@@ -6,11 +6,9 @@
 //! The boards are R11's walled boards: one copper layer and a pocket in
 //! a corner whose only way out is a gap that fits one track.
 
-mod common;
-
 use std::collections::HashMap;
 
-use common::*;
+use crate::common::*;
 use ecad_core::connections::End;
 use ecad_core::engine::{RouteEngine, Sequencer, ShortestFirst, MAZE, TOPOLOGICAL};
 use ecad_core::footprint::Footprint;

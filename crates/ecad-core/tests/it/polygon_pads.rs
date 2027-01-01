@@ -2,9 +2,7 @@
 //! jumper's interlocking halves on a board, kept apart, routed, poured
 //! round and exported by their real shape.
 
-mod common;
-
-use common::{board_of, errors, wanted};
+use crate::common::{board_of, errors, wanted};
 use ecad_core::board::{PadShape, Zone};
 use ecad_core::engine::{RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::gerber::manufacturing;

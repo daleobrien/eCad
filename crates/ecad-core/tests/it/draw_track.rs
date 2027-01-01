@@ -1,12 +1,10 @@
 //! Tracks drawn by [`ecad_core::draw_track::draw_track`]: on a net, joining
 //! its pads, and refused where they'd break a rule.
 
-mod common;
-
 use std::collections::HashMap;
 use std::path::Path;
 
-use common::{board_mut, board_of};
+use crate::common::{board_mut, board_of};
 use ecad_core::connections::Connections;
 use ecad_core::draw_track::{draw_track, DrawRefused, Drawn};
 use ecad_core::footprint::Footprint;

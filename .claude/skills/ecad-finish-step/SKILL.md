@@ -10,7 +10,7 @@ description: Finish a change in eCad - format, make check, keep the docs in step
 Run just what the change touches; save the full check for the end.
 
 ```bash
-PATH="/opt/homebrew/opt/rustup/bin:$PATH" cargo test -p ecad-core --test <name>   # tests/<name>.rs
+PATH="/opt/homebrew/opt/rustup/bin:$PATH" cargo test -p ecad-core --test it <name>::  # tests/it/<name>.rs
 PATH="/opt/homebrew/opt/rustup/bin:$PATH" cargo test -p ecad-core --lib <module>  # a module's unit tests
 PATH="/opt/homebrew/opt/rustup/bin:$PATH" cargo build -p ecad-app                 # the app compiles
 ```
@@ -24,7 +24,7 @@ Check each; most changes touch two or three.
 | `docs/using.md` | anything the user sees or does changes (a card, a button, a mark on the sheet) |
 | `CLAUDE.md` folder map | a file is added, or a file's role grows (a new public piece worth finding) |
 | `docs/rust-port-plan.md` | **always**: one progress-log entry at the end, `### <date> — <short title>`, a bullet saying what changed, the key names (`module::fn`), "No saved field." when true, and the tests |
-| `docs/file-formats.md` | a saved struct changes. Avoid it: a new saved field needs a revision bump, a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/format.rs`. Prefer a value worked out from what's saved. |
+| `docs/file-formats.md` | a saved struct changes. Avoid it: a new saved field needs a revision bump, a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/it/format.rs`. Prefer a value worked out from what's saved. |
 
 Write the docs in the project's plain style: short sentences, what the user sees.
 

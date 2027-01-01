@@ -2097,3 +2097,25 @@ Entries up to 2026-12-19 are in
 - `using.md`'s In a browser gives the site's address, what the browser needs, where drawings are kept and what's different. It had grown with W2 to W5, but didn't say where the site is, or what happens in a browser that can't route in the background or won't keep drawings.
 - The web plan is deleted. What was never tried (Chrome, Safari and Firefox at length, a real phone) is in the roadmap's Later.
 - Docs and comments only. No saved field and no tests.
+
+### 2027-01-01 — F1: core's tests in one program, and today's behaviour recorded
+
+- `ecad-core/tests/*.rs` are modules of `tests/it/main.rs`, so core's tests link
+  3 programs, not 54. `pathfinder_early.rs` and `pathfinder_left_out.rs` stay
+  apart, as each sets `tuning`. `tests/common` and `tests/fixtures` haven't moved.
+  The same 1292 tests by name before and after, 3 of them ignored.
+- `sheet_view/input_tests.rs`: 51 tests of what takes an event, for F4: Esc and
+  Return through `on_key`, presses through `on_mouse_down` and
+  `board_mouse_down`, and moves. `ExamplesPicker::new` is `pub(super)` for them;
+  nothing else in the app changed.
+- Routing to compare with: `evals/refactor-before-cases` (310 lines) and
+  `evals/refactor-before` (`quick`, 81 lines, `ac54ada`; `docs/refactor_plan.md`
+  has the commands). One was killed by the clock and won't repeat
+  (`UzixLS__zx-sizif-128__sizif128` `improve`). The cases run twice gave the
+  same copper.
+- `cargo build -p ecad-app` (debug) after adding a comment line near the top of a
+  file: `ecad-core/src/geometry.rs` 3.6 s, `suggest/mod.rs` 3.4–4.2 s,
+  `ecad-app`'s `sheet_view/input.rs` 2.0 s (a comment at the end, which moves no
+  line: 3.2 s, 3.0 s, 1.5 s). Rough: the machine was shared (load about 4), each
+  was tried twice, and an edit to code may cost more than a comment.
+- No saved field. No change in what eCad does.

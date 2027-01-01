@@ -73,7 +73,7 @@ in the app. No saved field was added.
   (`*`, `?`) and lists, KiCad 8+ priorities honoured. KiCad 5 reads the
   same from the board file. `BoardImport::relaxed` lists the eCad rules
   whose KiCad check the project sets to warning or ignore.
-- **Corpus checks** (`tests/kicad_corpus.rs`, ignored): every board
+- **Corpus checks** (`tests/it/kicad_corpus.rs`, ignored): every board
   imports, the designer's routing leaves nothing unrouted with KiCad's
   fills (235 of 235), and the 77 clean boards meet their own rules
   (`ALLOWED`, `DIFFERENCES` say what's excused and why).

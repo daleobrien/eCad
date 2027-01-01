@@ -1,5 +1,5 @@
 //! What the whole-board score counts as broken, and which routes are taken
-//! up for it (whole runs are tried in `tests/swaps.rs`); and routes made to
+//! up for it (whole runs are tried in `tests/it/swaps.rs`); and routes made to
 //! go the long way round, shortened; two boards crossed; and the thorough search, stopped and carried on.
 
 use std::collections::{HashMap, HashSet};

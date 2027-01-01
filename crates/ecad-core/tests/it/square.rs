@@ -2,11 +2,9 @@
 //! pieces only, by the board's rules, and so do moves and pushing aside; what
 //! has no such way is left open.
 
-mod common;
-
 use std::collections::HashSet;
 
-use common::*;
+use crate::common::*;
 use ecad_core::band::Style;
 use ecad_core::engine::engines;
 use ecad_core::laid::settle;

@@ -6,11 +6,9 @@
 //! off by rows of pads on no net. Its only way out is a gap at the
 //! pocket's corner that fits one track.
 
-mod common;
-
 use std::collections::HashMap;
 
-use common::*;
+use crate::common::*;
 use ecad_core::board::Track;
 use ecad_core::engine::{
     sequencers, BandShaper, Can, Finder, Job, RouteEngine, Staged, MAZE, TOPOLOGICAL,

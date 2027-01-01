@@ -22,16 +22,16 @@ use super::click_through::BoardPick;
 use super::net_edit::ClassPick;
 use super::*;
 
-const R1: usize = 0;
-const R2: usize = 1;
+pub(super) const R1: usize = 0;
+pub(super) const R2: usize = 1;
 
 /// Pads of R1 and R2 on the crossed board: GND's, and /A's at R2.
-const G1: Pt = Pt::new(5.0, 5.8);
-const G2: Pt = Pt::new(15.0, 4.2);
-const A2: Pt = Pt::new(15.0, 5.8);
+pub(super) const G1: Pt = Pt::new(5.0, 5.8);
+pub(super) const G2: Pt = Pt::new(15.0, 4.2);
+pub(super) const A2: Pt = Pt::new(15.0, 5.8);
 
 /// Two parts, two connections that cross, neither routed.
-fn crossed() -> Drawing {
+pub(super) fn crossed() -> Drawing {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../ecad-core/tests/fixtures/kicad/crossed.kicad_pcb");
     let imported = ecad_core::kicad::import_board_file(&path).unwrap();
@@ -41,7 +41,7 @@ fn crossed() -> Drawing {
 }
 
 /// [`crossed`] with both connections laid by the new router.
-fn routed() -> Drawing {
+pub(super) fn routed() -> Drawing {
     let mut drawing = crossed();
     let footprints: HashMap<String, Footprint> = drawing.footprints.clone().into_iter().collect();
     let open = Connections::new(&BoardCopper::new(&drawing, &footprints));
@@ -76,12 +76,12 @@ fn steps(view: &Entity<SheetView>, cx: &mut TestAppContext) -> usize {
     view.update(cx, |view, _| view.history.undo.len())
 }
 
-fn board_of(drawing: &Drawing) -> &Board {
+pub(super) fn board_of(drawing: &Drawing) -> &Board {
     let page = drawing.board_page_index().unwrap();
     drawing.pages[page].board.as_ref().unwrap()
 }
 
-fn board_in(drawing: &mut Drawing) -> &mut Board {
+pub(super) fn board_in(drawing: &mut Drawing) -> &mut Board {
     let page = drawing.board_page_index().unwrap();
     drawing.pages[page].board.as_mut().unwrap()
 }
@@ -288,7 +288,7 @@ fn fitting_shows_whats_drawn_not_the_title_block(cx: &mut TestAppContext) {
 }
 
 /// The board point `bp` on the sheet.
-fn on_sheet(view: &SheetView, bp: Pt) -> Pt {
+pub(super) fn on_sheet(view: &SheetView, bp: Pt) -> Pt {
     let board = view.board_ref().unwrap();
     Pt::new(
         board.origin.x + bp.x * board.scale,
@@ -678,7 +678,7 @@ fn click(view: &Entity<SheetView>, cx: &mut TestAppContext, bp: Pt) -> HashSet<U
 }
 
 /// [`crossed`] with a via at `at`, and a track from there to `end`.
-fn with_via(at: Pt, end: Pt) -> (Drawing, Uuid, Uuid) {
+pub(super) fn with_via(at: Pt, end: Pt) -> (Drawing, Uuid, Uuid) {
     let mut drawing = crossed();
     let via = Via {
         id: Uuid::new_v4(),

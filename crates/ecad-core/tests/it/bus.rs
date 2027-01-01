@@ -3,9 +3,7 @@
 //! pads; the connections out of order, or too few or short, routed as
 //! usual.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ecad_core::connections::End;
 use ecad_core::engine::TOPOLOGICAL;
 use ecad_core::footprint::Footprint;

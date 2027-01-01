@@ -2,11 +2,9 @@
 //! laid narrow from the pad to where the full width fits, as one route that
 //! moves with its parts, unless its net or class says no.
 
-mod common;
-
 use std::collections::{HashMap, HashSet};
 
-use common::*;
+use crate::common::*;
 use ecad_core::checks::{self, Rule};
 use ecad_core::engine::{RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::laid::settle;

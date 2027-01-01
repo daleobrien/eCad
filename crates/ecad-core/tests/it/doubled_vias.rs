@@ -9,11 +9,9 @@
 //! pad share a via outside it too, and neither, laid again, leaves the
 //! other loose.
 
-mod common;
-
 use std::collections::HashMap;
 
-use common::{board_of, errors, part, placement, pour_board, pour_footprints, SMD};
+use crate::common::{board_of, errors, part, placement, pour_board, pour_footprints, SMD};
 use ecad_core::engine::{RouteEngine, MAZE, TOPOLOGICAL};
 use ecad_core::footprint::{Footprint, Pad};
 use ecad_core::model::{Drawing, Size};

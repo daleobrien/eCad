@@ -22,7 +22,7 @@ A field that has a default and is left out of the file while it has it
 2. **Fixture**: copy the newest fixture in `crates/ecad-core/tests/fixtures`
    (e.g. `drawing-v2-r20.json` → `drawing-v2-r21.json`), set its `revision`,
    and use the new field in it.
-3. **Test** in `crates/ecad-core/tests/format.rs`: `round_trips("…-r21.json")`,
+3. **Test** in `crates/ecad-core/tests/it/format.rs`: `round_trips("…-r21.json")`,
    assert the field reads back, and that the previous fixture has the default
    (see the keep-outs test for revision 20). Tests that read "the newest
    fixture" (the text form's) may need the new name.

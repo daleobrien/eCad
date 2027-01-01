@@ -52,6 +52,8 @@ mod help;
 mod history;
 mod improve_card;
 mod input;
+#[cfg(test)]
+mod input_tests;
 mod interface_card;
 mod job_notice;
 mod keepout_tool;

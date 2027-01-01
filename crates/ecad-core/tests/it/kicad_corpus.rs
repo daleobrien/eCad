@@ -6,7 +6,7 @@
 //! keeps). Ignored, and skipped when `ECAD_CORPUS` isn't set; run it in
 //! release:
 //!
-//! `ECAD_CORPUS=~/Code/pcb-corpus cargo test --release -p ecad-core --test kicad_corpus -- --ignored --nocapture`
+//! `ECAD_CORPUS=~/Code/pcb-corpus cargo test --release -p ecad-core --test it kicad_corpus -- --ignored --nocapture`
 //!
 //! `ECAD_CORPUS_ONLY=<part of a board's name>` checks just the boards
 //! whose names hold it (and prints every open connection), and

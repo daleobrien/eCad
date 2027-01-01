@@ -51,7 +51,7 @@ enum Source {
 }
 
 impl ExamplesPicker {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let list = examples::built_in_list();
         let picture = |example: &Example| {
             let bytes = examples::built_in(&example.picture)?;

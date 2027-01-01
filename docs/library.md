@@ -131,7 +131,7 @@ left blank, for you to pick at JLCPCB. The numbers were read on 20 November
 2026, so check the stock and the price when you order.
 
 Every part's pins and pads are checked by
-`crates/ecad-core/tests/starter_library.rs`. What came from someone else, and
+`crates/ecad-core/tests/it/starter_library.rs`. What came from someone else, and
 its licence, is in [`Library/LICENSES.md`](../Library/LICENSES.md); the rest
 is eCad's, under its MIT licence.
 

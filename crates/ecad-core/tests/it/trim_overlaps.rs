@@ -3,9 +3,7 @@
 //! over a pad's edge, two tracks crossing. It once took the inner track
 //! between two switches' pads on a real board, its via 0.1 mm off its line.
 
-mod common;
-
-use common::{board_of, pour_board, pour_footprints, SMD};
+use crate::common::{board_of, pour_board, pour_footprints, SMD};
 use ecad_core::trim::{trim_dead_copper, Trimmed};
 use ecad_core::{BoardCopper, CopperLayer, Pt, Track, Via};
 use uuid::Uuid;

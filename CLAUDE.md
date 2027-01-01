@@ -10,7 +10,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - Routing changes are measured with the eval, as `docs/evals.md` says.
 - Add an entry per step to the progress log in `docs/rust-port-plan.md`.
 - A new saved field: update `docs/file-formats.md`, bump the format revision,
-  add a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/format.rs`.
+  add a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/it/format.rs`.
 - Panels follow `docs/panel-design.md`.
 - User-facing changes go in `docs/using.md` (parts library: `docs/library.md`).
 - Every module starts with a `//!` doc saying what it holds; keep it accurate
@@ -22,7 +22,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - `crates/ecad-core/` — UI-free: model (`model/`), geometry, file formats
   (`document.rs`; shapes copies share, saved once, in `part_store.rs`;
   `file_mark.rs` tells a file changed by something else),
-  netlist, board and copper, routing, checks, exports. Tested.
+  netlist, board and copper, routing, checks, exports. Tested (`tests/it/`
+  is one program of modules).
 - `crates/ecad-app/` — the GPUI app (binary `ecad`). `main.rs` has actions
   and keys; `windows.rs` opens each file in a window of its own and places it; `sheet_view/` is the editor (one `SheetView`, split by
   feature; `state_groups.rs` has its `file`, `pcb` and `routing` fields; `tool.rs` is the tool in hand, `history.rs` has `edit`, the way to
@@ -88,7 +89,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   `.desktop` file, file types and `install.sh` in `Resources/linux/`; and for the web, `library` packs `Library/` into one file,
   `site` names the site's files after their contents and `serve` serves the build here.
 - `Library/` — parts (`.ecadpart`), footprints in folders in `Library/Footprints`, found by name alone (`footprints.rs`), so no two share one; what isn't ours is in
-  `LICENSES.md`. `ecad-core/tests/starter_library.rs` checks them all. `library_update.rs`
+  `LICENSES.md`. `ecad-core/tests/it/starter_library.rs` checks them all. `library_update.rs`
   (`ecad-app`) brings the user's own library up to date from it, as `starter_library/` (`ecad-core`) works out.
 - `Resources/` — macOS bundle `Info.plist` and icon (`eCad.icns`, drawn from
   `eCad-icon.svg`, and `eCad-icon-small.svg` for 16 and 32 px).

@@ -1,12 +1,10 @@
 //! Routes following a move, on a board the router laid: which are laid
 //! again, and which are left and why.
 
-mod common;
-
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use common::{board_mut, board_of};
+use crate::common::{board_mut, board_of};
 use ecad_core::connections::Connections;
 use ecad_core::footprint::Footprint;
 use ecad_core::laid::{reflow_routes, settle, LeftWhy};

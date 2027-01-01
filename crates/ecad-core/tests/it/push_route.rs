@@ -2,9 +2,7 @@
 //! engine can't route is tried again pushing aside the copper in its way,
 //! only when the run is given what may be pushed.
 
-mod common;
-
-use common::*;
+use crate::common::*;
 use ecad_core::engine::{MAZE, TOPOLOGICAL};
 use ecad_core::route::Router;
 use ecad_core::shove::{shove, Pushable};

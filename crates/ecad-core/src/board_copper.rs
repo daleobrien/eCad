@@ -12,16 +12,15 @@ use uuid::Uuid;
 
 use self::join::find;
 use crate::board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via};
-use crate::checks::{Fix, Rule};
+use crate::findings::{Fix, Rule};
 use crate::geometry::{polygon_contains, segment_distance, Geometry, Pt};
 use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
 use crate::pour::Fill;
 use crate::rules::NetLimits;
 
-pub(crate) fn layer_bit(layer: CopperLayer) -> u32 {
-    1 << layer.depth()
-}
+pub(crate) use crate::board::layer_bit;
+pub use crate::findings::Problem;
 
 /// One pad of one placement, placed on the board.
 #[derive(Clone, Debug)]
@@ -199,23 +198,6 @@ impl PadSite {
         }
         (best - r).max(0.0)
     }
-}
-
-/// A board design-rule problem.
-#[derive(Clone, Debug)]
-pub struct Problem {
-    pub error: bool,
-    pub message: String,
-    pub at: Pt,
-    /// The rule it breaks.
-    pub rule: Rule,
-    /// An obvious fix, if there is one.
-    pub fix: Option<Fix>,
-    /// Names the problem for waiving it (see [`crate::checks`]).
-    pub key: String,
-    /// The tracks it's about, when laying them again could put it right
-    /// (too close, too narrow, off the board, in a keep-out).
-    pub tracks: Vec<Uuid>,
 }
 
 /// A ratsnest line: a connection still to route, in board millimetres.
@@ -683,6 +665,29 @@ impl BoardCopper {
         }
 
         found
+    }
+}
+
+impl Board {
+    /// Design Check's problems with the board's vias: a blind or buried
+    /// one between layers it doesn't have.
+    pub fn via_problems(&self) -> Vec<Problem> {
+        self.vias
+            .iter()
+            .filter(|via| !via.fits(self.layer_count))
+            .map(|via| Problem {
+                tracks: Vec::new(),
+                error: true,
+                message: format!(
+                    "A via joins layers this {}-layer board doesn't have",
+                    self.layer_count
+                ),
+                at: via.at,
+                rule: Rule::ViaSpan,
+                fix: None,
+                key: Rule::ViaSpan.key(via.id),
+            })
+            .collect()
     }
 }
 

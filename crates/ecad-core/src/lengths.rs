@@ -13,7 +13,7 @@
 use std::collections::HashMap;
 
 use crate::board_copper::{BoardCopper, Problem};
-use crate::checks::Rule;
+use crate::findings::Rule;
 use crate::geometry::Pt;
 use crate::model::Drawing;
 use crate::netlist::Netlist;

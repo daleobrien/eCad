@@ -75,6 +75,7 @@ const LAYERS: [(&str, &[&str]); 7] = [
             "copper_index",
             "cost",
             "dc",
+            "findings",
             "follow",
             "hops",
             "interface",
@@ -171,20 +172,12 @@ const LAYERS: [(&str, &[&str]); 7] = [
 
 /// Links to a later layer not yet put right: the module, and what it uses.
 const EXCEPTIONS: &[(&str, &str)] = &[
-    ("board", "board_copper"),
-    ("board", "checks"),
-    ("board_copper", "checks"),
     ("board_copper", "pour"),
     ("board_text", "gerber"),
     ("board_text", "reference_spot"),
-    ("copper_index", "checks"),
     ("corners", "route"),
     ("dfm", "gerber"),
     ("footprint", "pour"),
-    ("keepout", "board_copper"),
-    ("keepout", "checks"),
-    ("knowledge", "checks"),
-    ("lengths", "checks"),
     ("own_pad", "route"),
     ("pad_polygon", "pour"),
     ("path_tidy", "netlist"),

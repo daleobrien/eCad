@@ -4,7 +4,7 @@
 //! [`crate::pin_net::connect_pin`] does). Design Check offers it as a fix,
 //! shown as a ghost first.
 
-use crate::checks::Fix;
+use crate::findings::Fix;
 use crate::geometry::{Pt, Rect};
 use crate::model::{LabelField, NetStyle, Page, Part, PartInfo, Primitive, PrimitiveKind};
 use crate::pin_net::connect_pin;

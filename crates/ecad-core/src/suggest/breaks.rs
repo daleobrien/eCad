@@ -40,7 +40,7 @@ pub(super) fn breaks(
 ) -> Vec<Problem> {
     let mut problems = copper.problems(board, limits, |_| String::new());
     problems.extend(crate::dfm::near_edge(board, copper, limits.fab.edge));
-    problems.extend(crate::keepout::problems(board, copper, footprints));
+    problems.extend(crate::checks::keepout::problems(board, copper, footprints));
     problems.retain(|p| FAILS.contains(&p.rule));
     problems
 }

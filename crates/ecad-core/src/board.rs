@@ -84,6 +84,11 @@ impl CopperLayer {
     }
 }
 
+/// The layer's bit in a bitmask of copper layers.
+pub(crate) fn layer_bit(layer: CopperLayer) -> u32 {
+    1 << layer.depth()
+}
+
 impl From<CopperLayer> for String {
     fn from(layer: CopperLayer) -> String {
         match layer {
@@ -292,29 +297,6 @@ impl Via {
         };
         let stack = CopperLayer::stack(count);
         a != b && stack.contains(&a) && stack.contains(&b)
-    }
-}
-
-impl Board {
-    /// Design Check's problems with the board's vias: a blind or buried
-    /// one between layers it doesn't have.
-    pub fn via_problems(&self) -> Vec<crate::board_copper::Problem> {
-        self.vias
-            .iter()
-            .filter(|via| !via.fits(self.layer_count))
-            .map(|via| crate::board_copper::Problem {
-                tracks: Vec::new(),
-                error: true,
-                message: format!(
-                    "A via joins layers this {}-layer board doesn't have",
-                    self.layer_count
-                ),
-                at: via.at,
-                rule: crate::checks::Rule::ViaSpan,
-                fix: None,
-                key: crate::checks::Rule::ViaSpan.key(via.id),
-            })
-            .collect()
     }
 }
 

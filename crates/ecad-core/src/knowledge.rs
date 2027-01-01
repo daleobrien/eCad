@@ -25,7 +25,7 @@ use crate::model::{Drawing, NetStyle, PrimitiveKind};
 use crate::netlist::{ItemRef, Net, Netlist};
 use crate::units::group_id;
 
-use crate::checks::Fix;
+use crate::findings::Fix;
 use wanted::Wanted;
 
 mod wanted;

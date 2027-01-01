@@ -6,7 +6,7 @@
 
 use super::{CopperIndex, Item, Shape};
 use crate::board_copper::{layer_bit, BoardCopper, PadSite, Problem};
-use crate::checks::Rule;
+use crate::findings::Rule;
 use crate::geometry::segment_distance;
 use crate::geometry::Geometry;
 use crate::rules::NetLimits;

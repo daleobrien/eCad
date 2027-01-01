@@ -93,7 +93,7 @@ F2d and 9 for F2e.
   `LaidRoute` and its parts out of `laid`; `Swapped` out of `swaps`; `Fact`
   out of `knowledge`; `Fab` and `FabLimits` out of `rules`; `NetColours` out
   of `net_tints`. The modules are already in the layers their work belongs in.
-- [ ] **F2c: findings.** `Rule`, `Fix` and `Problem` move from `checks` and
+- [x] **F2c: findings.** `Rule`, `Fix` and `Problem` move from `checks` and
   `board_copper` to a module in Reading. `lengths`,
   `knowledge` and `copper_index` then report problems without needing `checks`.
   `Board::via_problems` goes to `board_copper`, and `keepout`'s check to `checks`.

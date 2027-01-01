@@ -9,13 +9,11 @@
 //! still to route are counted, not listed; the board's Connections card
 //! lists them.
 
-mod fix;
-mod rule;
+pub(crate) mod keepout;
 #[cfg(test)]
 mod tests;
 
-pub use fix::Fix;
-pub use rule::Rule;
+pub use crate::findings::{Fix, Rule};
 
 use std::collections::{HashMap, HashSet};
 
@@ -257,7 +255,7 @@ fn board_problems(
     problems.extend(crate::dfm::problems(
         board, &copper, footprints, &drops, fills,
     ));
-    problems.extend(crate::keepout::problems(board, &copper, footprints));
+    problems.extend(keepout::problems(board, &copper, footprints));
     problems.extend(crate::lengths::problems(&crate::lengths::lengths(
         drawing, &netlist, &copper,
     )));

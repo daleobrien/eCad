@@ -2153,3 +2153,20 @@ Entries up to 2026-12-19 are in
 - No saved field, and no change to what's written. Tests: no new ones;
   `laid/tests.rs` names its own imports. The routing cases' copper is the same
   as before.
+
+### 2027-01-01 — F2c: what a check finds, in the Reading layer
+
+- `findings/` holds `Problem` (was in `board_copper`), `Rule` and `Fix` (were in
+  `checks`), moved as they were, so `board_copper`, `copper_index`, `lengths` and
+  `knowledge` report problems without using `checks`. `checks::Rule`,
+  `checks::Fix` and `board_copper::Problem` still work by `pub use`, so the app,
+  server and eval didn't change.
+- `Board::via_problems` is in `board_copper.rs`, still a method. The keep-outs'
+  check is `checks/keepout.rs`, the `Keepout` type staying in `keepout.rs`:
+  `keepout::problems` is now `checks::keepout::problems`, and its two callers
+  (`checks`, `suggest/breaks.rs`) say so. `layer_bit` is in `board.rs`.
+- `tests/it/layers.rs`: the 8 exceptions for F2c are gone, 16 left; `findings` is
+  in Reading.
+- No saved field. Problems' keys, messages and fix hashes are the same, so
+  waivers still hold. Tests: no new ones; the two of `Fix` alone are in
+  `findings/tests.rs`.

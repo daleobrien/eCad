@@ -39,6 +39,7 @@ pub mod expand;
 mod fab;
 pub mod fast_hash;
 pub mod file_mark;
+mod findings;
 mod fnv;
 pub mod follow;
 pub mod footprint;

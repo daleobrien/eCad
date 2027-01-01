@@ -465,6 +465,7 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             if index < board.outline.len() {
                 board.outline[index] = q;
+                board.shape.clear();
             }
         }
         self.pcb.drag_recorded();

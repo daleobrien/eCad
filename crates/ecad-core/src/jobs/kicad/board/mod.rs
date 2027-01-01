@@ -25,13 +25,12 @@ pub use self::export::with_copper;
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{bail, Result};
-use uuid::Uuid;
 
 use super::footprint::{atoms, xy};
 use super::{parse, SExpr};
 use crate::board::{Board, CopperLayer, Footprint, LAYER_COUNTS};
+use crate::board_edge::Cutout;
 use crate::geometry::{Pt, Rect};
-use crate::keepout::Keepout;
 use crate::model::Drawing;
 use crate::pour::Fill;
 
@@ -113,19 +112,7 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
     match outline::read(&root, &mut notes) {
         Some(edges) => {
             board.outline = edges.outline;
-            for cut in edges.cutouts {
-                board.keepouts.push(Keepout {
-                    id: Uuid::new_v4(),
-                    name: "Cut-out".to_string(),
-                    outline: cut,
-                    layer: None,
-                    tracks: true,
-                    vias: true,
-                    pours: true,
-                    parts: true,
-                    extra: Default::default(),
-                });
-            }
+            board.cutouts = edges.cutouts.into_iter().map(Cutout::new).collect();
         }
         None => {
             notes.line("The board has no closed outline on Edge.Cuts; it came in as a rectangle round everything, 1 mm out.".to_string());
@@ -193,6 +180,9 @@ fn is_legacy(root: &SExpr) -> bool {
 fn move_board(board: &mut Board, parts: &mut [placed::PlacedPart], d: Pt) {
     let shift = |points: &mut Vec<Pt>| points.iter_mut().for_each(|p| *p = round(*p + d));
     shift(&mut board.outline);
+    for cutout in &mut board.cutouts {
+        shift(&mut cutout.outline);
+    }
     for keepout in &mut board.keepouts {
         shift(&mut keepout.outline);
     }

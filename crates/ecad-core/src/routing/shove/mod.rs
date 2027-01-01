@@ -727,7 +727,7 @@ impl Shove<'_> {
             return Err(why(format!("No room to push {what} aside"), at));
         }
         let outline = self.board.area();
-        if outline.is_area() && points.iter().any(|q| !outline.contains(*q)) {
+        if outline.is_area() && outline.leaves(&points).is_some() {
             return Err(why(
                 format!("Pushing aside would take {what} off the board"),
                 at,

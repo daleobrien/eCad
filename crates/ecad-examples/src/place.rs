@@ -96,6 +96,7 @@ pub fn place(recipe: &Recipe, drawing: &mut Drawing, seed: u64) -> Result<()> {
             pours: true,
             // The aerial's own module is over it.
             parts: false,
+            hole: false,
             extra: Default::default(),
         });
     }

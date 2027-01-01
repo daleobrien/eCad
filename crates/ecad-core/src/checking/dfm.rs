@@ -172,7 +172,7 @@ pub(crate) fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<
     let mut out = Vec::new();
     for track in &copper.tracks {
         // Off the board altogether is its own problem.
-        if !track.points.iter().all(|p| inside(*p)) {
+        if area.leaves(&track.points).is_some() {
             continue;
         }
         let closest = track

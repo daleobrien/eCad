@@ -46,6 +46,22 @@ impl BoardShape {
         polygon_contains(&self.outline, p) && !self.holes.iter().any(|h| polygon_contains(h, p))
     }
 
+    /// Whether `p` is in a hole.
+    pub fn in_hole(&self, p: Pt) -> bool {
+        self.holes.iter().any(|hole| polygon_contains(hole, p))
+    }
+
+    /// Where the way through `points` is off the board or crosses an edge.
+    pub fn leaves(&self, points: &[Pt]) -> Option<Pt> {
+        let off = points.iter().copied().find(|p| !self.contains(*p));
+        off.or_else(|| {
+            points.windows(2).find_map(|way| {
+                let crossed = self.sides().find(|side| cross((way[0], way[1]), *side));
+                crossed.map(|(a, b)| (a + b) * 0.5)
+            })
+        })
+    }
+
     /// How far `p` is from the nearest edge, on the board or off it; infinite
     /// with no edge.
     pub fn distance_to_edge(&self, p: Pt) -> f64 {
@@ -53,6 +69,12 @@ impl BoardShape {
             .map(|(a, b)| Geometry::distance_to_segment(p, a, b))
             .fold(f64::INFINITY, f64::min)
     }
+}
+
+/// Whether two segments cross, each with an end either side of the other.
+fn cross((a, b): (Pt, Pt), (c, d): (Pt, Pt)) -> bool {
+    let side = |p: Pt, q: Pt, r: Pt| (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
 }
 
 /// The sides of the closed ring through `points`.
@@ -83,5 +105,9 @@ mod tests {
         assert_eq!(board.sides().count(), 8);
         assert!((board.distance_to_edge(Pt::new(3.5, 5.0)) - 0.5).abs() < 1e-9);
         assert!(!BoardShape::default().is_area());
+        // Both ends on the board, and the hole between them.
+        let way = |y: f64| [Pt::new(2.0, y), Pt::new(8.0, y)];
+        assert!(board.leaves(&way(5.0)).is_some());
+        assert_eq!(board.leaves(&way(2.0)), None);
     }
 }

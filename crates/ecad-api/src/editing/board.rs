@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 
 use ecad_core::draw_track::{draw_track, DrawRefused};
-use ecad_core::geometry::polygon_contains;
 use ecad_core::geometry::Pt;
 use ecad_core::laid::settle;
 use ecad_core::suggest::Worthy;
@@ -269,7 +268,8 @@ fn free_placement<'a>(
 /// A note for each placement of `ids` whose origin is off the board.
 fn off_board(drawing: &Drawing, ids: &HashSet<Uuid>) -> ApiResult<Vec<String>> {
     let board = board_of(drawing)?;
-    let off = |p: &&BoardPlacement| !polygon_contains(&board.outline, p.offset);
+    let area = board.area();
+    let off = |p: &&BoardPlacement| !area.contains(p.offset);
     let changed = board.placements.iter().filter(|p| ids.contains(&p.id));
     let name = |p: &BoardPlacement| {
         let group = drawing.placement_group(p);

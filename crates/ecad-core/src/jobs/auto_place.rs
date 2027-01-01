@@ -1,7 +1,8 @@
 //! Keeping the board's footprints in step with the schematic. A part that
 //! has a footprint and pins gets a placement on the board as soon as it is on
 //! the schematic, put in the first free space on the board (or beside it when
-//! the board is full), kept clear of the others' courtyards. A part whose footprint changes keeps its place with
+//! the board is full), kept clear of the others' courtyards and
+//! of holes cut in the board. A part whose footprint changes keeps its place with
 //! the new footprint; a part that is deleted, or loses its footprint, leaves
 //! the board.
 
@@ -11,6 +12,7 @@ use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement};
 use crate::geometry::{Pt, Rect};
+use crate::keepout::Keepout;
 use crate::model::Drawing;
 use crate::units::group_id;
 
@@ -92,6 +94,13 @@ pub fn synced(drawing: &Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> Optio
         }
     }
     let size = |name: &str| bounds(name).unwrap_or(crate::footprint::Footprint::MISSING);
+    let holes: Vec<Rect> = next
+        .cutouts
+        .iter()
+        .map(|hole| hole.keepout())
+        .filter(Keepout::is_area)
+        .map(|hole| hole.bounds())
+        .collect();
     for wanted in &wanted {
         if kept.contains(&wanted.group) {
             continue;
@@ -101,6 +110,7 @@ pub fn synced(drawing: &Drawing, bounds: impl Fn(&str) -> Option<Rect>) -> Optio
             .placements
             .iter()
             .map(|p| p.world_rect(size(&p.footprint)))
+            .chain(holes.iter().copied())
             .collect();
         let offset = free_spot(&next, local, &taken);
         next.placements.push(BoardPlacement {

@@ -19,6 +19,7 @@ use crate::board::{Board, BoardPlacement};
 use crate::board_copper::{BoardCopper, RatsnestLine};
 use crate::connections::{Routability, Score};
 use crate::footprint::Footprint;
+use crate::geometry::polygon_contains;
 use crate::geometry::{Pt, Rect};
 
 /// How far apart pads must stay from other nets' tracks and vias, beyond
@@ -210,9 +211,19 @@ pub fn suggest(
                     Pt::new(area.max_x(), area.max_y()),
                     Pt::new(area.x, area.max_y()),
                 ];
-                if !corners.iter().all(|c| board_area.contains(*c)) {
+                if !corners
+                    .iter()
+                    .all(|c| polygon_contains(&board_area.outline, *c))
+                {
                     continue;
                 }
+            }
+            // No pad over a hole: the part itself may reach across one.
+            if pads
+                .iter()
+                .any(|&i| board_area.in_hole(map(copper.pads[i].center)))
+            {
+                continue;
             }
             // Clear of keep-outs that keep parts out.
             if crate::keepout::keeps_parts_from(&board.keepouts, area, moved.is_bottom()) {

@@ -330,15 +330,13 @@ impl<'a> Job<'a> {
         }
     }
 
-    /// Board outline.
+    /// The board's edge: its outline and the holes cut in it.
     fn edge(&self, out: &mut Output) {
         let name = self.name;
         let mut edge = GerberWriter::new("Profile,NP", false);
-        let mut outline = self.board.outline.clone();
-        if let Some(first) = outline.first().copied() {
-            outline.push(first);
+        for path in self.board.edge_paths() {
+            edge.stroke(&path, 0.1);
         }
-        edge.line(&outline, 0.1);
         out.files
             .push((format!("{name}-Edge_Cuts.gbr"), edge.text()));
     }

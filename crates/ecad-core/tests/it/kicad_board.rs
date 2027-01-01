@@ -244,13 +244,11 @@ fn an_arc_outline_with_cut_outs_in_and_out_of_footprints() {
     }
     assert!(b.outline.len() > 10);
     // The circle and the footprint's slot (turned a quarter: 1 wide, 2
-    // tall, at (5, 5)) are cut-outs keeping everything out.
-    assert_eq!(b.keepouts.len(), 2);
-    for k in &b.keepouts {
-        assert!(k.layer.is_none() && k.tracks && k.vias && k.pours && k.parts);
-    }
+    // tall, at (5, 5)) are cut in the board.
+    assert!(b.keepouts.is_empty());
+    assert_eq!(b.cutouts.len(), 2);
     let slot = b
-        .keepouts
+        .cutouts
         .iter()
         .find(|k| k.outline.len() == 4)
         .expect("the slot");

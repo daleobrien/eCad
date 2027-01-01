@@ -5,6 +5,7 @@
 use super::{
     arc_line, circle_line, is_footprint, open_polygon, pts_of, Frame, Notes, ARC_TOLERANCE,
 };
+use crate::board_edge::WITHIN;
 use crate::geometry::polygon_contains;
 use crate::geometry::Pt;
 use crate::kicad::footprint::xy;
@@ -24,17 +25,51 @@ pub(crate) struct Outline {
 }
 
 /// The outline and cut-outs; `None` when `Edge.Cuts` closes no loop.
+///
+/// A curve's straight sides cut inside it, so a round hole's copper would be
+/// let as much too near: the cut-outs are read again, as near as eCad's own.
 pub(crate) fn read(root: &SExpr, notes: &mut Notes) -> Option<Outline> {
+    let mut loops = loops(root, ARC_TOLERANCE, notes);
+    let largest = largest(&loops)?;
+    let mut outline = loops.swap_remove(largest);
+    if area(&outline) < 0.0 {
+        outline.reverse();
+    }
+    let mut finer = self::loops(root, WITHIN, &mut Notes::default());
+    if let Some(largest) = self::largest(&finer) {
+        finer.swap_remove(largest);
+    }
+    let all = finer.len();
+    finer.retain(|hole| hole.iter().all(|p| polygon_contains(&outline, *p)));
+    let outside = all - finer.len();
+    if outside > 0 {
+        notes.line(format!(
+            "{outside} loops of Edge.Cuts outside the board's outline were left out."
+        ));
+    }
+    Some(Outline {
+        outline,
+        cutouts: finer,
+    })
+}
+
+/// Which of `loops` covers the most.
+fn largest(loops: &[Vec<Pt>]) -> Option<usize> {
+    (0..loops.len()).max_by(|&a, &b| area(&loops[a]).abs().total_cmp(&area(&loops[b]).abs()))
+}
+
+/// The loops `Edge.Cuts` closes, its curves in straight sides `within` of them.
+fn loops(root: &SExpr, within: f64, notes: &mut Notes) -> Vec<Vec<Pt>> {
     let mut open: Vec<Vec<Pt>> = Vec::new();
     let mut closed: Vec<Vec<Pt>> = Vec::new();
     for item in root.items() {
         if is_footprint(item) {
             let frame = Frame::of(item);
             for child in item.items() {
-                shape(child, frame, &mut open, &mut closed);
+                shape(child, frame, within, &mut open, &mut closed);
             }
         } else {
-            shape(item, Frame::BOARD, &mut open, &mut closed);
+            shape(item, Frame::BOARD, within, &mut open, &mut closed);
         }
     }
     let open = join(open, JOIN, &mut closed);
@@ -51,36 +86,22 @@ pub(crate) fn read(root: &SExpr, notes: &mut Notes) -> Option<Outline> {
             "{loose} pieces of Edge.Cuts don't close a loop; they were left out."
         ));
     }
-    let largest = (0..closed.len())
-        .max_by(|&a, &b| area(&closed[a]).abs().total_cmp(&area(&closed[b]).abs()))?;
-    let mut outline = closed.swap_remove(largest);
-    if area(&outline) < 0.0 {
-        outline.reverse();
-    }
-    let mut cutouts = Vec::new();
-    let mut outside = 0;
-    for c in closed {
-        if c.iter().all(|p| polygon_contains(&outline, *p)) {
-            cutouts.push(c);
-        } else {
-            outside += 1;
-        }
-    }
-    if outside > 0 {
-        notes.line(format!(
-            "{outside} loops of Edge.Cuts outside the board's outline were left out."
-        ));
-    }
-    Some(Outline { outline, cutouts })
+    closed
 }
 
 /// One `Edge.Cuts` drawing, placed by `frame`: as an open run of points, or
 /// a closed loop.
-fn shape(item: &SExpr, frame: Frame, open: &mut Vec<Vec<Pt>>, closed: &mut Vec<Vec<Pt>>) {
+fn shape(
+    item: &SExpr,
+    frame: Frame,
+    within: f64,
+    open: &mut Vec<Vec<Pt>>,
+    closed: &mut Vec<Vec<Pt>>,
+) {
     if item.child("layer").and_then(|l| l.atom(1)) != Some("Edge.Cuts") {
         return;
     }
-    match shape_points(item, frame) {
+    match shape_points(item, frame, within) {
         Some(Shape::Open(points)) => open.push(points),
         Some(Shape::Closed(points)) => closed.push(points),
         None => {}
@@ -95,8 +116,8 @@ pub(crate) enum Shape {
 }
 
 /// A `gr_` or `fp_` drawing (line, arc, circle, rectangle, polygon, curve)
-/// as points placed by `frame`; `None` for anything else.
-pub(crate) fn shape_points(item: &SExpr, frame: Frame) -> Option<Shape> {
+/// as points placed by `frame`, its curves `within` of them; `None` for anything else.
+pub(crate) fn shape_points(item: &SExpr, frame: Frame, within: f64) -> Option<Shape> {
     let head = item.head()?;
     let kind = head
         .strip_prefix("gr_")
@@ -110,16 +131,13 @@ pub(crate) fn shape_points(item: &SExpr, frame: Frame) -> Option<Shape> {
             let (a, b) = (start?, end?);
             Some(Shape::Open(place(vec![a, b])))
         }
-        "arc" => Some(Shape::Open(place(arc_line(
-            arc_points(item)?,
-            ARC_TOLERANCE,
-        )))),
+        "arc" => Some(Shape::Open(place(arc_line(arc_points(item)?, within)))),
         "circle" => {
             let c = xy(item.child("center"))?;
             Some(Shape::Closed(place(circle_line(
                 c,
                 c.distance(end?),
-                ARC_TOLERANCE,
+                within,
             ))))
         }
         "rect" => {
@@ -132,13 +150,13 @@ pub(crate) fn shape_points(item: &SExpr, frame: Frame) -> Option<Shape> {
             ])))
         }
         "poly" => {
-            let points = open_polygon(pts_of(item.child("pts")?, ARC_TOLERANCE));
+            let points = open_polygon(pts_of(item.child("pts")?, within));
             (points.len() >= 3).then(|| Shape::Closed(place(points)))
         }
         "curve" => {
             let pts: Vec<Pt> = item
                 .child("pts")
-                .map(|p| pts_of(p, ARC_TOLERANCE))
+                .map(|p| pts_of(p, within))
                 .unwrap_or_default();
             let [a, b, c, d] = pts[..] else {
                 return None;
@@ -255,6 +273,13 @@ mod tests {
         let slip = edge(0.02);
         assert!((area(&slip.outline) - 2000.0).abs() < 1.0);
         assert_eq!(slip.cutouts.len(), 1);
+        // Its sides cut no further inside the circle than eCad's own curves.
+        let hole = &slip.cutouts[0];
+        let middle = hole.iter().fold(Pt::ORIGIN, |sum, p| sum + *p) * (1.0 / hole.len() as f64);
+        for i in 0..hole.len() {
+            let side = (hole[i] + hole[(i + 1) % hole.len()]) * 0.5;
+            assert!(1.0 - side.distance(middle) <= WITHIN + 1e-9);
+        }
         // With no way to tell what's missing, the slot is all there is.
         assert!(area(&edge(1.0).outline) < 4.0);
     }

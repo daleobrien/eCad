@@ -161,18 +161,18 @@ pub fn draw(drawn: &Drawn, title: &str) -> String {
             path_of(std::slice::from_ref(&board.outline))
         );
     }
-    for keepout in board.keepouts.iter().filter(|k| k.is_area()) {
-        let cut = keepout.name == "Cut-out";
+    for hole in board.cutouts.iter().filter(|c| c.is_area()) {
         let _ = writeln!(
             svg,
-            r##"<path d="{}" fill="{}" stroke="#333" stroke-width="0.1"{}/>"##,
-            path_of(std::slice::from_ref(&keepout.outline)),
-            if cut { "#ffffff" } else { "none" },
-            if cut {
-                ""
-            } else {
-                r#" stroke-dasharray="0.6 0.4""#
-            }
+            r##"<path d="{}" fill="#ffffff" stroke="#333" stroke-width="0.1"/>"##,
+            path_of(std::slice::from_ref(&hole.outline))
+        );
+    }
+    for keepout in board.keepouts.iter().filter(|k| k.is_area()) {
+        let _ = writeln!(
+            svg,
+            r##"<path d="{}" fill="none" stroke="#333" stroke-width="0.1" stroke-dasharray="0.6 0.4"/>"##,
+            path_of(std::slice::from_ref(&keepout.outline))
         );
     }
 

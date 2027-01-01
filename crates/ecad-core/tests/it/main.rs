@@ -14,6 +14,7 @@ mod calc;
 mod candidates;
 mod corners;
 mod cost;
+mod cutouts;
 mod dc;
 mod dfm;
 mod diff;

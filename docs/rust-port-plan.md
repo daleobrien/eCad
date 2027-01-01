@@ -326,3 +326,14 @@ Entries up to 2026-12-19 are in
 - It missed the first three. Open for `improve` 474 → 466 (1.7% fewer; 9 boards better, 5 worse) and for `route` 227 → 225 (0.9%; 6 and 3). On the 25 new boards `improve` 217 → 213, but `route` 63 → 70. Either count of boards would come up by chance about 1 time in 4 or 5.
 - No rules broken, clean 29 → 32 and 36 → 38, neatness ratio 0.983 and 0.993. So it does no harm, and too little good. Taken off the roadmap's Later.
 - Docs only.
+
+### 2027-01-01 — Holes in a board are cut, and kept clear of (O2)
+
+- A hole in an imported KiCad board was only a keep-out: the edge Gerber left it out, so the board would have been made without it, and copper could run to within 0.01 mm of it. 58 of the corpus's 235 boards have one.
+- KiCad import makes cut-outs (`Board::cutouts`), and the edge Gerber draws each after the outline, arcs as arcs (`Board::edge_paths`). The board, the eval's pictures and the examples' show them.
+- Routes, vias, pours and the finishes keep the fab's edge gap from one. It's also an obstacle in `BoardCopper::keepouts` (`Cutout::keepout`), so a track drawn by hand can't cross one. New parts are placed clear of them (`auto_place`); nudges keep pads, not parts, out of them.
+- Design Check: a track across one (`BoardShape::leaves`) or a via in one is an error, as is a cut-out that crosses the outline or another (`checks/cutout.rs`). It warns of one too narrow to mill (`Fab::least_cut`: JLCPCB 1 mm, PCBWay 0.8 mm), and of an older import's keep-out named "Cut-out", with the fix *Make it a cut-out* (`Fix::CutKeepout`).
+- Imported holes are within 0.01 mm of their curves, not 0.05 mm, as a round hole's straight sides cut inside it and let copper that much too near. The outline is still within 0.05 mm: that's O5's, with its own measure.
+- `quick`, `route` and `improve` at 150 steps: the same copper as before O1 on all 40 runs of boards with no hole; 6 of the 14 with one changed.
+- KiCad's DRC on `core`'s 15 boards with a hole, Route at 400 steps, `--joined`, before against after: `copper_edge_clearance` 183 → 4 (and 6 → 15 short by under 0.005 mm), open 99 → 91, clean 2 → 4. The 4 left are on `Little_Big_Scroll_6_-_PCB` and weren't looked into. `clearance` 31 → 40 is `ghoul`, 9 by `OLED1`'s bare pads, whose clearance KiCad measures from the pad and eCad from the hole (in `evals.md`).
+- No saved field beyond O1's. Tests: `tests/it/cutouts.rs`, `kicad_board.rs`, `board_edge.rs`, `board_shape.rs`, `kicad/board/outline.rs`.

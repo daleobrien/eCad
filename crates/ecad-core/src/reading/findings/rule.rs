@@ -42,6 +42,12 @@ pub enum Rule {
     NearEdge,
     /// Something inside a keep-out area that keeps it out.
     InKeepout,
+    /// A hole cut in the board that crosses its edge or another.
+    CutoutClash,
+    /// A hole cut in the board narrower than the fab can mill.
+    NarrowCutout,
+    /// A keep-out that stood for a hole, from before the board could have any.
+    HoleNotCut,
 }
 
 impl Rule {
@@ -83,6 +89,9 @@ impl Rule {
             Self::SilkOnPad => "silk-on-pad",
             Self::NearEdge => "near-edge",
             Self::InKeepout => "in-keep-out",
+            Self::CutoutClash => "cut-out-clash",
+            Self::NarrowCutout => "narrow-cut-out",
+            Self::HoleNotCut => "hole-not-cut",
         }
     }
 
@@ -201,6 +210,18 @@ impl Rule {
             Self::InKeepout => {
                 "A keep-out marks where this must not go: under an antenna, \
                  round a hole or where something mounts."
+            }
+            Self::CutoutClash => {
+                "A cut-out must be wholly inside the board and apart from the \
+                 others, or the fab can't tell what to cut."
+            }
+            Self::NarrowCutout => {
+                "The fab cuts holes with a round mill, and can't make one \
+                 narrower than its smallest."
+            }
+            Self::HoleNotCut => {
+                "An older eCad brought a KiCad board's holes in as keep-outs, \
+                 which aren't cut when the board is made."
             }
         }
     }

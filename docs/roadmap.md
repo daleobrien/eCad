@@ -234,9 +234,9 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 21: the board's outline
 
-- [ ] **O1–O7:** holes cut in the board, corners added and taken away, curved
-  edges, and an outline brought in from a DXF. First a fault: a hole in an
-  imported KiCad board wasn't cut. The plan is
+- [x] **O1, O2:** an imported KiCad board's holes are cut, and kept clear of.
+- [ ] **O3–O7:** holes drawn in the app, corners added and taken away, curved
+  edges, and an outline brought in from a DXF. The plan is
   [`outline-plan.md`](outline-plan.md).
 
 ## Later

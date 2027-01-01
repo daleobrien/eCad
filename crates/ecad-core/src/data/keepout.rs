@@ -37,6 +37,11 @@ pub struct Keepout {
     pub pours: bool,
     #[serde(default = "yes")]
     pub parts: bool,
+    /// Whether it stands for a hole cut in the board, where the board's
+    /// copper is worked out ([`crate::board_edge::Cutout::keepout`]). Never
+    /// a keep-out that's saved.
+    #[serde(skip)]
+    pub hole: bool,
     /// Fields from a newer eCad that this one doesn't know, kept so that
     /// saving doesn't lose them.
     #[serde(flatten)]
@@ -59,6 +64,7 @@ impl Keepout {
             vias: true,
             pours: true,
             parts: true,
+            hole: false,
             extra: Default::default(),
         }
     }
@@ -108,10 +114,11 @@ impl Keepout {
 
     /// "the keep-out “Antenna”", or "a keep-out".
     pub fn title(&self) -> String {
+        let what = if self.hole { "cut-out" } else { "keep-out" };
         if self.name.trim().is_empty() {
-            "a keep-out".into()
+            format!("a {what}")
         } else {
-            format!("the keep-out “{}”", self.name.trim())
+            format!("the {what} “{}”", self.name.trim())
         }
     }
 

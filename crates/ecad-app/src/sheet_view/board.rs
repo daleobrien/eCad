@@ -69,6 +69,8 @@ impl SheetView {
                 p.y = b.y + (p.y - b.y) * sy;
             }
         }
+        // Its curves were the old outline's: they stay as straight sides.
+        board.shape.clear();
         true
     }
 

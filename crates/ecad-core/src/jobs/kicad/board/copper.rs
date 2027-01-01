@@ -86,7 +86,7 @@ fn shape(
     let Some(layer) = layer_of(item, layers) else {
         return;
     };
-    let Some(points) = shape_points(item, Frame::BOARD) else {
+    let Some(points) = shape_points(item, Frame::BOARD, ARC_TOLERANCE) else {
         return;
     };
     let Some(net) = nets.of_item(item) else {
@@ -307,6 +307,7 @@ fn keepout(
             vias,
             pours,
             parts,
+            hole: false,
             extra: Default::default(),
         });
     }

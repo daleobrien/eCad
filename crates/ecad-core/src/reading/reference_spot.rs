@@ -189,6 +189,7 @@ pub fn reference_spots<'a>(
                 ]
                 .iter()
                 .all(|p| shape.contains(*p))
+                    && !shape.holes.iter().flatten().any(|p| area.contains(*p))
         };
         let clear = |spot: &ReferenceSpot, alone: bool| {
             let area = around(spot.at, words_room(reference, spot.size));

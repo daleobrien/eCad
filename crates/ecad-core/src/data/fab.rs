@@ -53,6 +53,17 @@ impl Fab {
         }
     }
 
+    /// The narrowest hole it cuts with a mill, millimetres, where it says:
+    /// each fab's capabilities page for slots that aren't plated, 1 January
+    /// 2027.
+    pub(crate) fn least_cut(self) -> Option<f64> {
+        match self {
+            Fab::Jlcpcb => Some(1.0),
+            Fab::Pcbway => Some(0.8),
+            Fab::Custom => None,
+        }
+    }
+
     /// The smaller via to use at this fab (diameter and drill), where it
     /// says what a via needs apart from a part's plated hole; else it goes by
     /// the ring ([`smallest_via`]).

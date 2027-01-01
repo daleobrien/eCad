@@ -70,6 +70,13 @@ pub fn draw(drawing: &Drawing, footprints: &HashMap<String, Footprint>) -> Resul
         r#"<path d="{}Z" fill="{MASK}" stroke="{EDGE}" stroke-width="0.3" stroke-linejoin="round"/>"#,
         path(&board.outline)
     );
+    for hole in board.cutouts.iter().filter(|c| c.is_area()) {
+        let _ = writeln!(
+            svg,
+            r##"<path d="{}Z" fill="#ffffff" stroke="{EDGE}" stroke-width="0.3" stroke-linejoin="round"/>"##,
+            path(&hole.outline)
+        );
+    }
     for (layer, colour) in [(CopperLayer::Bottom, BOTTOM), (CopperLayer::Top, TOP)] {
         for track in board.tracks.iter().filter(|t| t.layer == layer) {
             line(&mut svg, &path(&track.points), colour, track.width);

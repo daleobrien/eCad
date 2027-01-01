@@ -231,9 +231,8 @@ fn fits(
         return Err(DrawRefused::NoLayer(layer));
     }
     let area = board.area();
-    let off = |p: &&Pt| !area.contains(**p);
-    if let Some(p) = points.iter().find(off) {
-        return Err(DrawRefused::OffBoard(*p));
+    if let Some(p) = area.leaves(points) {
+        return Err(DrawRefused::OffBoard(p));
     }
     let least = board.limits().track;
     if width.is_some_and(|width| width < least - 1e-9) {

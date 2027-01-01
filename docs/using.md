@@ -571,7 +571,8 @@ PCB, the board rules: copper of different nets touching or too close (and a via 
 hole is closer than the fab's hole gap to another via's or a pad's, even of one net: one
 would be drilled into the other), copper too near a hole with no copper of its own, or nearer a plated
 hole of another net than the fab's rules let it, nets still to route,
-parts or tracks off the board, parts whose courtyards overlap, and
+parts or tracks off the board (a hole cut in it counts as off it, and so does
+a track that crosses one), parts whose courtyards overlap, and
 anything inside a keep-out area that it keeps out. A round-cornered or oval
 pad is measured to its rounded copper, not to the square round it.
 
@@ -593,8 +594,14 @@ fab profile):
   part of it will be missing. A footprint's drawing over its own pads is cut
   round them with no warning, and pads the solder mask covers don't count.
 - **Copper near the edge:** a track, pad or via closer to the board's
-  outline than the fab's edge clearance (0.2 mm at JLCPCB, 0.25 mm at
+  outline, or to a hole cut in it, than the fab's edge clearance (0.2 mm at JLCPCB, 0.25 mm at
   PCBWay, or the board's own for a custom fab).
+- **Cut-outs too narrow:** a hole cut in the board narrower than the fab's
+  smallest mill (1 mm at JLCPCB, 0.8 mm at PCBWay). One that crosses the
+  board's outline, or another cut-out, is an error.
+- **Holes that won't be cut:** an older eCad brought the holes of a KiCad
+  board in as keep-out areas named *Cut-out*, and its Gerbers didn't cut them.
+  The fix, *Make it a cut-out*, puts a real hole there.
 
 Design Check also runs **as you work**: the activity bar's **Check** button
 shows how many errors there are, and the **Check** activity lists the
@@ -607,7 +614,8 @@ says why it matters, then:
 - A **fix**, where there's an obvious one: *Mark not connected* for a pin
   wired to nothing, *Remove ✕* for a pin marked not connected but wired,
   *Add ground symbol* for ground pins with none, *Annotate* for parts with
-  no number, *Widen to … mm* for a track narrower than its rules or the fab.
+  no number, *Widen to … mm* for a track narrower than its rules or the fab,
+  *Make it a cut-out* for an older eCad's hole in the board.
   A fix is one undo.
 - **Waive…** asks why the problem is fine; type a reason and press Return.
   The problem moves to **Waived** at the bottom of the list with its reason,
@@ -1584,6 +1592,12 @@ the same control: a grey strip with the chosen option raised in white.
   keeps out (a track, a via, a part's courtyard) is a Design Check error,
   so a track you draw by hand through one, or a part dragged into one, is
   caught.
+- **Cut-outs** are holes cut in the board. They come in with a KiCad board,
+  and there's no tool to draw one yet. The board isn't there: the sheet shows
+  through, the edge Gerber cuts round it, and the routers and pours keep the
+  fab's edge clearance from it as from the board's outline. New parts are put
+  clear of one, but a part may reach across it, as a display does over its
+  window, so long as its pads aren't in it.
 - The **Connections** card in the **Route** activity (click the board itself) shows how
   routable the placement is: connections still **to route**, how many
   are **crossed**, and their total straight-line length in millimetres, at the
@@ -2248,7 +2262,7 @@ same name in the library: **Replace**, **Keep What's There** or **Cancel**.
   hierarchical sheets and images are skipped (and reported). It replaces the
   current window's drawing, unsaved until you Save As.
 - **Import KiCad Board…** — opens a `.kicad_pcb` (KiCad 5 to 10) as a drawing:
-  the board with its outline, tracks, vias, pours and keep-outs, and a
+  the board with its outline, the holes cut in it, tracks, vias, pours and keep-outs, and a
   stand-in schematic (a box per part) after it. A `.kicad_pro` with the same
   name beside it brings in the board's rules (a KiCad 5 board has its own in
   the file), and a `.kicad_dru` is noted and skipped. The board's footprints are saved in `Library/Footprints/Imported`, in a folder for the board, named

@@ -474,6 +474,14 @@ pub fn paint_board(
         if outline.len() >= 3 {
             fill_poly(&outline, bs.colours().board, view, window);
         }
+        // What's under the board shows through the holes cut in it.
+        for hole in board.cutouts.iter().filter(|c| c.is_area()) {
+            let hole: Vec<Pt> = hole.outline.iter().map(|p| bs.pt(*p)).collect();
+            fill_poly(&hole, PAPER, view, window);
+            if overlay.shown.shows(BoardLayer::Edge) {
+                stroke_poly(&hole, true, 1.0, board_colors::HOLE_RIM, view, window);
+            }
+        }
         if outline.len() >= 3 && overlay.shown.shows(BoardLayer::Edge) {
             let (edge, width) = if overlay.outline_selected {
                 (SELECT, 2.5)

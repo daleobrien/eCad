@@ -26,6 +26,8 @@ pub enum Fix {
     /// Route from pad `pad` of placement `placement`, at `at` on the board
     /// (the app starts routing there).
     Route { placement: Uuid, pad: usize, at: Pt },
+    /// Cut a hole in the board where this keep-out is, in its place.
+    CutKeepout(Uuid),
     /// Add `parts` to sheet `page`: a part a datasheet's need wants,
     /// already wired (the app shows them as a ghost first). `label` says
     /// what they are.
@@ -46,6 +48,7 @@ impl Fix {
             Self::Annotate => "Annotate".into(),
             Self::WidenTrack { width, .. } => format!("Widen to {width:.2} mm"),
             Self::Route { .. } => "Route it".into(),
+            Self::CutKeepout(_) => "Make it a cut-out".into(),
             Self::AddParts { label, .. } => label.clone(),
         }
     }
@@ -78,6 +81,10 @@ impl Fix {
                 hash.eat(5);
                 hash.eat_id(*placement);
                 hash.eat(*pad as u64);
+            }
+            Self::CutKeepout(keepout) => {
+                hash.eat(7);
+                hash.eat_id(*keepout);
             }
             Self::AddParts { page, parts, label } => {
                 hash.eat(6);
@@ -123,6 +130,11 @@ impl Fix {
                     t.width = *width;
                     changed
                 }),
+            Self::CutKeepout(keepout) => drawing
+                .pages
+                .iter_mut()
+                .filter_map(|page| page.board.as_mut())
+                .any(|board| board.cut_keepout(*keepout)),
             Self::AddParts { page, parts, .. } => {
                 let Some(page) = drawing.pages.get_mut(*page) else {
                     return false;

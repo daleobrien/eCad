@@ -12,8 +12,9 @@ use uuid::Uuid;
 
 use crate::arc_path::{ArcPath, Piece};
 use crate::board::Board;
-use crate::board_shape::BoardShape;
-use crate::geometry::Pt;
+use crate::board_shape::{ring_sides, BoardShape};
+use crate::geometry::{segment_distance, Pt};
+use crate::keepout::Keepout;
 
 /// The most a curve's straight sides stray from it, millimetres.
 pub const WITHIN: f64 = 0.01;
@@ -105,13 +106,40 @@ impl Cutout {
         self.outline.len() >= 3
     }
 
+    /// The keep-out that keeps tracks and vias from crossing it. They keep
+    /// the fab's room from its edge as they do from the board's own.
+    pub fn keepout(&self) -> Keepout {
+        Keepout {
+            id: self.id,
+            name: self.name.clone(),
+            hole: true,
+            ..Keepout::new(self.outline.clone())
+        }
+    }
+
     /// "the cut-out “Display”", or "a cut-out".
     pub fn title(&self) -> String {
-        if self.name.trim().is_empty() {
-            "a cut-out".into()
-        } else {
-            format!("the cut-out “{}”", self.name.trim())
+        self.keepout().title()
+    }
+
+    /// How wide it is at its narrowest, about: the least distance between
+    /// two sides across it from each other. Infinite if there are none.
+    pub fn narrowest(&self) -> f64 {
+        let sides: Vec<(Pt, Pt)> = ring_sides(&self.outline).collect();
+        let mut least = f64::INFINITY;
+        for (i, &(a, b)) in sides.iter().enumerate() {
+            let Some(along) = (b - a).unit() else {
+                continue;
+            };
+            for &(c, d) in &sides[i + 1..] {
+                // Facing: they run opposite ways round the ring.
+                let facing = (d - c).unit().is_some_and(|other| along.dot(other) < -0.98);
+                if facing {
+                    least = least.min(segment_distance(a, b, c, d));
+                }
+            }
         }
+        least
     }
 
     /// Its corners, with its curves.
@@ -137,6 +165,17 @@ impl Board {
                 .map(|c| c.outline.clone())
                 .collect(),
         }
+    }
+
+    /// Cut a hole where the keep-out `id` is, in its place. Whether it's there.
+    pub fn cut_keepout(&mut self, id: Uuid) -> bool {
+        let Some(at) = self.keepouts.iter().position(|k| k.id == id) else {
+            return false;
+        };
+        let mut cutout = Cutout::new(self.keepouts.remove(at).outline);
+        cutout.id = id;
+        self.cutouts.push(cutout);
+        true
     }
 
     /// The outline's corners, with its curves.
@@ -260,10 +299,18 @@ impl Bow {
     }
 }
 
+/// Where the rings `a` and `b` cross or touch.
+pub(crate) fn meet(a: &[Pt], b: &[Pt]) -> Option<Pt> {
+    ring_sides(a).find_map(|(p, q)| {
+        ring_sides(b)
+            .any(|(r, s)| segment_distance(p, q, r, s) < SAME)
+            .then(|| (p + q) * 0.5)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board_shape::ring_sides;
 
     fn corner(x: f64, y: f64, bend: f64) -> Corner {
         Corner {
@@ -298,6 +345,20 @@ mod tests {
         let most = (3.0 * std::f64::consts::PI / 8.0).tan();
         let path = super::path(&[corner(0.0, 0.0, most), corner(5.0, 0.0, 0.0)]).unwrap();
         assert_eq!(path.pieces.len(), 3);
+    }
+
+    #[test]
+    fn a_slot_is_as_narrow_as_between_its_long_sides() {
+        let ring = |points: &[(f64, f64)]| points.iter().map(|&(x, y)| Pt::new(x, y)).collect();
+        let slot = Cutout::new(ring(&[(0.0, 0.0), (9.0, 0.0), (9.0, 0.6), (0.0, 0.6)]));
+        assert!((slot.narrowest() - 0.6).abs() < 1e-9);
+        let mut round = Cutout::new(Vec::new());
+        round.set_corners(vec![corner(0.0, 0.0, 1.0), corner(3.0, 0.0, 1.0)]);
+        assert!(
+            (round.narrowest() - 3.0).abs() < 0.1,
+            "{}",
+            round.narrowest()
+        );
     }
 
     #[test]

@@ -9,6 +9,7 @@
 //! still to route are counted, not listed; the board's Connections card
 //! lists them.
 
+mod cutout;
 pub(crate) mod keepout;
 mod shoved;
 #[cfg(test)]
@@ -258,6 +259,7 @@ fn board_problems(
         board, &copper, footprints, &drops, fills,
     ));
     problems.extend(keepout::problems(board, &copper, footprints));
+    problems.extend(cutout::problems(board));
     problems.extend(crate::lengths::problems(&crate::lengths::lengths(
         drawing, &netlist, &copper,
     )));

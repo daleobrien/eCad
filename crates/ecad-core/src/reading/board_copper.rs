@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 use self::join::find;
 use crate::board::{Board, BoardPlacement, CopperLayer, Footprint, Pad, PadShape, Track, Via};
+use crate::board_edge::Cutout;
 use crate::findings::{Fix, Rule};
 use crate::geometry::{polygon_contains, segment_distance, Geometry, Pt};
 use crate::model::{Drawing, PrimitiveKind, Size};
@@ -277,6 +278,13 @@ impl BoardCopper {
             .iter()
             .filter(|k| k.is_area() && (k.tracks || k.vias))
             .cloned()
+            .chain(
+                board
+                    .cutouts
+                    .iter()
+                    .filter(|c| c.is_area())
+                    .map(Cutout::keepout),
+            )
             .collect();
 
         copper.pads = pads_of(drawing, board, footprints, netlist);
@@ -643,8 +651,21 @@ impl BoardCopper {
                 });
             }
         }
+        for via in &self.vias {
+            if outline.in_hole(via.at) {
+                found.push(Problem {
+                    tracks: Vec::new(),
+                    error: true,
+                    message: "A via is in a hole cut in the board".into(),
+                    at: via.at,
+                    rule: Rule::TrackOffBoard,
+                    fix: None,
+                    key: Rule::TrackOffBoard.key(via.id),
+                });
+            }
+        }
         for track in &self.tracks {
-            if let Some(p) = track.points.iter().find(|q| !outline.contains(**q)) {
+            if let Some(p) = outline.leaves(&track.points) {
                 found.push(Problem {
                     tracks: vec![track.id],
                     error: true,
@@ -652,7 +673,7 @@ impl BoardCopper {
                         "A {} track runs off the board",
                         track.layer.title().to_lowercase()
                     ),
-                    at: *p,
+                    at: p,
                     rule: Rule::TrackOffBoard,
                     fix: None,
                     key: Rule::TrackOffBoard.key(track.id),

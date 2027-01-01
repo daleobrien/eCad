@@ -2,9 +2,11 @@
 
 A board's shape done properly: holes cut in it, corners added and taken
 away, curved edges, and a shape brought in from a mechanical drawing (DXF).
-O1 is done; what each step did is in the progress log.
+O1 and O2 are done; what each step did is in the progress log.
 
-## What's wrong today
+## What was wrong before it
+
+The first two are put right by O2.
 
 - **A cut-out is lost in manufacture.** A hole in an imported KiCad board
   comes in as a keep-out named "Cut-out" (`jobs/kicad/board/mod.rs`), and the
@@ -80,16 +82,16 @@ to the byte.
 
 ### O2: cut-outs that are real (fixes the bug)
 
-- [ ] The edge Gerber writes every loop.
-- [ ] Pours, tracks, vias and the finishes (rounded corners, teardrops,
+- [x] The edge Gerber writes every loop.
+- [x] Pours, tracks, vias and the finishes (rounded corners, teardrops,
   expanded tracks) keep the fab's `edge` gap from a cut-out. A pad nearer
   than that can still be reached, as at the outline now.
-- [ ] Design Check: a pad or track in a cut-out is off the board; copper too
+- [x] Design Check: a pad or track in a cut-out is off the board; copper too
   near one is *near the edge*; a cut-out that crosses the outline or another
   is an error.
-- [ ] KiCad import makes cut-outs. Drawn on the board, in the eval's pictures
+- [x] KiCad import makes cut-outs. Drawn on the board, in the eval's pictures
   and in the examples'.
-- [ ] **Old drawings:** a keep-out named "Cut-out" on every layer gets a Design
+- [x] **Old drawings:** a keep-out named "Cut-out" on every layer gets a Design
   Check warning with the fix *Make it a cut-out*. It isn't changed by itself,
   as it may be a keep-out someone named.
 
@@ -185,8 +187,8 @@ holes and O5 to keep its arcs. Stopping after any step leaves something whole.
   cut-outs too, or those pads can't be routed. Give it a case of its own.
 - **Crossing and touching loops.** Every way in (drag, typing, DXF, server)
   uses one check in core.
-- **Slots too narrow to mill.** Each fab has a narrowest cut. Look up JLCPCB's
-  and PCBWay's in O2 and warn below it; that adds a field to `fab_limits`.
+- **Slots too narrow to mill.** Design Check warns below JLCPCB's 1 mm and
+  PCBWay's 0.8 mm (`Fab::least_cut`). A custom fab has none to go by yet.
 
 ## Not in this plan
 

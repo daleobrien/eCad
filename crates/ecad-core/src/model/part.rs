@@ -100,7 +100,7 @@ pub struct PartInfo {
     /// What its datasheet says matters around it: decoupling, pull-ups,
     /// ratings (see [`crate::knowledge`]).
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub facts: Vec<crate::knowledge::Fact>,
+    pub facts: Vec<crate::model::fact::Fact>,
     /// Sets of its pins that can trade places on the board (a connector's
     /// spare pins, an MCU's GPIOs), each by pin number (see
     /// [`crate::swaps`]).

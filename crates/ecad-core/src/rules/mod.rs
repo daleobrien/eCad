@@ -9,20 +9,19 @@
 //! - **The fab:** a manufacturer's minimums for the board's layers and
 //!   copper (or the board's own), which nothing worked out goes below.
 
-mod fab;
 pub(crate) mod ipc;
 mod limits;
 
-pub use self::fab::{copper_microns, Fab, FabLimits, COPPER_WEIGHTS};
-pub(crate) use self::fab::{new_via, smallest_via, via_drill, OUNCE_MICRONS};
 pub use self::ipc::{clearance_for_voltage, width_for_current, TEMPERATURE_RISE};
 pub use self::limits::NetLimits;
+pub use crate::fab::{copper_microns, Fab, FabLimits, COPPER_WEIGHTS};
+pub(crate) use crate::fab::{new_via, smallest_via, via_drill, OUNCE_MICRONS};
 
-use crate::band::Style;
 use crate::board::Board;
 use crate::model::{Drawing, NetStyle, PinType, PrimitiveKind};
 use crate::net_props::{BaseClass, NetProps};
 use crate::netlist::Net;
+use crate::track_style::Style;
 
 /// Supply nets' tracks are at least this wide, in millimetres.
 const SUPPLY_WIDTH: f64 = 0.5;

@@ -368,8 +368,8 @@ pub struct Drawing {
         std::collections::BTreeMap<crate::net_props::BaseClass, crate::net_props::ClassRules>,
     /// Whether nets are drawn in colours by class or rail (see
     /// [`crate::net_tints`]).
-    #[serde(default, skip_serializing_if = "crate::net_tints::NetColours::is_off")]
-    pub net_colours: crate::net_tints::NetColours,
+    #[serde(default, skip_serializing_if = "crate::model::NetColours::is_off")]
+    pub net_colours: crate::model::NetColours,
     /// Design Check problems accepted on purpose, each with its reason.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waivers: Vec<crate::model::Waiver>,
@@ -386,7 +386,7 @@ pub struct Drawing {
     /// Pin and gate swaps made, listed until reviewed (see
     /// [`crate::swaps`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub swapped: Vec<crate::swaps::Swapped>,
+    pub swapped: Vec<crate::model::Swapped>,
     /// Physical parts back to back on the board whose pins swap each on
     /// their own, not together (see [`crate::swaps::twins`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

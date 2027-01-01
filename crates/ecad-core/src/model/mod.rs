@@ -11,15 +11,21 @@
 //! - `item` — [`Primitive`] and its kinds and styles
 //! - `part` — [`Part`], [`PartInfo`], [`Unit`], [`UnitDrawing`] and
 //!   [`LibraryLink`]; `units` — the physical parts made of placed units
+//! - `fact` — what a part's datasheet says, kept in the part
 //! - `block` — [`Block`]s and the parts of their placed copies
 //! - `drawing` — [`Page`], [`Drawing`] and the saved view
+//! - `net_colours` — [`NetColours`], whether nets are drawn in colours
+//! - `swapped` — [`Swapped`], a pin or gate swap to look over
 
 mod block;
 mod color;
 mod drawing;
+pub(crate) mod fact;
 mod item;
+mod net_colours;
 mod pages;
 mod part;
+mod swapped;
 mod waivers;
 
 pub use self::block::{Block, BlockChoice, BlockLayout, BlockMember, BlockSetting};
@@ -29,10 +35,12 @@ pub use self::drawing::{
     SheetSize, Size, TitleBlock, ViewState,
 };
 pub use self::item::{LabelField, NetStyle, PinType, Primitive, PrimitiveKind};
+pub use self::net_colours::NetColours;
 pub use self::part::{
     unit_letter, ExplodedPart, LibraryLink, Part, PartField, PartInfo, Port, PortPin, Unit,
     UnitDrawing,
 };
+pub use self::swapped::Swapped;
 pub use self::waivers::Waiver;
 
 use std::collections::{HashMap, HashSet};

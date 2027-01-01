@@ -4,11 +4,11 @@
 //! (`suggest/improve/turns.rs`), and the rounded-corners finish does it to any
 //! track still going round ([`crate::square_entry`]).
 
-use crate::band::Style;
 use crate::board::Track;
 use crate::board_copper::PadSite;
 use crate::geometry::{path_length, Pt};
 use crate::route::Router;
+use crate::track_style::Style;
 
 /// How much longer a way counts as no longer, millimetres: rounding.
 const SAME_LENGTH: f64 = 1e-3;

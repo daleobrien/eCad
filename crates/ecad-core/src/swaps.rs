@@ -28,7 +28,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::board_copper::BoardCopper;
@@ -39,6 +38,8 @@ use crate::model::{Drawing, Part, PrimitiveKind};
 use crate::net_trade;
 use crate::swap_rip::{self, Held};
 use crate::units::group_id;
+
+pub use crate::model::Swapped;
 
 /// One swap.
 #[derive(Clone, Debug, PartialEq)]
@@ -66,17 +67,6 @@ impl Swap {
             }
         }
     }
-}
-
-/// A swap made, kept until reviewed: the placed parts it changed and the
-/// pin numbers to show on them (all their pins when empty).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Swapped {
-    pub parts: Vec<Uuid>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub pins: Vec<i32>,
-    /// What was done, e.g. "R3: pins 1 and 2 swapped".
-    pub text: String,
 }
 
 /// A swap the board suggests, with how routable the board is before and

@@ -2135,3 +2135,21 @@ Entries up to 2026-12-19 are in
   plan has the count for each step.
 - No saved field. No app or core code changed. Tests: 8 of the reader and the
   rules on small sources, and the one of the crate itself.
+
+### 2027-01-01 — F2b: saved types in the Data layer
+
+- Types saved in a drawing are now in the layer that saves them, moved as they
+  were: `Style` in `track_style.rs`; `LaidRoute`, `LaidLeg`, `Wrap`, `Anchor`,
+  `PadRef`, `fingerprint`, `Board::routed_tracks` and
+  `Board::forget_pinned_routes` in `laid_route.rs`; `Fab`, `FabLimits` and the
+  rest of `rules/fab.rs` in `fab.rs`; `Fact` and `What` in `model/fact.rs`;
+  `NetColours` in `model/net_colours.rs`; `Swapped` in `model/swapped.rs`.
+- What works with them stays where it was: `Style::ways` in `band`,
+  `Fact::describe` in `knowledge`, making and laying records in `laid`. Each old
+  path (`band::Style`, `rules::Fab`…) still works by `pub use`, so the
+  app, server and eval didn't change.
+- `tests/it/layers.rs`: the 9 exceptions for F2b are gone, 24 left; `fab`,
+  `laid_route` and `track_style` are in Data.
+- No saved field, and no change to what's written. Tests: no new ones;
+  `laid/tests.rs` names its own imports. The routing cases' copper is the same
+  as before.

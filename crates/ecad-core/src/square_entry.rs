@@ -24,7 +24,6 @@
 
 use std::f64::consts::FRAC_PI_2;
 
-use crate::band::Style;
 use crate::board::{CopperLayer, Track};
 use crate::board_copper::{layer_bit, BoardCopper, PadSite};
 use crate::copper_index::Item;
@@ -33,6 +32,7 @@ use crate::geometry::{path_length, Geometry, Pt, Rect};
 use crate::own_pad::into_a_pad;
 use crate::route::{Router, Start};
 use crate::rules::NetLimits;
+use crate::track_style::Style;
 
 /// How far off a right angle a track may be and be left alone, as a cosine:
 /// 10°.

@@ -107,9 +107,9 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   better, its tries made ahead on other threads by `ahead.rs`; `shorten.rs` in it is Shorten Tracks, without the swaps;
   `thorough.rs` the Route button's run: Route, Improve, then breeding (`population.rs`), held to a `scope.rs`;
   `swap_all.rs` Swap all, `turns.rs` the last pass, needless turns taken out of what a run hands over, after `spare.rs` takes off copper the board can do without (a pour joins it) and before `neaten.rs` slides pieces and flips bends to look better for nothing (N2; `neaten/bundle.rs` lays routes again in bundles, for Looks: neater, N5), `worth.rs` which suggested swaps leave the whole board better),
-  `laid/` (routes laid, reflow; `settle` after a move), `shove/` (push and shove),
-  `band/` (rubber band; `arcs.rs` makes room for arcs at its bends, which `corners.rs` draws), `route/` (click routing), `copper_index/` (`rows.rs` which cells of a grid are near copper, `marks.rs` what copper differs between two boards).
-- A new via's size: `Board::new_via` in `rules/fab.rs`.
+  `laid/` (routes laid, reflow; `settle` after a move; the record saved is `laid_route.rs`), `shove/` (push and shove),
+  `band/` (rubber band; the saved choice of 45°, arcs and so on is `track_style.rs`; `arcs.rs` makes room for arcs at its bends, which `corners.rs` draws), `route/` (click routing), `copper_index/` (`rows.rs` which cells of a grid are near copper, `marks.rs` what copper differs between two boards).
+- A new via's size: `Board::new_via` in `fab.rs` (who makes the board, and the least they'll make).
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.
 - Copper's room cut out of a layer's free space or a pour, keeping what a route didn't change: `pour/cutout.rs`.

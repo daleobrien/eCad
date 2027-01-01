@@ -74,22 +74,22 @@ A module uses its own layer and those above it in this table, never below.
 | Layer | Holds | Such as |
 |---|---|---|
 | 0 Base | Knows nothing of drawings (17) | `geometry`, `fast_hash`, `threads`, `tuning`, `pad_polygon` |
-| 1 Data | What's saved, and simple questions and edits of it (20) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
+| 1 Data | What's saved, and simple questions and edits of it (23) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
 | 2 Reading | What a drawing means, and edits that go by it (28) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
 | 3 Finish | Copper worked out from copper, and what it comes to (10) | `pour`, `corners`, `teardrop`, `trim`, `expand` |
 | 4 Routing | One route at a time (10) | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
 | 5 Checks | What's wrong (6) | `checks`, `design_check`, `dfm`, `courtyard` |
 | 6 Jobs | Whole runs and tools, suggestions, files in and out (24) | `suggest`, `swaps`, `gerber`, `document`, `tidy_sheet` |
 
-`tests/it/layers.rs` has where each of the 115 is. With all of them placed,
-**33 links, 50 references,** go the wrong way: 9 for F2b, 8 for F2c, 7 for
+`tests/it/layers.rs` has where each of the 118 is. When F2a placed them,
+**33 links, 50 references,** went the wrong way: 9 for F2b, 8 for F2c, 7 for
 F2d and 9 for F2e.
 
 - [x] **F2a: the test.** `tests/it/layers.rs` has the table with every
   module in it, reads the source, and fails on a link the wrong way
   that isn't in its list of exceptions, or an exception no longer needed. So
   the list only shrinks. Modules in one layer may use each other.
-- [ ] **F2b: types to where they're saved.** `Style` out of `band`;
+- [x] **F2b: types to where they're saved.** `Style` out of `band`;
   `LaidRoute` and its parts out of `laid`; `Swapped` out of `swaps`; `Fact`
   out of `knowledge`; `Fab` and `FabLimits` out of `rules`; `NetColours` out
   of `net_tints`. The modules are already in the layers their work belongs in.

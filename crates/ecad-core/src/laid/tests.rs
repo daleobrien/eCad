@@ -1,5 +1,12 @@
+use std::collections::HashSet;
+
+use uuid::Uuid;
+
 use super::*;
+use crate::band::Style;
+use crate::board::{Board, CopperLayer, Track, Via};
 use crate::board_copper::layer_bit;
+use crate::geometry::Pt;
 use crate::route::Router;
 use crate::rules::{FabLimits, NetLimits};
 use crate::test_copper::{copper, pad, track};

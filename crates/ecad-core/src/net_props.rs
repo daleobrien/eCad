@@ -95,7 +95,7 @@ pub struct ClassRules {
     pub clearance: Option<f64>,
     /// How the new router draws its tracks (45°, 90° or any angle); `None` is 45°.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub style: Option<crate::band::Style>,
+    pub style: Option<crate::track_style::Style>,
     /// Whether its tracks may be narrow at a pad too tight for them
     /// (`engine::neck`); `None` is yes.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -123,7 +123,7 @@ pub struct NetClass {
     pub clearance: Option<f64>,
     /// How the new router draws its tracks; `None` keeps the base class's.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub style: Option<crate::band::Style>,
+    pub style: Option<crate::track_style::Style>,
     /// Whether its tracks may be narrow at a pad too tight for them
     /// (`engine::neck`); `None` keeps the base class's.
     #[serde(skip_serializing_if = "Option::is_none")]

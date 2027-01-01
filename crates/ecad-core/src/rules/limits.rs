@@ -6,10 +6,10 @@ use super::{
     class_narrow_ends, class_style, guessed_base, net_rules, new_via, smallest_via, via_drill,
     FabLimits, NarrowEnds,
 };
-use crate::band::Style;
 use crate::board::Board;
 use crate::model::Drawing;
 use crate::netlist::Netlist;
+use crate::track_style::Style;
 use crate::tuning;
 
 /// The least a pad's own clearance counts for, millimetres: one of nothing on

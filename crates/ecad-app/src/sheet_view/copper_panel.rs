@@ -19,6 +19,8 @@ const CORNERS_H: f32 = 186.0;
 const CORNER_W: f32 = 22.0;
 /// The most corners that fit in it.
 const CORNERS_SHOWN: usize = 5;
+/// The most it lists: a board's edge brought in can have thousands.
+const CORNERS_MOST: usize = 200;
 
 impl SheetView {
     /// The via or track selected on its own, if one is.
@@ -114,7 +116,22 @@ impl SheetView {
     /// Where each of a track's corners is, a row each, scrolling in the card
     /// when there are many.
     fn corners_card(&self, board: &Board, track: &Track, cx: &mut Context<Self>) -> Div {
-        let count = track.points.len();
+        self.corner_list(track.points.len(), cx, |n, cx| {
+            (
+                self.copper_box(board, track.id, CopperField::CornerX(n), cx),
+                self.copper_box(board, track.id, CopperField::CornerY(n), cx),
+            )
+        })
+    }
+
+    /// A folded card of `count` corners, a row each with the boxes `place`
+    /// gives for its X and Y.
+    pub(super) fn corner_list(
+        &self,
+        count: usize,
+        cx: &mut Context<Self>,
+        place: impl Fn(usize, &mut Context<Self>) -> (Stateful<Div>, Stateful<Div>),
+    ) -> Div {
         let (card, open) =
             self.details_card("corners-card", "Corners", None, Some(count.to_string()), cx);
         if !open {
@@ -126,10 +143,12 @@ impl SheetView {
             .flex_col()
             .gap(px(6.0))
             .when(over, |d| d.pr(px(BAR_ROOM)));
-        for n in 0..count {
-            let x = self.copper_box(board, track.id, CopperField::CornerX(n), cx);
-            let y = self.copper_box(board, track.id, CopperField::CornerY(n), cx);
+        for n in 0..count.min(CORNERS_MOST) {
+            let (x, y) = place(n, cx);
             rows = rows.child(pair_row_after((n + 1).to_string(), CORNER_W, x, ",", y));
+        }
+        if count > CORNERS_MOST {
+            rows = rows.child(quiet(format!("and {} more", count - CORNERS_MOST)));
         }
         let handle = &self.pcb.corners_scroll();
         let list = div()

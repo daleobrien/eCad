@@ -5,7 +5,7 @@
 use super::click_through::BoardPick;
 use super::*;
 use ecad_core::board_shape::ring_sides;
-use ecad_core::edge_edit::EdgeId;
+use ecad_core::edge_edit::{self, EdgeId};
 
 impl SheetView {
     pub(crate) fn start_board_field_edit(&mut self, field: BoardField, cx: &mut Context<Self>) {
@@ -258,6 +258,19 @@ impl SheetView {
         gaps.filter(|(_, gap)| *gap <= reach)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
+    }
+
+    /// The side of `edge` whose middle's handle is within a few pixels of `bp`.
+    pub(crate) fn edge_middle_at(&self, edge: EdgeId, bp: Pt) -> Option<usize> {
+        let board = self.board_ref()?;
+        let corners = board.edge(edge)?;
+        let reach = self.board_reach(6.0);
+        let room = self.board_reach(crate::render::MIDDLE_ROOM as f64);
+        edge_edit::middles(&corners, room)
+            .map(|(side, at)| (side, at.distance(bp)))
+            .filter(|(_, gap)| *gap <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(side, _)| side)
     }
 
     pub(crate) fn rotate_board_selection(&mut self, cx: &mut Context<Self>) {

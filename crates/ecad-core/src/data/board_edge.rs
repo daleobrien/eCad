@@ -265,7 +265,7 @@ fn path(corners: &[Corner]) -> Option<ArcPath> {
 }
 
 /// A side that's an arc.
-struct Bow {
+pub(crate) struct Bow {
     centre: Pt,
     radius: f64,
     /// Where it starts, radians anticlockwise from +x, and how far it turns,
@@ -276,7 +276,7 @@ struct Bow {
 
 impl Bow {
     /// The arc from `corner` to `end`; `None` if it's straight or no length.
-    fn of(corner: Corner, end: Pt) -> Option<Self> {
+    pub(crate) fn of(corner: Corner, end: Pt) -> Option<Self> {
         let chord = end - corner.at;
         if !corner.bends() || chord.length() < STRAIGHT {
             return None;
@@ -294,7 +294,7 @@ impl Bow {
     }
 
     /// The point `t` of the way along it.
-    fn at(&self, t: f64) -> Pt {
+    pub(crate) fn at(&self, t: f64) -> Pt {
         self.centre + Pt::polar(self.radius, self.from + self.sweep * t)
     }
 }

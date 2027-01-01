@@ -230,6 +230,7 @@ pub(crate) fn paint_theme_sample(
         selection: &sample.no_items,
         hover: None,
         edge: None,
+        edge_corner: None,
         edge_hover: None,
         from_below: false,
         look,

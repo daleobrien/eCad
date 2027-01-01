@@ -46,6 +46,8 @@ pub(crate) struct BoardView {
     /// The board's outline, or a hole's, is picked (its corners can be
     /// dragged), or has the pointer over it.
     edge: Option<EdgeId>,
+    /// The corner of it picked.
+    edge_corner: Option<usize>,
     edge_hover: Option<EdgeId>,
     /// The board is shown as seen from below.
     from_below: bool,
@@ -83,6 +85,7 @@ impl BoardView {
             last_press: None,
             hover: None,
             edge: None,
+            edge_corner: None,
             edge_hover: None,
             from_below: false,
             pad: None,
@@ -249,9 +252,20 @@ impl BoardView {
         self.edge
     }
 
+    /// The corner picked of the edge picked.
+    pub(crate) fn edge_corner(&self) -> Option<usize> {
+        self.edge_corner.filter(|_| self.edge.is_some())
+    }
+
+    /// Pick corner `index` of the edge picked, or none.
+    pub(crate) fn pick_edge_corner(&mut self, index: Option<usize>) {
+        self.edge_corner = index;
+    }
+
     /// Pick `edge`, and nothing else.
     pub(crate) fn select_edge(&mut self, edge: EdgeId) {
         self.edge = Some(edge);
+        self.edge_corner = None;
         self.deselect();
         self.unpick_areas();
     }
@@ -402,7 +416,10 @@ impl BoardView {
             | BoardDrag::TrackCorner { recorded, .. }
             | BoardDrag::Via { recorded, .. }
             | BoardDrag::PourCorner { recorded, .. } => *recorded = true,
-            BoardDrag::Idle | BoardDrag::Nudge { .. } | BoardDrag::Band { .. } => {}
+            BoardDrag::Idle
+            | BoardDrag::Nudge { .. }
+            | BoardDrag::Band { .. }
+            | BoardDrag::EdgeMiddle { .. } => {}
         }
     }
 

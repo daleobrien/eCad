@@ -63,7 +63,7 @@ impl SheetView {
     /// outline and a footprint's turn don't count: a click on one keeps it.
     pub(crate) fn board_press_was_click(&self) -> bool {
         match self.pcb.drag() {
-            BoardDrag::Idle => true,
+            BoardDrag::Idle | BoardDrag::EdgeMiddle { .. } => true,
             BoardDrag::Move { recorded, .. }
             | BoardDrag::AreaMove { recorded, .. }
             | BoardDrag::TrackPiece { recorded, .. }

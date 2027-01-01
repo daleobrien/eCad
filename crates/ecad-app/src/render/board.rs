@@ -1,6 +1,7 @@
 use super::*;
-use ecad_core::edge_edit::EdgeId;
+use ecad_core::edge_edit::{self, EdgeId};
 use ecad_core::reference_spot::{reference_spots, ReferenceSpot};
+use ecad_core::Corner;
 
 /// Board millimetres <-> sheet millimetres (a uniform scale about `origin`),
 /// mirrored first when the board is seen from below.
@@ -446,6 +447,36 @@ fn coats(layers: Vec<CopperLayer>, from_below: bool, active: Option<CopperLayer>
 
 // MARK: - Icons
 
+/// The least a side is long, in pixels, to have a handle in its middle.
+pub(crate) const MIDDLE_ROOM: f32 = 30.0;
+
+/// The handles on the corners of the edge picked, filled for the one
+/// `picked`, and a faint one in the middle of each side.
+fn paint_edge_handles(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    corners: &[Corner],
+    picked: Option<usize>,
+    window: &mut Window,
+) {
+    let ink = rgb(palette::ACCENT);
+    let room = MIDDLE_ROOM as f64 / view.len(bs.scale()).max(1e-9) as f64;
+    for (_, at) in edge_edit::middles(corners, room) {
+        let c = view.sp(bs.pt(at));
+        fill_circle(c, 2.5, faded(canvas::WHITE, 0.7), window);
+        stroke_circle(c, 2.5, 1.0, faded(ink, 0.6), window);
+    }
+    for (i, corner) in corners.iter().enumerate() {
+        let c = view.sp(bs.pt(corner.at));
+        let (size, fill) = match picked == Some(i) {
+            true => (4.0, ink),
+            false => (3.0, canvas::WHITE),
+        };
+        fill_circle(c, size, fill, window);
+        stroke_circle(c, size, 1.0, ink, window);
+    }
+}
+
 /// The line along `edge`, as it's picked or pointed at.
 fn paint_edge(
     view: &View,
@@ -513,10 +544,8 @@ pub fn paint_board(
     }
 
     // Corner handles for reshaping the edge picked.
-    for corner in overlay.edge.and_then(|e| board.edge(e)).unwrap_or_default() {
-        let c = view.sp(bs.pt(corner.at));
-        fill_circle(c, 3.0, canvas::WHITE, window);
-        stroke_circle(c, 3.0, 1.0, rgb(palette::ACCENT), window);
+    if let Some(corners) = overlay.edge.and_then(|edge| board.edge(edge)) {
+        paint_edge_handles(view, bs, &corners, overlay.edge_corner, window);
     }
 
     let active = front_layer(overlay.shown.active);

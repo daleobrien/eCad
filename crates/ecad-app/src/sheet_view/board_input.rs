@@ -167,17 +167,34 @@ impl SheetView {
         false
     }
 
-    /// An edge's corners can only be dragged once it is picked.
+    /// An edge's corners, and the middles of its sides, can only be dragged
+    /// once it is picked.
     fn press_edge_corner(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
         let corner = press
             .edge_was
             .and_then(|edge| Some((edge, self.edge_corner_at(edge, press.bp)?)));
         if let Some((edge, index)) = corner {
             self.pcb.select_edge(edge);
+            self.pcb.pick_edge_corner(Some(index));
+            self.panels.show_properties();
             self.pcb.begin_drag(BoardDrag::Corner {
                 edge,
                 index,
                 recorded: false,
+                pitch: press.pitch,
+            });
+            cx.notify();
+            return true;
+        }
+        let middle = press
+            .edge_was
+            .and_then(|edge| Some((edge, self.edge_middle_at(edge, press.bp)?)));
+        if let Some((edge, side)) = middle {
+            self.pcb.select_edge(edge);
+            self.pcb.begin_drag(BoardDrag::EdgeMiddle {
+                edge,
+                side,
+                grab: press.bp,
                 pitch: press.pitch,
             });
             cx.notify();
@@ -424,9 +441,33 @@ impl SheetView {
                 index,
                 recorded,
                 pitch,
-            } => self.drag_edge(edge, recorded, cx, |corners| {
-                edge_edit::with_corner_at(corners, index, bp.snapped(pitch))
-            }),
+            } => {
+                self.drag_edge(edge, recorded, cx, |corners| {
+                    edge_edit::with_corner_at(corners, index, bp.snapped(pitch))
+                });
+            }
+            BoardDrag::EdgeMiddle {
+                edge,
+                side,
+                grab,
+                pitch,
+            } => {
+                let added = self.dragged_far(grab, bp)
+                    && self.drag_edge(edge, false, cx, |corners| {
+                        edge_edit::with_corner_added(corners, side, bp.snapped(pitch))
+                    });
+                if added {
+                    self.pcb.pick_edge_corner(Some(side + 1));
+                    self.panels.show_properties();
+                    self.pcb.press_picked();
+                    self.pcb.begin_drag(BoardDrag::Corner {
+                        edge,
+                        index: side + 1,
+                        recorded: true,
+                        pitch,
+                    });
+                }
+            }
             BoardDrag::Edge {
                 edge,
                 start,
@@ -503,22 +544,23 @@ impl SheetView {
     }
 
     /// Change `edge` by `change` as a drag goes on. Where that would make it
-    /// cross itself it stays as it last was.
+    /// cross itself it stays as it last was. Whether it changed.
     fn drag_edge(
         &mut self,
         edge: EdgeId,
         recorded: bool,
         cx: &mut Context<Self>,
         change: impl FnOnce(&[Corner]) -> Result<Vec<Corner>, EdgeRefused>,
-    ) {
+    ) -> bool {
         let Some(mut after) = self.board_ref().cloned() else {
-            return;
+            return false;
         };
         let changed = after
             .edge(edge)
             .ok_or(EdgeRefused::Missing)
             .and_then(|corners| change(&corners))
             .and_then(|corners| after.set_edge(edge, corners));
+        cx.notify();
         match changed {
             Ok(true) => {
                 if !recorded {
@@ -528,11 +570,14 @@ impl SheetView {
                     *board = after;
                 }
                 self.pcb.drag_recorded();
+                true
             }
-            Ok(false) => {}
-            Err(refused) => self.notice(refused.to_string()),
+            Ok(false) => false,
+            Err(refused) => {
+                self.notice(refused.to_string());
+                false
+            }
         }
-        cx.notify();
     }
 
     /// Select what's all inside the box from `origin` to `bp`.

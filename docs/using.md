@@ -1592,14 +1592,19 @@ the same control: a grey strip with the chosen option raised in white.
   keeps out (a track, a via, a part's courtyard) is a Design Check error,
   so a track you draw by hand through one, or a part dragged into one, is
   caught.
+- **The board's edge** is picked by clicking it. Its corners then show as dots
+  to drag, with a faint dot in the middle of each side: drag that to make a
+  corner there. Click a corner to pick it, and its card has its place, **X** and
+  **Y**, to type; **Delete** takes it away, down to three. The **Corners** card
+  lists them all. The same goes for a cut-out. A change that would make the edge
+  cross itself isn't made, and the bar along the bottom says where it would.
 - **Cut-outs** are holes cut in the board. **Edit ▸ Draw Cut-out** draws one:
   click its corners as for a pour, or press and drag from the middle for a round
   one. They come in with a KiCad board too, and *Make it a cut-out*, on a
   keep-out's **Actions**, puts one in a keep-out's place. Click in one, or on its
   edge, to pick it: its **Cut-out** card has its **Name** and size, its corners
-  drag to reshape it, a drag from inside moves it, and **Delete** or the bin takes
-  it away. One that would cross itself isn't made, and the bar along the bottom
-  says where. The board isn't there: the sheet shows
+  change as the board's do, a drag from inside moves it, and with no corner picked
+  **Delete** or the bin takes it away. The board isn't there: the sheet shows
   through, the edge Gerber cuts round it, and the routers and pours keep the
   fab's edge clearance from it as from the board's outline. New parts are put
   clear of one, but a part may reach across it, as a display does over its

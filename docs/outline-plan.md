@@ -2,7 +2,7 @@
 
 A board's shape done properly: holes cut in it, corners added and taken
 away, curved edges, and a shape brought in from a mechanical drawing (DXF).
-O1 to O3 are done; what each step did is in the progress log.
+O1 to O4 are done; what each step did is in the progress log.
 
 ## What was wrong before it
 
@@ -115,13 +115,13 @@ shining through. Only auto-place keeps parts out of them.
 
 For the outline and for cut-outs, by the same code:
 
-- [ ] With an edge selected, a faint handle in the middle of each side: drag it
+- [x] With an edge selected, a faint handle in the middle of each side: drag it
   to make a corner there.
-- [ ] Click a corner to pick it; **Delete** takes it away. A loop keeps at least
+- [x] Click a corner to pick it; **Delete** takes it away. A loop keeps at least
   three corners, or two if it's curved.
-- [ ] An **Edge** card: the picked corner's X and Y to type, and a **Corners**
+- [x] An **Edge** card: the picked corner's X and Y to type, and a **Corners**
   list, folded, as a track has.
-- [ ] Refuse a change that makes a loop cross itself, and say why.
+- [x] Refuse a change that makes a loop cross itself, and say why.
 
 Adding, moving and deleting go in core, as the server will use them (O7).
 

@@ -344,3 +344,10 @@ Entries up to 2026-12-19 are in
 - One is picked by a click in it or on its edge, and has its turn in clicking through (`BoardPick::Edge`). Its card names it, its corners drag, a drag from inside moves it, and Delete takes it away. *Make it a cut-out* is on a keep-out's card.
 - The outline and a hole are one thing to the app: `edge_edit::EdgeId`, picked as `BoardView::edge`. Every change goes through `Board::set_edge`, which refuses one that makes a loop cross or touch itself and says where; the outline's corners had no such check before.
 - No new saved field. Tests: `edge_edit.rs`, `input_tests.rs`. Seen in the app: a round hole and a slot drawn on the macro pad.
+
+### 2027-01-01 — Corners added and taken away (O4)
+
+- With the board's edge or a cut-out picked, a faint handle in the middle of each side of 30 px or more makes a corner when dragged (`edge_edit::with_corner_added`, `middles`). A corner clicked is picked (`BoardView::edge_corner`), and Delete takes it away (`without_corner`). Esc puts the corner down before the edge.
+- New cards for the edge picked (`edge_card.rs`): **Board edge** or **Cut-out** with its size, **Corner n** with its place to type (`edge_edit::EdgeField`), and **Corners**, the track's list shared (`corner_list`), which stops at 200.
+- All of it goes through `Board::set_edge`, so a loop can't be made to cross itself or have too few corners, and the bar along the bottom says why.
+- No new saved field. Tests: `edge_edit.rs`, `input_tests.rs`. Seen in the app: a corner pulled out of the macro pad's bottom side, and its cards.

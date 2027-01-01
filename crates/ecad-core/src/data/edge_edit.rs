@@ -1,14 +1,16 @@
 //! Changing the board's edges, its outline and its cut-outs alike: which one
-//! ([`EdgeId`]), its corners moved, and the one check every change goes
-//! through ([`Board::set_edge`]), so no loop crosses itself.
+//! ([`EdgeId`]), its corners moved, added and taken away, a corner's place
+//! typed ([`EdgeField`]), and the one check every change goes through
+//! ([`Board::set_edge`]), so no loop crosses itself.
 
 use std::fmt;
 
 use uuid::Uuid;
 
 use crate::board::Board;
-use crate::board_edge::{flat, Corner, Cutout};
+use crate::board_edge::{flat, Bow, Corner, Cutout};
 use crate::board_shape::ring_sides;
+use crate::copper_edit::{mm, parse_mm};
 use crate::geometry::{segment_distance, Pt, Rect};
 
 /// Nearer than this, millimetres, two sides touch.
@@ -167,6 +169,97 @@ pub fn with_corner_at(
     Ok(out)
 }
 
+/// `corners` with one more at `at`, in side `side` (the one on from corner
+/// `side`). The two sides it makes each bend half as much as that did.
+pub fn with_corner_added(
+    corners: &[Corner],
+    side: usize,
+    at: Pt,
+) -> Result<Vec<Corner>, EdgeRefused> {
+    let mut out = corners.to_vec();
+    let from = out.get_mut(side).ok_or(EdgeRefused::Missing)?;
+    from.bend = (from.bend.atan() / 2.0).tan();
+    let bend = from.bend;
+    out.insert(side + 1, Corner { at, bend });
+    Ok(out)
+}
+
+/// `corners` without corner `index`: a straight side joins those next to it.
+pub fn without_corner(corners: &[Corner], index: usize) -> Result<Vec<Corner>, EdgeRefused> {
+    let n = corners.len();
+    if index >= n {
+        return Err(EdgeRefused::Missing);
+    }
+    let mut out = corners.to_vec();
+    out[(index + n - 1) % n].bend = 0.0;
+    out.remove(index);
+    Ok(out)
+}
+
+/// The middle of side `side`, along its curve.
+pub fn middle(corners: &[Corner], side: usize) -> Option<Pt> {
+    let from = *corners.get(side)?;
+    let to = corners[(side + 1) % corners.len()].at;
+    Some(match Bow::of(from, to) {
+        Some(arc) => arc.at(0.5),
+        None => (from.at + to) * 0.5,
+    })
+}
+
+/// Where the handles in the middles of its sides go, each with its side: the
+/// straight ones `room` long or more.
+pub fn middles(corners: &[Corner], room: f64) -> impl Iterator<Item = (usize, Pt)> + '_ {
+    let next = |side: usize| corners[(side + 1) % corners.len()].at;
+    (0..corners.len())
+        .filter(move |&side| corners[side].bend == 0.0)
+        .filter(move |&side| corners[side].at.distance(next(side)) >= room)
+        .filter_map(|side| Some((side, middle(corners, side)?)))
+}
+
+/// A number of an edge's that can be typed, in board millimetres.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum EdgeField {
+    /// One coordinate of corner `n`.
+    CornerX(usize),
+    CornerY(usize),
+}
+
+impl EdgeField {
+    pub fn label(self) -> String {
+        match self {
+            Self::CornerX(n) => format!("Corner {} X", n + 1),
+            Self::CornerY(n) => format!("Corner {} Y", n + 1),
+        }
+    }
+
+    /// Its value for the edge through `corners`, as shown.
+    pub fn value(self, corners: &[Corner]) -> Option<String> {
+        match self {
+            Self::CornerX(n) => Some(mm(corners.get(n)?.at.x)),
+            Self::CornerY(n) => Some(mm(corners.get(n)?.at.y)),
+        }
+    }
+
+    /// Set it for `edge` from `text` (a number, with or without "mm").
+    /// Whether anything changed.
+    pub fn apply(self, board: &mut Board, edge: EdgeId, text: &str) -> Result<bool, EdgeRefused> {
+        let Some(v) = parse_mm(text) else {
+            return Ok(false);
+        };
+        let corners = board.edge(edge).ok_or(EdgeRefused::Missing)?;
+        // Typed as it's shown, to three places, it's the same.
+        if self.value(&corners) == Some(mm(v)) {
+            return Ok(false);
+        }
+        let at = |n: usize| corners.get(n).map(|c| c.at).ok_or(EdgeRefused::Missing);
+        let after = match self {
+            Self::CornerX(n) => with_corner_at(&corners, n, Pt::new(v, at(n)?.y))?,
+            Self::CornerY(n) => with_corner_at(&corners, n, Pt::new(at(n)?.x, v))?,
+        };
+        board.set_edge(edge, after)
+    }
+}
+
 /// `corners` moved by `by`.
 pub fn moved(corners: &[Corner], by: Pt) -> Vec<Corner> {
     let shift = |c: &Corner| Corner {
@@ -208,6 +301,45 @@ mod tests {
             check(&ring(&[(0.0, 0.0), (9.0, 0.0)])),
             Err(EdgeRefused::TooFew)
         );
+    }
+
+    #[test]
+    fn corners_are_added_and_taken_away() {
+        let square = ring(&[(0.0, 0.0), (9.0, 0.0), (9.0, 9.0), (0.0, 9.0)]);
+        // In the last side, which goes back to the first corner.
+        let at = Pt::new(-2.0, 4.0);
+        let five = with_corner_added(&square, 3, at).unwrap();
+        assert_eq!((five.len(), five[4].at), (5, at));
+        assert_eq!(without_corner(&five, 4).unwrap(), square);
+        assert!(without_corner(&square, 4).is_err());
+        // Down to three, and no further.
+        let three = without_corner(&square, 0).unwrap();
+        assert_eq!(check(&three), Ok(()));
+        let two = without_corner(&three, 0).unwrap();
+        assert_eq!(check(&two), Err(EdgeRefused::TooFew));
+        // Two are enough with a curve: half a circle.
+        let mut half = two;
+        half[0].bend = 1.0;
+        assert_eq!(check(&half), Ok(()));
+        // A corner in the middle of an arc leaves it as it was.
+        let round = circle(Pt::ORIGIN, 3.0);
+        let more = with_corner_added(&round, 1, middle(&round, 1).unwrap()).unwrap();
+        let strays = flat(&more).iter().all(|p| (p.length() - 3.0).abs() < 1e-9);
+        assert!(more.len() == 3 && strays);
+    }
+
+    #[test]
+    fn a_corners_place_is_typed() {
+        let mut board = Board::default();
+        let x = EdgeField::CornerX(1);
+        let was = x.value(&board.corners()).unwrap();
+        assert_eq!(x.apply(&mut board, EdgeId::Outline, &was), Ok(false));
+        assert_eq!(x.apply(&mut board, EdgeId::Outline, "far"), Ok(false));
+        assert_eq!(x.apply(&mut board, EdgeId::Outline, "41.25 mm"), Ok(true));
+        assert_eq!(x.value(&board.corners()).unwrap(), "41.25");
+        let none = EdgeField::CornerY(9);
+        let refused = Err(EdgeRefused::Missing);
+        assert_eq!(none.apply(&mut board, EdgeId::Outline, "1"), refused);
     }
 
     #[test]

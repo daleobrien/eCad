@@ -125,6 +125,7 @@ impl SheetView {
                     this.commit_pour_field(zone, field, buffer.trim())
                 }
                 EditTarget::CutoutName(id) => this.commit_cutout_name(id, buffer.trim()),
+                EditTarget::Edge { edge, field } => this.commit_edge_field(edge, field, &buffer),
                 EditTarget::KeepoutName(id) => this.commit_keepout_name(id, buffer.trim()),
                 target @ (EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. }) => {
                     this.commit_block_text(target, buffer.trim())

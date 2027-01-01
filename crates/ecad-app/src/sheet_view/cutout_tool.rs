@@ -1,16 +1,12 @@
 //! Cut-outs: holes cut in the board (see [`ecad_core::board_edge`]). Edit ▸
 //! Draw Cut-out draws one as the Pour tool draws a pour, by clicking its
 //! corners, or drags out a circle from its middle. Clicking in one, or on its
-//! edge, picks it: its card names it, its corners can be dragged, a drag from
-//! inside moves it, and Delete takes it away.
+//! edge, picks it, and a drag from inside moves it; its card and corners are as
+//! the board's own (`edge_card.rs`).
 
-use super::details_card::{actions_card, detail_row};
-use super::keys::KeyPress;
-use super::route_actions::{action_icon, Look};
 use super::*;
-use crate::toolbar::format_width;
 use ecad_core::edge_edit::{self, EdgeId};
-use ecad_core::{Board, Corner, Cutout};
+use ecad_core::{Corner, Cutout};
 
 /// The smallest circle a drag makes, millimetres across: less is a click.
 const LEAST_ROUND: f64 = 0.4;
@@ -81,7 +77,7 @@ impl SheetView {
         cx.notify();
     }
 
-    fn remove_cutout(&mut self, id: Uuid, cx: &mut Context<Self>) {
+    pub(super) fn remove_cutout(&mut self, id: Uuid, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         self.edit(|this| {
             this.board_mut().is_some_and(|board| {
@@ -94,23 +90,7 @@ impl SheetView {
         cx.notify();
     }
 
-    /// Keys for the edge picked. Delete takes a hole away.
-    pub(super) fn edge_key(&mut self, press: &KeyPress, cx: &mut Context<Self>) -> bool {
-        let Some(edge) = self
-            .pcb
-            .edge()
-            .filter(|_| *self.hand.tool() == Tool::Select)
-        else {
-            return false;
-        };
-        match (press.key(), edge) {
-            ("delete" | "backspace", EdgeId::Cutout(id)) => self.remove_cutout(id, cx),
-            _ => return false,
-        }
-        true
-    }
-
-    fn start_cutout_name_edit(&mut self, id: Uuid, cx: &mut Context<Self>) {
+    pub(super) fn start_cutout_name_edit(&mut self, id: Uuid, cx: &mut Context<Self>) {
         let Some(name) = self
             .board_ref()
             .and_then(|b| b.cutout(id))
@@ -135,45 +115,5 @@ impl SheetView {
         let changed = cutout.name != text;
         cutout.name = text.to_string();
         changed
-    }
-
-    /// The picked edge's cards.
-    pub(crate) fn picked_edge_details(&self, board: &Board, cx: &mut Context<Self>) -> Option<Div> {
-        let EdgeId::Cutout(id) = self.pcb.edge()? else {
-            return None;
-        };
-        let cutout = board.cutout(id)?;
-        let bounds = cutout.keepout().bounds();
-        let size = format!("{} × {} mm", format_width(bounds.w), format_width(bounds.h));
-        let (mut card, open) =
-            self.details_card("cutout-card", "Cut-out", None, Some(size.clone()), cx);
-        if open {
-            let name = self.edit_box(
-                "cutout-name",
-                EditTarget::CutoutName(id),
-                cutout.name.clone(),
-                cx,
-                move |this, cx| this.start_cutout_name_edit(id, cx),
-            );
-            card = card
-                .child(detail_row("Name", name.flex_1()))
-                .child(detail_row("Size", div().text_xs().child(size)));
-        }
-        let remove = action_icon(
-            "cutout-remove",
-            Icon::Trash,
-            Look::Plain,
-            ("Delete".to_string(), "Fills this hole in again."),
-            cx,
-            move |this, cx| this.remove_cutout(id, cx),
-        );
-        Some(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(3.0))
-                .child(card)
-                .child(actions_card(vec![remove.into_any_element()])),
-        )
     }
 }

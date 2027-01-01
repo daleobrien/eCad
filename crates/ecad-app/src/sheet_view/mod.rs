@@ -51,6 +51,7 @@ mod derived;
 mod details_card;
 mod draft;
 mod draft_panel;
+mod edge_card;
 mod edit;
 mod edit_overlay;
 #[cfg(test)]

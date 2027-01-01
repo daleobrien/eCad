@@ -62,7 +62,8 @@ impl SheetView {
             EditTarget::Waiver
             | EditTarget::Pour { .. }
             | EditTarget::KeepoutName(_)
-            | EditTarget::CutoutName(_) => None,
+            | EditTarget::CutoutName(_)
+            | EditTarget::Edge { .. } => None,
             // Typed into the Block card.
             EditTarget::BlockSetting { .. } | EditTarget::BlockChoice { .. } => None,
             // Typed into the Variants cards.

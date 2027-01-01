@@ -12,7 +12,7 @@ use std::time::Duration;
 use ecad_core::board_text::BoardText;
 use ecad_core::checks::Fix;
 use ecad_core::draft::{BoardDraft, DraftItem, PadKind};
-use ecad_core::edge_edit::EdgeId;
+use ecad_core::edge_edit::{EdgeField, EdgeId};
 use ecad_core::model::LabelField;
 use ecad_core::{blocks, Cutout, Keepout, Track, Via, Zone};
 use gpui::{Entity, Keystroke, TestAppContext, VisualTestContext};
@@ -2407,6 +2407,8 @@ fn a_cutout_is_picked_dragged_reshaped_and_deleted(cx: &mut TestAppContext) {
         assert_eq!(first(view), Pt::new(6.0, 4.0));
         assert_eq!(view.pcb.edge(), Some(EdgeId::Cutout(id)));
     });
+    // The corner first is put down, then the hole goes.
+    key(&view, cx, "escape");
     key(&view, cx, "delete");
     view.update(cx, |view, _| {
         assert!(view.board_ref().unwrap().cutouts.is_empty());
@@ -2429,5 +2431,73 @@ fn a_keepout_is_made_a_cutout(cx: &mut TestAppContext) {
         assert!(board.keepouts.is_empty() && board.cutout(id).is_some());
         assert_eq!(view.pcb.edge(), Some(EdgeId::Cutout(id)));
         assert!(view.pcb.picked_keepout().is_none());
+    });
+}
+
+#[gpui::test]
+fn corners_are_added_by_a_sides_middle_and_deleted(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    let outline = |view: &SheetView| view.board_ref().unwrap().outline.clone();
+    let middle = Pt::new(20.0, 0.0);
+    // Not picked, its middle is only its edge.
+    stroke(&view, cx, middle, &[Pt::new(20.0, 5.0)]);
+    view.update(cx, |view, _| {
+        assert_eq!(outline(view).len(), 4);
+        assert_eq!(view.pcb.edge(), Some(EdgeId::Outline));
+        view.pcb.forget_press();
+    });
+    stroke(&view, cx, middle, &[Pt::new(20.0, 2.0), Pt::new(20.0, 5.0)]);
+    view.update(cx, |view, _| {
+        assert_eq!(outline(view)[1], Pt::new(20.0, 5.0));
+        assert_eq!(outline(view).len(), 5);
+        assert_eq!(view.history.undo.len(), 1);
+        assert_eq!(view.pcb.edge_corner(), Some(1));
+    });
+    key(&view, cx, "delete");
+    view.update(cx, |view, _| {
+        assert_eq!(outline(view).len(), 4);
+        assert_eq!(view.pcb.edge(), Some(EdgeId::Outline));
+        assert_eq!(view.pcb.edge_corner(), None);
+        assert_eq!(view.history.undo.len(), 2);
+    });
+    // With no corner picked there's nothing of the outline to delete.
+    key(&view, cx, "delete");
+    for left in [3, 3] {
+        // A click picks a corner; the last three stay.
+        let at = view.update(cx, |view, _| outline(view)[0]);
+        stroke(&view, cx, at, &[]);
+        view.update(cx, |view, _| assert_eq!(view.pcb.edge_corner(), Some(0)));
+        key(&view, cx, "backspace");
+        view.update(cx, |view, _| assert_eq!(outline(view).len(), left));
+    }
+    key(&view, cx, "escape");
+    view.update(cx, |view, _| {
+        assert_eq!(view.pcb.edge_corner(), None);
+        assert_eq!(view.pcb.edge(), Some(EdgeId::Outline));
+    });
+}
+
+#[gpui::test]
+fn a_corners_place_is_typed(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    let edge = EdgeId::Outline;
+    let typed = |cx: &mut Cx, field: EdgeField, text: &str| {
+        view.update(cx, |view, cx| {
+            view.pcb.select_edge(edge);
+            let target = EditTarget::Edge { edge, field };
+            view.typing.begin(target, TextEdit::new(text.to_string()));
+            view.commit_edit(cx);
+            view.board_ref().unwrap().outline[2]
+        })
+    };
+    assert_eq!(
+        typed(cx, EdgeField::CornerX(2), "45.5"),
+        Pt::new(45.5, 40.0)
+    );
+    // Past the first corner it would cross itself.
+    assert_eq!(typed(cx, EdgeField::CornerX(2), "-30"), Pt::new(45.5, 40.0));
+    view.update(cx, |view, _| {
+        assert!(view.message_bar.message().is_some());
+        assert_eq!(view.history.undo.len(), 1);
     });
 }

@@ -236,8 +236,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 - [x] **O1, O2:** an imported KiCad board's holes are cut, and kept clear of.
 - [x] **O3:** holes drawn in the app.
-- [ ] **O4–O7:** corners added and taken away, curved
-  edges, and an outline brought in from a DXF. The plan is
+- [x] **O4:** corners added and taken away.
+- [ ] **O5–O7:** curved edges, and an outline brought in from a DXF. The plan is
   [`outline-plan.md`](outline-plan.md).
 
 ## Later
@@ -262,8 +262,7 @@ Left over from the finished plans, each to be planned when wanted:
   (server-sent events, MCP resource notifications); a web front end on the
   HTTP API; `ecad-eval` run through the server instead of its own child
   processes.
-- **Board:** adding and deleting corners of the board's outline; editing
-  its thickness, copper, mask colour and finish, which the details only show.
+- **Board:** editing its thickness, copper, mask colour and finish, which the details only show.
 - **Library:** boards and parts left out for want of a maker's drawing or
   pinout that could be read (30-pin ESP32 DevKit V1, ESP32-C3 SuperMini,
   NodeMCU-32S, Arduino Pro Mini, relay and MP1584 modules, Grove socket); the

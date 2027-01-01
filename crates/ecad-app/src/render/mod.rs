@@ -412,6 +412,7 @@ pub struct BoardOverlay<'a> {
     /// The outline is drawn like a selected (or hovered) schematic item, and
     /// only shows its corner handles when selected.
     pub edge: Option<EdgeId>,
+    pub edge_corner: Option<usize>,
     pub edge_hover: Option<EdgeId>,
     /// Draw the board as seen from below: mirrored, bottom copper nearest.
     pub from_below: bool,

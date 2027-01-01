@@ -152,11 +152,11 @@ Worth splitting, as they change often or are hard to follow:
   list of "if this is going on, it takes the event". Make each part a method
   that says whether it took the event, called in the same order from a short
   list. **The order is the behaviour**; F1's tests hold it.
-- [ ] `gerber/manufacturing.rs`: `manufacturing` (419), one function per kind
+- [x] `gerber/manufacturing.rs`: `manufacturing` (419), one function per kind
   of file (copper, mask, paste, silkscreen, drill). The files must come out
   the same, byte for byte.
-- [ ] `knowledge.rs`: `problems` (260), one function per kind of fact.
-- [ ] `kicad/schematic.rs`: `import_schematic` (277), one function per kind
+- [x] `knowledge.rs`: `problems` (260), one function per kind of fact.
+- [x] `kicad/schematic.rs`: `import_schematic` (277), one function per kind
   of item.
 
 ### F5: `CLAUDE.md`

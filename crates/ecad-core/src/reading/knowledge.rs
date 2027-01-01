@@ -20,8 +20,8 @@
 
 use uuid::Uuid;
 
-use crate::geometry::Pt;
-use crate::model::{Drawing, NetStyle, PrimitiveKind};
+use crate::geometry::{Pt, Rect};
+use crate::model::{Drawing, NetStyle, Part, PartInfo, PrimitiveKind};
 use crate::netlist::{ItemRef, Net, Netlist};
 use crate::units::group_id;
 
@@ -380,6 +380,19 @@ struct Passive {
     nets: [usize; 2],
 }
 
+impl Passive {
+    /// The net its other pin is on, if one is on `net`.
+    fn other_net(&self, net: usize) -> Option<usize> {
+        if self.nets[0] == net {
+            Some(self.nets[1])
+        } else if self.nets[1] == net {
+            Some(self.nets[0])
+        } else {
+            None
+        }
+    }
+}
+
 fn passives(drawing: &Drawing, netlist: &Netlist) -> Vec<Passive> {
     let mut out = Vec::new();
     for part in drawing.pages.iter().flat_map(|p| p.parts.iter()) {
@@ -440,23 +453,7 @@ fn has_its_own(drawing: &Drawing, net: &Net, part: Uuid, pin: &str) -> bool {
 
 /// Where the schematic in `drawing` falls short of what its parts know.
 pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
-    let passives = passives(drawing, netlist);
-    // Ground for fixes to go to: the drawing's own, else GND.
-    let ground_name = (0..netlist.nets.len())
-        .find(|&n| netlist.nets[n].is_named && net_facts(drawing, netlist, n).ground)
-        .map(|n| netlist.nets[n].name.clone())
-        .unwrap_or_else(|| "GND".into());
-    // What's on each sheet, for fixes to keep clear of.
-    let taken: Vec<Vec<crate::geometry::Rect>> = drawing
-        .pages
-        .iter()
-        .map(|page| {
-            page.parts
-                .iter()
-                .map(crate::primitive::Extent::bounds)
-                .collect()
-        })
-        .collect();
+    let sheets = Sheets::new(drawing, netlist);
     let mut out = Vec::new();
     for group in crate::units::groups_paged(drawing) {
         let Some(info) = group.iter().find_map(|(_, part)| part.info.as_ref()) else {
@@ -465,239 +462,338 @@ pub fn problems(drawing: &Drawing, netlist: &Netlist) -> Vec<Problem> {
         if info.facts.is_empty() {
             continue;
         }
-        let reference = info.reference();
-        // The supply a pull-up goes to: the rail the part's own supply
-        // pins are on, else any of its pins' powered nets.
-        let rail = {
-            let supply_pins: Vec<i32> = info
-                .facts
-                .iter()
-                .filter(|f| matches!(f.what, What::Supply { .. } | What::Decoupling { .. }))
-                .flat_map(|f| f.pins.iter().copied())
-                .collect();
-            let powered = |only_supply: bool| {
-                group.iter().find_map(|(_, part)| {
-                    part.items.iter().enumerate().find_map(|(i, item)| {
-                        if item.kind != PrimitiveKind::Pin
-                            || (only_supply && !supply_pins.contains(&item.number))
-                        {
-                            return None;
-                        }
-                        let n = *netlist.net_of.get(&ItemRef {
-                            part: part.id,
-                            item: i,
-                        })?;
-                        let f = net_facts(drawing, netlist, n);
-                        (!f.ground && f.volts.unwrap_or(0.0) > 0.0)
-                            .then(|| netlist.nets[n].name.clone())
-                    })
-                })
-            };
-            powered(true).or_else(|| powered(false))
-        };
-        let gid = group.first().map(|(_, p)| group_id(p)).unwrap_or_default();
-        // Each pin: where it is, its net, its name.
-        let site = |number: i32| {
-            group.iter().find_map(|(page, part)| {
-                part.items.iter().enumerate().find_map(|(i, item)| {
-                    (item.kind == PrimitiveKind::Pin && item.number == number).then(|| {
-                        let net = netlist
-                            .net_of
-                            .get(&ItemRef {
-                                part: part.id,
-                                item: i,
-                            })
-                            .copied();
-                        (*page, part.id, item, net)
-                    })
-                })
-            })
-        };
+        let knower = Knower::new(&sheets, &group, info);
         for fact in &info.facts {
-            let source = if fact.source.is_empty() {
-                String::new()
-            } else {
-                format!(" ({})", fact.source)
-            };
-            // Decoupling: one capacitor to ground for each pin needing it
-            // on a net.
-            let mut wanted_on: Vec<(usize, usize)> = Vec::new();
-            for &number in &fact.pins {
-                let Some((page, part, item, net)) = site(number) else {
-                    continue;
-                };
-                let name = item.text.clone();
-                let at = item.points.first().copied().unwrap_or(Pt::ORIGIN);
-                let outward = (at - item.pin_end()).unit().unwrap_or(Pt::new(-1.0, 0.0));
-                let pin = if name.is_empty() {
-                    format!("{reference} pin {number}")
-                } else {
-                    format!("{reference} {name}")
-                };
-                let mut push = |kind: Kind, message: String, tag: &str, fix: Option<Fix>| {
-                    out.push(Problem {
-                        kind,
-                        page,
-                        at,
-                        part,
-                        message,
-                        key: format!("{gid}:{number}:{tag}"),
-                        fix,
-                    });
-                };
-                let Some(net) = net else {
-                    continue;
-                };
-                let facts = net_facts(drawing, netlist, net);
-                let pin_net = &netlist.nets[net];
-                // The part a need wants, from this pin to net `to`.
-                let wanted = |prefix: &str, value: String, to: String| {
-                    let (net_name, named) = if pin_net.is_named {
-                        (pin_net.name.clone(), true)
-                    } else {
-                        (
-                            format!(
-                                "{reference}_{}",
-                                if name.is_empty() {
-                                    number.to_string()
-                                } else {
-                                    name.clone()
-                                }
-                            ),
-                            false,
-                        )
-                    };
-                    let to_style = crate::pin_net::label_style(drawing, &to);
-                    Wanted {
-                        prefix,
-                        value,
-                        page,
-                        at,
-                        out: outward,
-                        net_style: crate::pin_net::label_style(drawing, &net_name),
-                        net: net_name,
-                        named,
-                        to,
-                        to_style,
-                        taken: &taken[page],
-                    }
-                    .fix()
-                };
-                match &fact.what {
-                    What::Decoupling { farads, .. } | What::Load { farads } => {
-                        let load = matches!(fact.what, What::Load { .. });
-                        let slot = match wanted_on.iter().position(|(n, _)| *n == net) {
-                            Some(i) => i,
-                            None => {
-                                wanted_on.push((net, 0));
-                                wanted_on.len() - 1
-                            }
-                        };
-                        wanted_on[slot].1 += 1;
-                        let have = passives
-                            .iter()
-                            .filter(|p| p.prefix == "C" && near(p.value, Some(*farads)))
-                            .filter(|p| {
-                                let other = if p.nets[0] == net {
-                                    p.nets[1]
-                                } else if p.nets[1] == net {
-                                    p.nets[0]
-                                } else {
-                                    return false;
-                                };
-                                net_facts(drawing, netlist, other).ground
-                            })
-                            .count();
-                        if have < wanted_on[slot].1 {
-                            push(
-                                Kind::Unmet,
-                                format!(
-                                    "{pin} needs {}{} to ground{source}",
-                                    show_value(*farads, "F"),
-                                    if load { " load capacitor" } else { "" }
-                                ),
-                                if load { "load" } else { "decoupling" },
-                                Some(wanted(
-                                    "C",
-                                    show_value(*farads, "F").replace(' ', ""),
-                                    ground_name.clone(),
-                                )),
-                            );
-                        }
-                    }
-                    What::PullUp { ohms } | What::PullDown { ohms } => {
-                        let up = matches!(fact.what, What::PullUp { .. });
-                        let met = passives.iter().any(|p| {
-                            if p.prefix != "R" || !near(p.value, *ohms) {
-                                return false;
-                            }
-                            let other = if p.nets[0] == net {
-                                p.nets[1]
-                            } else if p.nets[1] == net {
-                                p.nets[0]
-                            } else {
-                                return false;
-                            };
-                            let to = net_facts(drawing, netlist, other);
-                            if up {
-                                !to.ground && to.volts.unwrap_or(0.0) > 0.0
-                            } else {
-                                to.ground
-                            }
-                        });
-                        let met = met || (!up && has_its_own(drawing, pin_net, part, &name));
-                        if !met {
-                            let size = ohms
-                                .map(|r| format!("{} ", show_value(r, "Ω")))
-                                .unwrap_or_default();
-                            let way = if up { "pull-up" } else { "pull-down" };
-                            let value = show_value(ohms.unwrap_or(10e3), "Ω").replace(' ', "");
-                            let to = if up {
-                                rail.clone()
-                            } else {
-                                Some(ground_name.clone())
-                            };
-                            let fix = to.map(|to| wanted("R", value, to));
-                            push(
-                                Kind::Unmet,
-                                format!("{pin} needs a {size}{way}{source}"),
-                                way,
-                                fix,
-                            );
-                        }
-                    }
-                    What::Rated { min, max } => {
-                        if let Some(v) = facts.volts {
-                            if v > *max + 1e-9 || min.is_some_and(|lo| v < lo - 1e-9) {
-                                push(
-                                    Kind::OverRating,
-                                    format!("{pin} is on {} at {v} V, beyond its {max} V rating{source}", netlist.nets[net].name),
-                                    "rated",
-                                    None,
-                                );
-                            }
-                        }
-                    }
-                    What::Supply { min, max } => {
-                        if let Some(v) = facts.volts.filter(|_| !facts.ground) {
-                            if v > *max + 1e-9 || v < *min - 1e-9 {
-                                push(
-                                    Kind::WrongRail,
-                                    format!(
-                                        "{pin} is on {} at {v} V but works on {min} V to {max} V{source}",
-                                        netlist.nets[net].name
-                                    ),
-                                    "supply",
-                                    None,
-                                );
-                            }
-                        }
-                    }
-                }
-            }
+            knower.check(fact, &mut out);
         }
     }
     out
+}
+
+/// What the checks ask of the whole schematic.
+struct Sheets<'a> {
+    drawing: &'a Drawing,
+    netlist: &'a Netlist,
+    passives: Vec<Passive>,
+    /// Ground for fixes to go to: the drawing's own, else GND.
+    ground_name: String,
+    /// What's on each sheet, for fixes to keep clear of.
+    taken: Vec<Vec<Rect>>,
+}
+
+impl<'a> Sheets<'a> {
+    fn new(drawing: &'a Drawing, netlist: &'a Netlist) -> Self {
+        let ground_name = (0..netlist.nets.len())
+            .find(|&n| netlist.nets[n].is_named && net_facts(drawing, netlist, n).ground)
+            .map(|n| netlist.nets[n].name.clone())
+            .unwrap_or_else(|| "GND".into());
+        let taken = drawing
+            .pages
+            .iter()
+            .map(|page| {
+                page.parts
+                    .iter()
+                    .map(crate::primitive::Extent::bounds)
+                    .collect()
+            })
+            .collect();
+        Self {
+            drawing,
+            netlist,
+            passives: passives(drawing, netlist),
+            ground_name,
+            taken,
+        }
+    }
+
+    fn net_facts(&self, net: usize) -> NetFacts {
+        net_facts(self.drawing, self.netlist, net)
+    }
+
+    /// The net `part`'s item `item` is on.
+    fn net_of(&self, part: &Part, item: usize) -> Option<usize> {
+        let item = ItemRef {
+            part: part.id,
+            item,
+        };
+        self.netlist.net_of.get(&item).copied()
+    }
+}
+
+/// A part with facts, and what's worked out once for all of them.
+struct Knower<'a> {
+    sheets: &'a Sheets<'a>,
+    /// Its units, each with its sheet.
+    group: &'a [(usize, &'a Part)],
+    gid: Uuid,
+    reference: String,
+    /// The supply a pull-up goes to: the rail the part's own supply
+    /// pins are on, else any of its pins' powered nets.
+    rail: Option<String>,
+}
+
+impl<'a> Knower<'a> {
+    fn new(sheets: &'a Sheets<'a>, group: &'a [(usize, &'a Part)], info: &PartInfo) -> Self {
+        Self {
+            sheets,
+            group,
+            gid: group.first().map(|(_, p)| group_id(p)).unwrap_or_default(),
+            reference: info.reference(),
+            rail: rail(sheets, group, info),
+        }
+    }
+
+    /// Pin `number`, if it's there and on a net.
+    fn pin(&'a self, number: i32) -> Option<KnownPin<'a>> {
+        let (page, part, index, item) = self.group.iter().find_map(|(page, part)| {
+            part.items.iter().enumerate().find_map(|(i, item)| {
+                (item.kind == PrimitiveKind::Pin && item.number == number)
+                    .then_some((*page, *part, i, item))
+            })
+        })?;
+        let net = self.sheets.net_of(part, index)?;
+        let at = item.points.first().copied().unwrap_or(Pt::ORIGIN);
+        let (reference, name) = (&self.reference, item.text.as_str());
+        Some(KnownPin {
+            knower: self,
+            number,
+            name,
+            title: if name.is_empty() {
+                format!("{reference} pin {number}")
+            } else {
+                format!("{reference} {name}")
+            },
+            page,
+            part: part.id,
+            at,
+            outward: (at - item.pin_end()).unit().unwrap_or(Pt::new(-1.0, 0.0)),
+            net,
+        })
+    }
+
+    /// What's wrong by `fact`, a pin at a time.
+    fn check(&self, fact: &Fact, out: &mut Vec<Problem>) {
+        let source = if fact.source.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", fact.source)
+        };
+        // How many of the fact's pins so far are on each net: each wants a
+        // capacitor of its own.
+        let mut wanted_on: Vec<(usize, usize)> = Vec::new();
+        for pin in fact.pins.iter().filter_map(|&number| self.pin(number)) {
+            out.extend(match &fact.what {
+                What::Decoupling { farads, .. } | What::Load { farads } => {
+                    let load = matches!(fact.what, What::Load { .. });
+                    let needed = one_more(&mut wanted_on, pin.net);
+                    pin.capacitor(*farads, load, needed, &source)
+                }
+                What::PullUp { ohms } => pin.pull(*ohms, true, &source),
+                What::PullDown { ohms } => pin.pull(*ohms, false, &source),
+                What::Rated { min, max } => pin.rated(*min, *max, &source),
+                What::Supply { min, max } => pin.supply(*min, *max, &source),
+            });
+        }
+    }
+}
+
+/// The supply net of the part whose units are `group` (see [`Knower`]).
+fn rail(sheets: &Sheets, group: &[(usize, &Part)], info: &PartInfo) -> Option<String> {
+    let supply_pins: Vec<i32> = info
+        .facts
+        .iter()
+        .filter(|f| matches!(f.what, What::Supply { .. } | What::Decoupling { .. }))
+        .flat_map(|f| f.pins.iter().copied())
+        .collect();
+    let powered = |only_supply: bool| {
+        group.iter().find_map(|(_, part)| {
+            part.items.iter().enumerate().find_map(|(i, item)| {
+                if item.kind != PrimitiveKind::Pin
+                    || (only_supply && !supply_pins.contains(&item.number))
+                {
+                    return None;
+                }
+                let n = sheets.net_of(part, i)?;
+                let f = sheets.net_facts(n);
+                (!f.ground && f.volts.unwrap_or(0.0) > 0.0)
+                    .then(|| sheets.netlist.nets[n].name.clone())
+            })
+        })
+    };
+    powered(true).or_else(|| powered(false))
+}
+
+/// One more pin on `net`, in `counts`: how many that makes.
+fn one_more(counts: &mut Vec<(usize, usize)>, net: usize) -> usize {
+    let slot = match counts.iter().position(|(n, _)| *n == net) {
+        Some(i) => i,
+        None => {
+            counts.push((net, 0));
+            counts.len() - 1
+        }
+    };
+    counts[slot].1 += 1;
+    counts[slot].1
+}
+
+/// A pin a fact is about, on a net. Each kind of fact has a method that
+/// gives what's wrong there, if anything.
+struct KnownPin<'a> {
+    knower: &'a Knower<'a>,
+    number: i32,
+    name: &'a str,
+    /// The part's reference and the pin, as messages say it.
+    title: String,
+    page: usize,
+    part: Uuid,
+    /// Its outer end, and the way out of the part from there.
+    at: Pt,
+    outward: Pt,
+    net: usize,
+}
+
+impl KnownPin<'_> {
+    /// Decoupling and load capacitors: `needed` of them to ground on the
+    /// pin's net.
+    fn capacitor(&self, farads: f64, load: bool, needed: usize, source: &str) -> Option<Problem> {
+        let sheets = self.knower.sheets;
+        let have = sheets
+            .passives
+            .iter()
+            .filter(|p| p.prefix == "C" && near(p.value, Some(farads)))
+            .filter(|p| {
+                p.other_net(self.net)
+                    .is_some_and(|other| sheets.net_facts(other).ground)
+            })
+            .count();
+        if have >= needed {
+            return None;
+        }
+        let message = format!(
+            "{} needs {}{} to ground{source}",
+            self.title,
+            show_value(farads, "F"),
+            if load { " load capacitor" } else { "" }
+        );
+        let fix = self.wanted(
+            "C",
+            show_value(farads, "F").replace(' ', ""),
+            sheets.ground_name.clone(),
+        );
+        let tag = if load { "load" } else { "decoupling" };
+        Some(self.problem(Kind::Unmet, message, tag, Some(fix)))
+    }
+
+    /// A pull-up to a supply (`up`), or a pull-down to ground.
+    fn pull(&self, ohms: Option<f64>, up: bool, source: &str) -> Option<Problem> {
+        let sheets = self.knower.sheets;
+        let met = sheets.passives.iter().any(|p| {
+            if p.prefix != "R" || !near(p.value, ohms) {
+                return false;
+            }
+            let Some(other) = p.other_net(self.net) else {
+                return false;
+            };
+            let to = sheets.net_facts(other);
+            if up {
+                !to.ground && to.volts.unwrap_or(0.0) > 0.0
+            } else {
+                to.ground
+            }
+        });
+        let pin_net = &sheets.netlist.nets[self.net];
+        if met || (!up && has_its_own(sheets.drawing, pin_net, self.part, self.name)) {
+            return None;
+        }
+        let size = ohms
+            .map(|r| format!("{} ", show_value(r, "Ω")))
+            .unwrap_or_default();
+        let way = if up { "pull-up" } else { "pull-down" };
+        let value = show_value(ohms.unwrap_or(10e3), "Ω").replace(' ', "");
+        let to = if up {
+            self.knower.rail.clone()
+        } else {
+            Some(sheets.ground_name.clone())
+        };
+        let fix = to.map(|to| self.wanted("R", value, to));
+        let message = format!("{} needs a {size}{way}{source}", self.title);
+        Some(self.problem(Kind::Unmet, message, way, fix))
+    }
+
+    /// The voltage the pin may see.
+    fn rated(&self, min: Option<f64>, max: f64, source: &str) -> Option<Problem> {
+        let sheets = self.knower.sheets;
+        let v = sheets.net_facts(self.net).volts?;
+        (v > max + 1e-9 || min.is_some_and(|lo| v < lo - 1e-9)).then(|| {
+            let message = format!(
+                "{} is on {} at {v} V, beyond its {max} V rating{source}",
+                self.title, sheets.netlist.nets[self.net].name
+            );
+            self.problem(Kind::OverRating, message, "rated", None)
+        })
+    }
+
+    /// The supply voltage the pin works with.
+    fn supply(&self, min: f64, max: f64, source: &str) -> Option<Problem> {
+        let sheets = self.knower.sheets;
+        let facts = sheets.net_facts(self.net);
+        let v = facts.volts.filter(|_| !facts.ground)?;
+        (v > max + 1e-9 || v < min - 1e-9).then(|| {
+            let message = format!(
+                "{} is on {} at {v} V but works on {min} V to {max} V{source}",
+                self.title, sheets.netlist.nets[self.net].name
+            );
+            self.problem(Kind::WrongRail, message, "supply", None)
+        })
+    }
+
+    fn problem(&self, kind: Kind, message: String, tag: &str, fix: Option<Fix>) -> Problem {
+        Problem {
+            kind,
+            page: self.page,
+            at: self.at,
+            part: self.part,
+            message,
+            key: format!("{}:{}:{tag}", self.knower.gid, self.number),
+            fix,
+        }
+    }
+
+    /// The part a need wants, from this pin to net `to`.
+    fn wanted(&self, prefix: &str, value: String, to: String) -> Fix {
+        let Sheets {
+            drawing,
+            netlist,
+            taken,
+            ..
+        } = self.knower.sheets;
+        let pin_net = &netlist.nets[self.net];
+        let (net_name, named) = if pin_net.is_named {
+            (pin_net.name.clone(), true)
+        } else {
+            let pin = if self.name.is_empty() {
+                self.number.to_string()
+            } else {
+                self.name.to_string()
+            };
+            (format!("{}_{pin}", self.knower.reference), false)
+        };
+        let to_style = crate::pin_net::label_style(drawing, &to);
+        Wanted {
+            prefix,
+            value,
+            page: self.page,
+            at: self.at,
+            out: self.outward,
+            net_style: crate::pin_net::label_style(drawing, &net_name),
+            net: net_name,
+            named,
+            to,
+            to_style,
+            taken: &taken[self.page],
+        }
+        .fix()
+    }
 }
 
 #[cfg(test)]

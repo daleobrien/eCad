@@ -2285,3 +2285,19 @@ Entries up to 2026-12-19 are in
   Down, ⌥⌘F, V, the board's and the sheet's other keys, each board tool's press and move,
   double-clicks and Shift on the board, a keep-out's corner, a via on the selected
   track, and each kind of drag.
+
+### 2027-01-01 — F4, core's half: making files, checking facts and reading KiCad, a part at a time
+
+- `manufacturing` is the list of files in order, and `Job` has a method for each
+  kind: copper, mask, paste, silkscreen (`Silk`, its two faces), edge, drill,
+  positions, parts list, fabrication notes. `Assembled` is a part as the positions
+  and the parts list both need it.
+- `knowledge::problems` goes through the parts with facts (`Knower`) and their pins
+  (`KnownPin`), which has a method for each kind of fact: `capacitor`, `pull`,
+  `rated` and `supply`. `Sheets` is what they ask of the whole schematic.
+- `import_schematic` hands each item to `Import`, with a method for each kind.
+- The longest of the new functions is 63 lines.
+- Nothing that comes out changed: compared before and after on 80 drawings (the
+  samples, the format fixtures and the example boards), as they are and altered to
+  reach every kind of file and fact, and on 87 KiCad schematics.
+- No saved field. Tests: no new ones.

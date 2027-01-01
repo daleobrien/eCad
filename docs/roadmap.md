@@ -4,9 +4,9 @@ One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
 evals (K, E), the part store (L), the server (A), the demand map (D),
 breeding boards (G), the web (W), the starter library (M), neat
-tracks (N) and choosing tries (T).
+tracks (N), choosing tries (T) and refactoring (F).
 Stages 1 to 13 are done and their plans deleted (they are in git history, as
-are those since: D, G, M, N, T and W); none is open. What's left over is
+are those since: D, G, M, N, T and W); stage 20 is open. What's left over is
 under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
@@ -221,6 +221,12 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   half its boards run. The numbers are in the progress log
   ([`rust-port-plan.md`](rust-port-plan.md)); the plan, code and scripts are
   on the branch `try-ranking`.
+
+## Stage 20: refactoring
+
+- [ ] **F1–F5:** the same app, easier to change: layers in `ecad-core` held by
+  a test, `SheetView`'s state in groups, the longest functions split. The plan
+  is [`refactor_plan.md`](refactor_plan.md).
 
 ## Later
 

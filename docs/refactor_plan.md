@@ -1,0 +1,156 @@
+# Refactor plan (F1–F5)
+
+Status: open, started 2027-01-01. No step changes what eCad does,
+what it saves, or the copper it routes.
+
+## Is one needed?
+
+A small one. Measured at `a94f6d4`, 200,000 lines of Rust in nine crates:
+
+| | Found | Verdict |
+|---|---|---|
+| File sizes | Few over 1,200 lines; the biggest is a generated table | Fine |
+| Leftovers | No `TODO`, `FIXME` or `HACK`; about 20 lint exceptions | Fine |
+| Crates | `ecad-core` has no UI, and the app, server and eval sit on it | Fine |
+| Modules in `ecad-core` | 117 at the top level, and **54 of them, 35,000 lines, form one cycle**: each needs, in the end, all the others | F2 |
+| `SheetView` | **1,066 methods in 135 files**; any of them can change any of its fields | F3 |
+| Functions | 88 of 6,979 are over 100 lines; a few decide what every click and key does | F4 |
+| Core's tests | 54 test files, each linked as a program of its own | F1 |
+| `CLAUDE.md` | A source map it says it isn't, read into every session | F5 |
+
+The cycle is why `ecad-core` can't be split, and why it's hard to say what a
+change can reach. It's also shallow. Put the modules in the order below and
+only **48 links, about 70 references,** point the wrong way. Most are a type or
+a small helper living in the wrong file.
+
+Counts come from a script matching `crate::name` with test code mostly left
+out, so they're close, not exact. F2's test will give the true ones.
+
+## Steps
+
+| Step | What | Done when | Size | Model, effort |
+|---|---|---|---|---|
+| F1 | Core's tests in 3 programs, not 54; a record of today's behaviour | `make check` runs the same tests as before | Small | Sonnet, medium |
+| F2 | Layers in `ecad-core`, held by a test | The exceptions list is empty | Large, in 5 parts | Opus, medium |
+| F3 | `SheetView`'s state in groups that guard their fields | Every group's fields are private to it | Medium | Opus, medium |
+| F4 | The longest functions split | The ones listed are under about 100 lines | Medium | Opus, medium |
+| F5 | `CLAUDE.md` cut to rules and layout | Under 70 lines | Small | Sonnet, medium |
+
+F1 comes first. F2 and F3 don't touch each other's files, so either can be
+next; F4's app half follows F3. Each can be the last: none leaves the code
+half-moved.
+
+### F1: tests
+
+- [ ] Move `crates/ecad-core/tests/*.rs` into `tests/it/`, as modules of one
+  `main.rs`, so 3 programs are linked and not 54. `fixtures` stays where it is.
+  `pathfinder_early.rs` and `pathfinder_left_out.rs` stay as they are: each
+  sets `tuning`, which can be set only once in a program.
+- [ ] Compare the count and names of tests before and after.
+- [ ] Keep a routing run from before F2, to compare each part with:
+  `ecad-eval cases`, and the `quick` split with a budget in steps, not
+  seconds, so it repeats. Every copper hash must stay the same.
+- [ ] `edit_tests.rs`: add a test for each thing Esc and Return do in
+  `on_key`, and each thing a press on the board can land on, in order. F4
+  relies on them.
+- [ ] Note how long a build takes after a one-line change in `geometry.rs`,
+  and in `suggest/`, with the machine otherwise idle.
+
+### F2: layers in `ecad-core`
+
+A module uses its own layer and those above it in this table, never below.
+
+| Layer | Holds | Such as |
+|---|---|---|
+| 0 Base | Knows nothing of drawings | `geometry`, `fast_hash`, `threads`, `tuning`, `disk` |
+| 1 Data | What's saved, and simple questions of it | `model`, `board`, `footprint`, `primitive`, `net_props`, `keepout` |
+| 2 Reading | What a drawing means | `netlist`, `rules`, `board_copper`, `copper_index`, `connections` |
+| 3 Finish | Copper worked out from copper | `pour`, `corners`, `teardrop`, `trim`, `expand` |
+| 4 Routing | One route at a time | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
+| 5 Checks | What's wrong | `checks`, `design_check`, `dfm`, `return_path` |
+| 6 Jobs | Whole runs, files in and out | `suggest`, `gerber`, `kicad`, `document`, `history` |
+
+- [ ] **F2a: the test.** `tests/it/layers.rs` has the table with every
+  module in it (38 aren't placed yet), reads the source, and fails on a link the wrong way
+  that isn't in its list of exceptions, or an exception no longer needed. So
+  the list only shrinks. Modules in one layer may use each other.
+- [ ] **F2b: types to where they're saved.** `Style` out of `band`;
+  `LaidRoute` and its parts out of `laid`; `Swapped` out of `swaps`; `Fact`
+  out of `knowledge`. `swaps` and `knowledge` then move to the layers their
+  work belongs in.
+- [ ] **F2c: findings.** `Rule`, `Fix` and `Problem` move from `checks` and
+  `board_copper` to a module in Reading. `board`, `keepout`, `courtyard`,
+  `lengths` and `copper_index` report problems without needing `checks`.
+  `Board::via_problems` goes to `board_copper`.
+- [ ] **F2d: shapes.** `pour/outlines.rs` and the general half of
+  `pour/cutout.rs` become a Base module, as `footprint`, `pad_polygon`,
+  `board_copper` and `topo` all use them. The stroke font goes from `gerber` to a
+  module `board_text` and `reference_spot` can use.
+- [ ] **F2e: the rest,** one or two references each, until the list is
+  empty. Then the files go into a folder per layer, in a commit that only
+  moves them. `lib.rs` keeps today's names with `pub use`, so the app,
+  server and eval don't change.
+
+`#[serde]` names and attributes move with their types untouched;
+`tests/format.rs` and its fixtures show that no file changed. Every part is
+compared with F1's routing run. A difference means a mistake: put it right, don't accept it.
+
+**Gate for another crate.** With the list empty, routing (layers 4 to 6)
+could be a crate of its own. Do it only if F1's timings show it would take a good
+part off everyday builds. Otherwise stop here: the test gives the order
+without the cost of a crate.
+
+### F3: `SheetView`
+
+`state_groups.rs` already has `file`, `pcb` and `routing`. Carry on that way;
+don't make separate GPUI entities, as nearly every card reads the drawing and
+selection, and they'd have to keep each other up to date.
+
+- [ ] Group the loose fields (most of its 91) by what uses them: **chrome** (panels,
+  palettes, toolbars, menus and their holds), **cards** (notes, scrolls and
+  previews one card uses), **ink and tool**, **schematic** (selection, hover,
+  drag, wiring that follows). `drawing`, `history`, `viewport` and `focus`
+  stay at the top.
+- [ ] Give each group a file, its fields private to it, and methods for
+  what's done to it. Start with `routing` (about 300 uses): what starts,
+  stops and puts away a run becomes its methods, as those fields must change together.
+- [ ] Methods that only read a group move to it. One that needs the whole
+  view stays on `SheetView`; there's no target for how many.
+
+### F4: long functions
+
+Worth splitting, as they change often or are hard to follow:
+
+- [ ] `sheet_view/input.rs`: `on_key` (349 lines), `on_mouse_move`, `press`;
+  `board_input.rs`: `board_mouse_down` (257), `board_mouse_move`. Each is a
+  list of "if this is going on, it takes the event". Make each part a method
+  that says whether it took the event, called in the same order from a short
+  list. **The order is the behaviour**; F1's tests hold it.
+- [ ] `gerber/manufacturing.rs`: `manufacturing` (419), one function per kind
+  of file (copper, mask, paste, silkscreen, drill). The files must come out
+  the same, byte for byte.
+- [ ] `knowledge.rs`: `problems` (260), one function per kind of fact.
+- [ ] `kicad/schematic.rs`: `import_schematic` (277), one function per kind
+  of item.
+
+### F5: `CLAUDE.md`
+
+- [ ] Keep the rules, a line per crate, and F2's layers. Each file's note
+  goes to its own `//!` doc, if it says something that isn't there already.
+- [ ] Change `ecad-finish-step`, which asks for the map to be added to.
+- [ ] `rust-port-plan.md` has grown to 2,100 lines in two weeks: put its
+  log up to today in a dated file, as was done on 2026-12-19.
+
+## Left alone
+
+- **The search loops** (`find_path_after` in `engine/maze.rs`, `find` in
+  `topo/search.rs`): long, but they're where the time goes, and
+  splitting them risks speed for looks.
+- **Icons** (`action_shape`, `paint_icon`): long lists of drawings.
+- **`suggest/`** inside: 17,000 lines, but nothing else in core needs it, and its
+  files are already one idea each.
+- **One struct for drawing, footprints and netlist**, which 124 functions
+  take two or all of: tidier to read, but it touches everything and fixes
+  nothing.
+- **New features' code.** Carry on with features between steps; only the
+  commit in F2e that moves the files needs nothing else in flight.

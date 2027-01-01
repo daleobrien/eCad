@@ -1965,8 +1965,9 @@ the same control: a grey strip with the chosen option raised in white.
   changed by hand stay (**Trim Dead Copper** takes those that lead nowhere).
   Then its tracks are laid more neatly where that costs nothing: bends in
   line with their neighbours', gaps even, tracks leaving pads straight, and
-  fewer lying along one on another layer. No track gets longer, bends more or
-  breaks a rule for it.
+  fewer lying along one on another layer. No track gets longer or breaks a
+  rule for it. One that left a pad on a slant goes straight out first where
+  there's room, for one gentle bend more. The score doesn't count such bends.
   If nothing better is found but the tracks can be laid more neatly, it offers
   that board and says only the looks changed: **Keep** or **×**, as below (with
   **Lay when done** on it's kept, as a better one is). Shorten Tracks doesn't.

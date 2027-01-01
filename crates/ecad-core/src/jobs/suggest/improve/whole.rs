@@ -24,6 +24,7 @@ use super::shorten::Within;
 use crate::board::{Board, Track, Via};
 use crate::board_copper::BoardCopper;
 use crate::connections::{Connection, Connections, End};
+use crate::exits::square_bends;
 use crate::fnv::Fnv;
 use crate::footprint::Footprint;
 use crate::geometry::{path_length, Pt};
@@ -50,6 +51,8 @@ pub struct BoardScore {
     /// Track length, millimetres.
     pub length: f64,
     pub vias: usize,
+    /// Its bends, but for those that are only there for a track to leave a pad
+    /// square ([`crate::exits::square_bends`]).
     pub bends: usize,
     pub sharp: usize,
     /// Pads that share another's way into their pour
@@ -243,7 +246,7 @@ impl<'a> Whole<'a> {
             open_length: open_length + 0.0,
             length: length + 0.0,
             vias: board.vias.len(),
-            bends: all,
+            bends: all.saturating_sub(square_bends(&copper)),
             sharp,
             shared: sharing.pads,
             reference: self.reference,

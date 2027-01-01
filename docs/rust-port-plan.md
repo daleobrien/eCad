@@ -261,3 +261,12 @@ Entries up to 2026-12-19 are in
 - The designers' boards on `core` read 0.268 for exits, from 0.251.
 - Found while planning better exits: what Maze finds only says which side of things a route goes. The route is pulled tight and drawn again at 45° (`band::diagonal`), so a price on exits in Maze's search would be lost. Exits are to be put right where tracks are drawn and laid neatly.
 - No saved field. Tests: `neat/tests.rs`.
+
+### 2027-01-01 — Tracks go straight out of their pads
+
+- A 45° route of one bend leaves one of its two pads on a slant. `neaten/exits.rs::square_exits`, part of the neatening every run ends with, takes it straight out first and on the slant a little later: no longer, for one gentle bend more, where there's room and the board reads neater by more than `neat.exit_bend_mm` (4 mm of track, as Neater prices a bend). They're gone over in rounds, as in a row one often has room only once the next has moved.
+- A board's score no longer counts a bend that's only there for that (`exits::square_bends`, in `BoardScore::bends`). Otherwise a run would find such a board worse, and the next run would find taking them out a gain. The eval's own count of bends still has them.
+- Measured with Improve, 1,000 steps, M3 Pro, `core` (`exits-before` against `exits-after`): exits 0.409 → 0.361, neatness ratio 0.962 over all 52. Clean 28 → 29, open 476 → 473, no rules broken, quality ratio 1.000, 3.9% more corners. On the 24 boards with nothing open in either or the designer's, exits are 0.416 → 0.363, and the designers' 0.268.
+- Times weren't compared, as other jobs were running.
+- Left on a slant: mostly those whose next piece runs along a row of pads, into the one beside.
+- No saved field. Tests: `neaten/tests.rs`, and one in `improve/tests.rs` changed.

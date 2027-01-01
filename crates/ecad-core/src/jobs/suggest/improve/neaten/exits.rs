@@ -1,0 +1,154 @@
+//! Tracks made to leave their pads square ([`Neaten::square_exits`]). A 45°
+//! route of one bend leaves one of its two pads on a slant, whichever way round
+//! the bend goes. Going straight out first and taking the slant a little later is no longer,
+//! for one gentle bend more, so it's the one thing the neatening spends a bend
+//! on: each counts as `neat.exit_bend_mm` of track, which the board has to read
+//! neater by more than. A board's score doesn't charge for them
+//! ([`crate::exits::square_bends`]), so squaring exits never makes one worse,
+//! nor does a run find them worth taking out again.
+
+use super::{bounds, comes_near, copper_near, marks, reach, Neaten, Round, LEAST};
+use crate::exits::{pad_under, slant, GENTLE, SLANT};
+use crate::geometry::{Pt, Rect};
+use crate::tuning;
+
+/// The least left of the piece the straight way out is taken from, millimetres.
+const LEFT: f64 = 0.1;
+/// How near a change a track may have room it hadn't, millimetres.
+const NEAR: f64 = 1.0;
+
+impl Neaten {
+    /// Every track's ends made to leave their pads square where the board is
+    /// neater for it: the boxes round what changed. In a row of them one often
+    /// only has room once the next has moved, so those near a change are tried
+    /// again, up to `neat.rounds` times.
+    pub(super) fn square_exits(&mut self) -> Vec<Rect> {
+        let mut changed: Vec<Rect> = Vec::new();
+        let tracks: Vec<usize> = self.routes.iter().flatten().copied().collect();
+        let mut from = None;
+        for _ in 0..tuning::current().neat.rounds {
+            let was = changed.len();
+            for &t in &tracks {
+                let near = from.is_none_or(|from: usize| {
+                    let points = &self.router.copper().tracks[t].points;
+                    comes_near(points, NEAR, &changed[from..])
+                });
+                if near {
+                    for at_end in [false, true] {
+                        changed.extend(self.square_exit(t, at_end));
+                    }
+                }
+            }
+            if changed.len() == was {
+                break;
+            }
+            from = Some(was);
+        }
+        changed
+    }
+
+    /// Track `t` made to leave the pad it starts on (or ends on, `at_end`)
+    /// square: the box round what changed, `None` when it stays.
+    fn square_exit(&mut self, t: usize, at_end: bool) -> Option<Rect> {
+        let given = &self.router.copper().tracks[t].points;
+        if given.len() < 3 {
+            return None;
+        }
+        let round = self.round(t);
+        let ways = straight_out(&round, at_end);
+        let moved = ways.iter().map(|w| bounds(w)).reduce(|a, b| a.union(b))?;
+        let look = moved.inset(reach());
+        let (mut local, which) = copper_near(&round.copper, look.inset(reach()), None);
+        let at = which.iter().position(|&i| i == round.at)?;
+        let was = marks(&local, Some(look));
+        let now = self.marks.neatness();
+        let least = LEAST + tuning::current().neat.exit_bend_mm / now.length.max(1.0);
+        let mut best: Option<(f64, Vec<Pt>, _)> = None;
+        for points in ways {
+            local.tracks[at].points.clone_from(&points);
+            let after = self.marks.changed(&was, &marks(&local, Some(look)));
+            let gain = now.sum() - after.neatness().sum();
+            if gain > best.as_ref().map_or(least, |b| b.0) && self.fits(t, &round, &points) {
+                best = Some((gain, points, after));
+            }
+        }
+        let (_, points, after) = best?;
+        let mut track = round.copper.tracks[round.at].clone();
+        track.points.clone_from(&points);
+        self.marks = after;
+        self.router.shift(std::slice::from_ref(&track), &[]);
+        self.moved.insert(track.id, points);
+        Some(moved)
+    }
+}
+
+/// The ways the track `round` is round can go straight out of the pad it starts
+/// on (or ends on, `at_end`) the way its second piece goes, then take its first
+/// piece's slant. None when it doesn't leave on a slant.
+fn straight_out(round: &Round, at_end: bool) -> Vec<Vec<Pt>> {
+    let track = &round.copper.tracks[round.at];
+    let mut points = track.points.clone();
+    if at_end {
+        points.reverse();
+    }
+    let from = points[0];
+    let (aside, after) = (points[1] - from, points[2] - points[1]);
+    let (Some(way), Some(out)) = (aside.unit(), after.unit()) else {
+        return Vec::new();
+    };
+    let Some(pad) = pad_under(&round.copper, round.at, from) else {
+        return Vec::new();
+    };
+    let square = slant(pad, way) >= SLANT && slant(pad, out) <= SLANT;
+    if !square || way.dot(out) < GENTLE || taken(round, from, out) {
+        return Vec::new();
+    }
+    // How far it is to the pad's edge, and what there is to go straight on.
+    let half = if out.dot(Pt::polar(1.0, pad.rotation)).abs() > 0.5 {
+        pad.size.0
+    } else {
+        pad.size.1
+    } / 2.0;
+    let edge = half - (from - pad.center).dot(out);
+    let room = after.length() - LEFT;
+    let clear = tuning::current().neat.pad_room;
+    let mut places: Vec<f64> = [clear, clear / 2.0, track.width, 2.0 * clear, 4.0 * clear]
+        .into_iter()
+        .map(|more| edge + more + 1e-3)
+        .chain([room])
+        .filter(|far| *far <= room && *far > edge)
+        .collect();
+    places.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    places
+        .into_iter()
+        .map(|far| {
+            let mut way = vec![from, from + out * far, points[1] + out * far];
+            way.extend(&points[2..]);
+            if at_end {
+                way.reverse();
+            }
+            way
+        })
+        .collect()
+}
+
+/// Whether another track of its net goes `out` from `at` already: two would lie
+/// on top of each other.
+fn taken(round: &Round, at: Pt, out: Pt) -> bool {
+    let copper = &round.copper;
+    let (layer, base) = (copper.tracks[round.at].layer, copper.track_base());
+    let others = copper.tracks.iter().enumerate();
+    let mut others = others.filter(|(i, track)| {
+        *i != round.at
+            && track.layer == layer
+            && copper.group[base + i] == copper.group[base + round.at]
+    });
+    others.any(|(_, track)| {
+        track.segments().into_iter().any(|(a, b)| {
+            let goes = |from: Pt, to: Pt| {
+                from.distance(at) < 1e-6 && (to - from).unit().is_some_and(|w| w.dot(out) > 0.99)
+            };
+            goes(a, b) || goes(b, a)
+        })
+    })
+}

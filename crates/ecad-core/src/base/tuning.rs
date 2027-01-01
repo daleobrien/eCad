@@ -493,6 +493,9 @@ pub struct Neat {
     /// The most times a board's tracks are gone over to lay them more neatly;
     /// 0 for never.
     pub rounds: usize,
+    /// The length a bend counts as when it's there for a track to leave its pad
+    /// square, millimetres.
+    pub exit_bend_mm: f64,
     pub together: f64,
     pub in_line: f64,
     pub even: f64,
@@ -511,6 +514,7 @@ impl Default for Neat {
             pad_room: 0.5,
             room: 0.5,
             rounds: 4,
+            exit_bend_mm: 4.0,
             together: 1.0,
             in_line: 1.0,
             even: 1.0,

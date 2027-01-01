@@ -217,7 +217,8 @@ fn a_route_no_longer_than_need_be_loses_its_needless_turns() {
     // Shorten finds nothing shorter; the last pass takes the turns out.
     let all = Shorten::default();
     let found = shortened(&drawing, &footprints, &all);
-    assert_eq!(found.after.bends, 4);
+    // Of its 4, one at each end is there to leave its pad square.
+    assert_eq!(found.after.bends, 2);
     let mut tidy = found.tidy(&drawing, &footprints, None, Some(&all));
     assert!(tidy.better());
     assert!((found.after.length - tidy.after.length).abs() < 1e-6);

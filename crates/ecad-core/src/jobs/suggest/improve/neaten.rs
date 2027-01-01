@@ -9,14 +9,18 @@
 //! moves. Then the tracks near it are looked at again, until none can be
 //! better or `neat.rounds` are up.
 //!
-//! No route gets longer or bends more. No track ends up nearer to another
+//! No route gets longer, or bends more for these. No track ends up nearer to another
 //! net's copper than the nearest it was, but for room past `neat.room`. What
 //! joined a track part way along still does.
+//!
+//! Then tracks are made to leave their pads square ([`exits`]), for a bend more
+//! each, and what's near them is gone over again.
 //!
 //! [`bundle`] goes further, and is only done when asked for: routes laid again
 //! to run together, for a little more length.
 
 mod bundle;
+mod exits;
 #[cfg(test)]
 mod tests;
 
@@ -66,6 +70,8 @@ pub(super) fn neatened(
     let mut neaten = Neaten::new(drawing, footprints, routes)?;
     let room = neaten.rooms();
     neaten.run(None);
+    let squared = neaten.square_exits();
+    neaten.run(Some(&squared));
     let next = put_on(drawing, footprints, &neaten.moved, &room, ok)?;
     let neatness = |d: &Drawing| {
         marks(&BoardCopper::new(d, footprints), None)

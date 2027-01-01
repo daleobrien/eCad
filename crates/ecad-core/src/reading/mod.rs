@@ -11,6 +11,7 @@ pub mod connections;
 pub mod copper_index;
 pub mod cost;
 pub mod dc;
+pub(crate) mod exits;
 pub(crate) mod findings;
 pub mod follow;
 pub mod hops;

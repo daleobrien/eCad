@@ -109,7 +109,9 @@ fn a_neater_board_is_as_good_in_every_other_way() {
         assert_eq!(a.vias, b.vias, "{name}");
         let (before, after) = (gaps(&was, &footprints), gaps(&now, &footprints));
         for (a, b) in board(&was).tracks.iter().zip(&board(&now).tracks) {
-            assert_eq!((a.id, a.points.len()), (b.id, b.points.len()));
+            // A corner more at each end, at most, to leave a pad square.
+            let more = b.points.len() - a.points.len();
+            assert!(a.id == b.id && more <= 2, "{name}");
             assert_eq!(
                 (a.points[0], a.points.last()),
                 (b.points[0], b.points.last())
@@ -126,7 +128,7 @@ fn a_neater_board_is_as_good_in_every_other_way() {
                 bends(std::slice::from_ref(a)),
                 bends(std::slice::from_ref(b)),
             );
-            assert!(b.0 <= a.0 && b.1 <= a.1, "{name}");
+            assert!(b.0 <= a.0 + more && b.1 <= a.1, "{name}");
         }
         assert!(
             board(&now).routes.iter().all(|r| r.intact(board(&now))),
@@ -134,6 +136,60 @@ fn a_neater_board_is_as_good_in_every_other_way() {
         );
     }
     assert!(changed > 0, "nothing changed");
+}
+
+/// A track from a pad to clear board, its slant at the pad: made to leave it
+/// square, no longer, and its board scores the same.
+#[test]
+fn a_track_that_leaves_its_pad_on_a_slant_is_laid_square_to_it() {
+    let (mut drawing, footprints) = routed("crossed");
+    let page = drawing.board_page_index().unwrap();
+    let pad = BoardCopper::new(&drawing, &footprints).pads[0].clone();
+    // Out to the side with no other pad, off the board or not.
+    let out = Pt::new(-1.0, 0.0);
+    let corner = pad.center + Pt::new(-1.5, 1.5);
+    let points = vec![pad.center, corner, corner + out * 35.0];
+    let laid = drawing.pages[page].board.as_mut().unwrap();
+    laid.vias.clear();
+    laid.tracks.truncate(1);
+    laid.routes.truncate(1);
+    laid.outline = [(-40.0, -40.0), (40.0, -40.0), (40.0, 40.0), (-40.0, 40.0)]
+        .map(|(x, y)| pad.center + Pt::new(x, y))
+        .to_vec();
+    let track = &mut laid.tracks[0];
+    (track.layer, track.width) = (CopperLayer::Top, 0.2);
+    for reversed in [false, true] {
+        let laid = drawing.pages[page].board.as_mut().unwrap();
+        let track = &mut laid.tracks[0];
+        track.points.clone_from(&points);
+        if reversed {
+            track.points.reverse();
+        }
+        let id = track.id;
+        laid.routes[0].tracks = vec![id];
+        laid.routes[0].vias.clear();
+        let routes = vec![vec![id]];
+        let mut neaten = Neaten::new(&drawing, &footprints, routes.clone()).unwrap();
+        assert_eq!(neaten.square_exits().len(), 1);
+        let room = neaten.rooms();
+        let moved = &neaten.moved;
+        let now = put_on(&drawing, &footprints, moved, &room, &mut |_| true).unwrap();
+        let mut made = board(&now).tracks[0].points.clone();
+        if reversed {
+            made.reverse();
+        }
+        assert_eq!(made.len(), 4, "{made:?}");
+        assert!((made[1].y - pad.center.y).abs() < 1e-9 && !pad.contains(made[1]));
+        assert!((path_length(&made) - path_length(&points)).abs() < 1e-9);
+        let whole = Whole::new(&drawing, &footprints).unwrap();
+        let (a, b) = (whole.look(&drawing).score, whole.look(&now).score);
+        assert_eq!((a.bends, b.bends), (1, 1));
+        let exits = |d: &Drawing| neatness(&BoardCopper::new(d, &footprints)).exits;
+        assert!(exits(&drawing) > 0.1 && exits(&now) < 1e-9);
+        // Done once, there's nothing more to do.
+        let mut neaten = Neaten::new(&now, &footprints, routes).unwrap();
+        assert!(neaten.square_exits().is_empty());
+    }
 }
 
 #[test]

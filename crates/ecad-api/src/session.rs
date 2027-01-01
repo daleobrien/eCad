@@ -8,6 +8,9 @@
 //!
 //! A session has one routing job at a time (`routing.rs`). While it runs
 //! the drawing can be read and saved, but not changed.
+//!
+//! [`Session::change`] makes a change as one undo step, and [`Session::step`]
+//! goes back or forward.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

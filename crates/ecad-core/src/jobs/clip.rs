@@ -6,6 +6,8 @@
 //! drawing reads it, older ones included. It also says which drawing it's
 //! from (`FROM`): pasted there, parts keep their references as they are;
 //! in any other, a reference already taken is changed for a free one.
+//!
+//! The app's copy and paste are `sheet_view/clipboard.rs`.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 

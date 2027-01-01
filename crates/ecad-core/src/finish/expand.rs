@@ -19,6 +19,8 @@
 //! It's worked out on a grid of points ([`STEP`] apart), each with how much
 //! room it has to spare ([`Field`]); the outlines run between them, where that
 //! is [`ROUND`], and are then grown by as much, which rounds their corners.
+//!
+//! The app works it out with the pours (`sheet_view/pours.rs`).
 
 use std::collections::HashMap;
 

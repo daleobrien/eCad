@@ -5,6 +5,10 @@
 //!   leaving a file alone when it already holds the same.
 //! - `ecad-library check` changes nothing, and fails when a file differs
 //!   from its list. `cargo test` checks the same.
+//!
+//! The lists: chips and headers from `parts.txt` and `packages.txt`; boards and
+//! modules from `boards.txt` and `board_packages.txt`; everything else (sockets,
+//! parts on legs, sensors) from `everyday.txt` and `everyday_packages.txt`.
 
 use anyhow::{bail, Result};
 use ecad_library::{library_folder, make, State};

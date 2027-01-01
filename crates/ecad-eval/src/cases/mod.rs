@@ -8,6 +8,8 @@
 //!
 //! Every case has the same rules ([`TRACK`], [`GAP`] and the fab's own
 //! minimums, all 0.2 mm), so a track needs a gap of 0.65 mm exactly.
+//!
+//! `crates/ecad-eval/cases/known.txt` records the failures known.
 
 pub mod grade;
 pub mod planted;

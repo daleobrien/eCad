@@ -1,6 +1,6 @@
 ---
 name: ecad-finish-step
-description: Finish a change in eCad - format, make check, keep the docs in step (user guide, CLAUDE.md folder map, progress log) and commit the house way. Use after making any code change in this repo, before telling the user it's done, and when the user says to commit.
+description: Finish a change in eCad - format, make check, keep the docs in step (user guide, module docs, progress log) and commit the house way. Use after making any code change in this repo, before telling the user it's done, and when the user says to commit.
 ---
 
 # Finish a step in eCad
@@ -22,7 +22,8 @@ Check each; most changes touch two or three.
 | Doc | Update when |
 | --- | --- |
 | `docs/using.md` | anything the user sees or does changes (a card, a button, a mark on the sheet) |
-| `CLAUDE.md` folder map | a file is added, or a file's role grows (a new public piece worth finding) |
+| the file's `//!` doc | a file is added, or a file's role grows (a new public piece worth finding). The docs are the source map |
+| `CLAUDE.md` | only for a new crate, a new layer or a new rule |
 | `docs/rust-port-plan.md` | **always**: one progress-log entry at the end, `### <date> — <short title>`, a bullet saying what changed, the key names (`module::fn`), "No saved field." when true, and the tests |
 | `docs/file-formats.md` | a saved struct changes. Avoid it: a new saved field needs a revision bump, a fixture in `crates/ecad-core/tests/fixtures` and a test in `tests/it/format.rs`. Prefer a value worked out from what's saved. |
 

@@ -1,6 +1,8 @@
 //! Undo and redo over core's [`ecad_core::history::History`], with the
 //! window's own part (dirty, the History card's branches, what's picked),
 //! and saving the window's state after a change.
+//!
+//! [`SheetView::edit`] is the way to make a change as one undo step.
 
 use super::*;
 

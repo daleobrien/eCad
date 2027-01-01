@@ -17,6 +17,8 @@
 //! usual stack: FR-4 of [`FR4`], [`PREPREG`] under the outer layers of a
 //! board with four or more, and the rest shared out. Solder mask, and other
 //! tracks nearby, aren't counted.
+//!
+//! The app shows it in `sheet_view/electrical_card.rs`.
 
 use std::f64::consts::{E, PI};
 

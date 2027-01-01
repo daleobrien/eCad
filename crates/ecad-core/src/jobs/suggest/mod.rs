@@ -3,6 +3,18 @@
 //! and, for one it can't route, why, in plain words, with a fix to try
 //! where there's one ("A track needs 0.65 mm between U3 pad 2 and U3 pad 3;
 //! there's 0.40 mm", "Move J1 0.3 mm right").
+//!
+//! Words used in the app, where the module's name doesn't say:
+//!
+//! - Compare's ways and Best of all's: `candidates.rs`; tree search:
+//!   `mcts.rs`; push fallback: `push.rs`; Paint layer: `paint.rs`
+//! - the Route and Improve buttons' runs, and the server's: `job.rs`
+//! - Route, Improve and Combine as one run: `improve/thorough.rs`; Combine is
+//!   breeding: `improve/population.rs`
+//! - Shorten Tracks: `improve/shorten.rs`; Swap all: `improve/swap_all.rs`
+//! - the last pass over what a run hands over: `improve/spare.rs` (copper it can
+//!   do without), `improve/turns.rs` (needless turns), `improve/neaten.rs`
+//!   (neater for nothing), `improve/neaten/bundle.rs` (Looks: neater)
 
 mod breaks;
 mod bus;

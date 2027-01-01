@@ -1,5 +1,8 @@
 //! The second layer: what's saved in a drawing, and simple questions and edits
 //! of it. It uses [`base`](crate::base).
+//!
+//! A new via's size is [`Board::new_via`](crate::board::Board::new_via), by
+//! the board's fab (`fab.rs`).
 
 pub mod arc_path;
 pub mod board;

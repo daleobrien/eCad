@@ -8,6 +8,8 @@
 //! point), with where the bend is from it. Its tracks and vias carry a
 //! fingerprint: once any is changed by hand, the route is pinned (it no
 //! longer re-flows) and its record is dropped.
+//!
+//! After footprints move, [`settle`] lays the routes they carry again.
 
 mod board;
 mod record;

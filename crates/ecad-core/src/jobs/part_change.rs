@@ -12,6 +12,8 @@
 //! are checked against what they were: if any pin is joined to anything else,
 //! the pins that moved are joined by net labels instead, and if that doesn't
 //! do it either nothing changes ([`Refused`]).
+//!
+//! The part is chosen in the app's `sheet_view/part_picker.rs`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 

@@ -8,6 +8,11 @@
 //! before it, never those after (`tests/it/layers.rs` holds it to that). The
 //! folders only say where a module is: it's used as `crate::geometry`, not
 //! `crate::base::geometry`.
+//!
+//! The schematic stages of `docs/roadmap.md` go by other names here: S6 blocks
+//! (`blocks`, `model/block.rs`) and `variants`; S8 the text form of a file
+//! (`text_form`); S9 live values (`dc`). Datasheet facts are `knowledge`, and
+//! ports `interface`.
 
 mod base;
 mod checking;

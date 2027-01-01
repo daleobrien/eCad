@@ -7,6 +7,8 @@
 //! Without one, k and M are resistors, and p, n and u capacitors, or
 //! inductors where the other words ask for one (`10u inductor`). A bare
 //! number is only text: `100` might be anything.
+//!
+//! The app shows what's found in `sheet_view/library_search.rs`.
 
 use crate::knowledge::{parse_value, show_value};
 use crate::model::Part;

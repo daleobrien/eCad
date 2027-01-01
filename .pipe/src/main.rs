@@ -2,6 +2,11 @@
 //! and each pull request. `.github/workflows/build.yml` still builds the web
 //! app too, until both have agreed for a while, and is the only one with a Mac,
 //! where it packs the app for main.
+//!
+//! They are the core tests on x86 and ARM, and `make web`. This is a workspace
+//! of its own, on stable Rust. `build.yml` also puts the Linux and Mac packages
+//! (`make linux`, `make macos`) of each push to main on the GitHub release
+//! `latest`, and the web app at ecad.do.id.au.
 
 use std::process::ExitCode;
 

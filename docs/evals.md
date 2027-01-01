@@ -9,8 +9,10 @@ The step names used in module docs and the progress log come from the
 plan this page replaced: **K1–K5** built the KiCad board import, **E1**
 the runner, **E2** compare and the baseline, **E3** tuning (E3a the
 settings struct, E3b the splits, E3c the search), **E1c** the runs on
-EC2, **E4** the small cases with known answers. What each step did, and its numbers, is in the progress log in
-[`rust-port-plan.md`](rust-port-plan.md).
+EC2, **E4** the small cases with known answers. What each step did, and its
+numbers, is in the progress log: [`rust-port-plan.md`](rust-port-plan.md),
+those up to 2027-01-01 in
+[`progress-log-2027-01-01.md`](progress-log-2027-01-01.md).
 
 ## The boards
 

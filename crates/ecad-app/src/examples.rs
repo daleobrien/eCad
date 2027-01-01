@@ -5,6 +5,8 @@
 //!
 //! What comes from the web is only read: a list ([`ecad_core::examples`]
 //! checks it), pictures and drawings. Nothing about the user is sent.
+//!
+//! The ones built in are copies in `Samples/`.
 
 use std::future::Future;
 use std::path::Path;

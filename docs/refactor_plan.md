@@ -161,10 +161,10 @@ Worth splitting, as they change often or are hard to follow:
 
 ### F5: `CLAUDE.md`
 
-- [ ] Keep the rules, a line per crate, and F2's layers. Each file's note
+- [x] Keep the rules, a line per crate, and F2's layers. Each file's note
   goes to its own `//!` doc, if it says something that isn't there already.
-- [ ] Change `ecad-finish-step`, which asks for the map to be added to.
-- [ ] `rust-port-plan.md` has grown to 2,100 lines in two weeks: put its
+- [x] Change `ecad-finish-step`, which asks for the map to be added to.
+- [x] `rust-port-plan.md` has grown to 2,100 lines in two weeks: put its
   log up to today in a dated file, as was done on 2026-12-19.
 
 ## Left alone

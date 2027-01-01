@@ -1,5 +1,23 @@
 //! One page of a drawing on screen, with selection, moving, zoom, drawing wires,
 //! control points, in-place text editing, clipboard, undo and saving.
+//!
+//! `SheetView` is split by feature, a file each. Words used in the app, where
+//! the file's name doesn't say:
+//!
+//! - the Actions card's buttons: `route_actions`; the Route button:
+//!   `route_button`; its runs: `candidates_card`, `improve_card`
+//! - Route, Improve, Combine and the rest of routing itself: core's
+//!   `jobs/suggest/`
+//! - the Pins card and its Swap column: `pins`, `swap_column`; the swaps found:
+//!   `swap_card`
+//! - Change Part: `part_picker`; the Aa button: `board_text`, `text_menu`;
+//!   Cmd-K: `command_palette` and `crate::commands_index`
+//! - clicking again in one place on the board: `click_through`; the turn
+//!   handle: `turn_drag`; the layer button: `layer_menu`
+//! - the Layers activity's cards: `view_card`, `layers_panel`, `board_card`;
+//!   Pours': `pours_panel`, `pour_card`; colour themes: `theme_menu`
+//! - floating palettes: `palette_view`; the menu button, where there's no menu
+//!   bar: `menu_button`; text a browser sends: `text_input`
 
 mod activities;
 mod activity_bar;

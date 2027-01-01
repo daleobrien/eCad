@@ -2,6 +2,9 @@
 //! starter library where the program looks for it (`library_location.rs` in
 //! the app), and what a desktop needs, which `install.sh` puts in place. The
 //! files are packed from where they are, with no copy made on the way.
+//!
+//! The `.desktop` file, the file types and `install.sh` are in
+//! `Resources/linux/`.
 
 use std::fs::{self, File};
 use std::io::BufWriter;

@@ -1,6 +1,8 @@
 //! A web server for the web build, on this computer only. Any plain one won't
 //! do: a browser gives a page shared memory, which eCad's threads need, only
 //! with the two headers sent here (`HEADERS`). A website has to send them too.
+//!
+//! On Cloudflare `web/_headers` sends them.
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Result, Write};

@@ -9,6 +9,10 @@
 //!
 //! It runs in a browser too (`make serve-web`), where its files are kept
 //! by the browser (`web_page.rs`) and the first visit opens a sample drawing.
+//!
+//! The app's actions and the keys bound to them are declared here. Choices
+//! about the window are kept in the state folder (`*.txt` files), each by a
+//! small file beside this one.
 
 mod activity;
 #[cfg(any(target_family = "wasm", test))]

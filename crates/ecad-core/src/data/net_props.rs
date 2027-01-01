@@ -9,6 +9,8 @@
 //! on a built-in one and changing some of its rules ("Motor", based on
 //! Power, with wider tracks). A net with no class set takes one from what's
 //! on it: a ground symbol makes it Ground, a power symbol Power.
+//!
+//! The app and the server both change them through here.
 
 use std::collections::BTreeMap;
 

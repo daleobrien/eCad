@@ -1,6 +1,8 @@
 //! The website, made from the web build. Every file but `index.html` goes in
 //! `assets` with a name that changes with its contents, so browsers can keep
 //! it for good, and what loads it is pointed at the new name.
+//!
+//! `make deploy-web` publishes it, from `build/site` (`web/wrangler.jsonc`).
 
 use std::collections::BTreeMap;
 use std::fs;

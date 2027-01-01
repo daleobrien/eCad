@@ -6,7 +6,7 @@ evals (K, E), the part store (L), the server (A), the demand map (D),
 breeding boards (G), the web (W), the starter library (M), neat
 tracks (N), choosing tries (T) and refactoring (F).
 Stages 1 to 13 are done and their plans deleted (they are in git history, as
-are those since: D, G, M, N, T and W); stage 20 is open. What's left over is
+are those since: D, F, G, M, N, T and W); none is open. What's left over is
 under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
@@ -224,9 +224,12 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 
 ## Stage 20: refactoring
 
-- [ ] **F1–F5:** the same app, easier to change: layers in `ecad-core` held by
-  a test, `SheetView`'s state in groups, the longest functions split. The plan
-  is [`refactor_plan.md`](refactor_plan.md).
+- [x] **F1–F5:** the same app, easier to change: a folder per layer in
+  `ecad-core`, in an order held by a test, where 54 modules had each needed all
+  the others; `SheetView`'s state in groups that guard their fields; the
+  longest functions split; `CLAUDE.md` cut to its rules. Done 2027-01-01 and
+  its plan deleted; the routed copper, the files exported and the saved format
+  are as they were.
 
 ## Later
 
@@ -283,6 +286,8 @@ Left over from the finished plans, each to be planned when wanted:
   [`evals.md`](evals.md)); Route first against Improve first on bigger boards,
   and stopping after Improve, neither of which was measured.
 - **Routing evals:** see Left for later in [`evals.md`](evals.md).
+- **Refactoring:** three parts of `SheetView`'s state still have fields any of
+  it can change: the library panel, which cards are open, and the viewport.
 
 ## Keeping this page current
 

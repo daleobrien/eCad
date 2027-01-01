@@ -37,7 +37,7 @@ Entries up to 2026-12-19 are in
   `board_mouse_down`, and moves. `ExamplesPicker::new` is `pub(super)` for them;
   nothing else in the app changed.
 - Routing to compare with: `evals/refactor-before-cases` (310 lines) and
-  `evals/refactor-before` (`quick`, 81 lines, `ac54ada`; `docs/refactor_plan.md`
+  `evals/refactor-before` (`quick`, 81 lines, `ac54ada`; the plan, now in git history,
   has the commands). One was killed by the clock and won't repeat
   (`UzixLS__zx-sizif-128__sizif128` `improve`). The cases run twice gave the
   same copper.
@@ -237,3 +237,9 @@ Entries up to 2026-12-19 are in
 - `ecad-finish-step` no longer asks for a map to be added to: `CLAUDE.md` changes for a new crate, layer or rule.
 - This log's entries from 2026-12-20 to before F1 moved to `progress-log-2027-01-01.md`, as they were.
 - No saved field. Tests: `make check`'s, by `check.sh`.
+
+### 2027-01-01 — The refactor plan is finished (F1–F5)
+
+- The finished code routes as it did: `quick` on `route`, `pathfinder` and `improve`, 80 of 81 lines comparable, no copper, status or way differs from the run before F2 (`evals/refactor-before`, `evals/f4`). The other, sizif128's `improve`, was killed by its time limit in both.
+- The plan is deleted. Left over, in the roadmap's Later: the library panel, which cards are open and the viewport still have fields all of `SheetView` can change.
+- Docs only. No saved field and no tests.

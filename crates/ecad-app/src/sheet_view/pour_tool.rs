@@ -7,7 +7,7 @@
 //! drag.
 
 use super::*;
-use ecad_core::Zone;
+use ecad_core::{edge_edit, Corner, Zone};
 
 /// How near (pixels) the first corner a click closes the outline.
 const CLOSE_PIXELS: f64 = 8.0;
@@ -19,17 +19,17 @@ impl SheetView {
             self.hand.put_down();
             cx.notify();
         } else {
-            self.start_outline(false, cx);
+            self.start_outline(Outlined::Pour, cx);
         }
     }
 
-    /// Start drawing a pour's outline, or a keep-out's.
-    pub(super) fn start_outline(&mut self, keepout: bool, cx: &mut Context<Self>) {
+    /// Start drawing an outline, of a pour or of whatever `of` is.
+    pub(super) fn start_outline(&mut self, of: Outlined, cx: &mut Context<Self>) {
         if self.hand.tool().is_route() {
             self.toggle_routing(cx);
         }
         let line = Stroke::default();
-        self.hand.take_up(Tool::Outline { keepout, line });
+        self.hand.take_up(Tool::Outline { of, line });
         self.pcb.clear_for_outline();
         cx.notify();
     }
@@ -48,15 +48,18 @@ impl SheetView {
         let on_first = points
             .first()
             .is_some_and(|first| first.distance(q) <= reach);
+        let first = points.is_empty();
         if !on_first && points.last().is_none_or(|last| last.distance(q) > 1e-6) {
             points.push(q);
         }
+        *cursor = Some(q);
         if (on_first || ev.click_count >= 2) && points.len() >= 3 {
-            let outline = std::mem::take(points);
-            self.finish_pour(outline, cx);
+            let outline = points.clone();
+            self.finish_outline(outline, cx);
             return;
         }
-        *cursor = Some(q);
+        // Dragging on from a cut-out's first point makes it round.
+        self.hand.hold_round(first);
         cx.notify();
     }
 
@@ -83,12 +86,24 @@ impl SheetView {
         cx.notify();
     }
 
-    /// Add a pour filling `outline` on the active layer, and pick it.
-    fn finish_pour(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
-        if self.hand.finish_outline() {
-            self.finish_keepout(outline, cx);
+    /// The outline drawn is done: make what it's of.
+    fn finish_outline(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
+        let of = self.hand.tool().outlining();
+        if let Some(Outlined::Cutout { .. }) = of {
+            // Its tool stays in hand if it can't be cut so.
+            let corners = outline.into_iter().map(Corner::sharp).collect();
+            self.finish_cutout(corners, cx);
             return;
         }
+        self.hand.put_down();
+        match of {
+            Some(Outlined::Keepout) => self.finish_keepout(outline, cx),
+            _ => self.finish_pour(outline, cx),
+        }
+    }
+
+    /// Add a pour filling `outline` on the active layer, and pick it.
+    fn finish_pour(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
         let mut zone = Zone::new(&self.likely_pour_net(), self.routing.layer());
         zone.outline = outline;
         let id = zone.id;
@@ -180,6 +195,11 @@ impl SheetView {
     /// The outline to draw over the board: the one being drawn, or the
     /// picked pour's.
     pub(crate) fn pour_outline_shown(&self) -> Option<(Vec<Pt>, bool, bool)> {
+        if let Some((centre, radius)) = self.hand.tool().round_cutout() {
+            let mut round = ecad_core::Cutout::new(Vec::new());
+            round.set_corners(edge_edit::circle(centre, radius));
+            return Some((round.outline, true, false));
+        }
         if let Some(line) = self.hand.tool().outline() {
             return Some((line.points.clone(), false, true));
         }

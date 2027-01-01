@@ -46,6 +46,7 @@ mod compare_card;
 mod connections_panel;
 mod copper_panel;
 mod cost_card;
+mod cutout_tool;
 mod derived;
 mod details_card;
 mod draft;
@@ -180,7 +181,7 @@ use self::library_rows::{LibraryTab, LibraryThumbs};
 use self::library_search::LibrarySearch;
 use self::library_state::LibraryPanel;
 use self::open_cards::OpenCards;
-use self::tool::{Hand, Stroke, Tool};
+use self::tool::{Hand, Outlined, Stroke, Tool};
 use self::toolbar::ToolbarPopup;
 pub(crate) use self::tooltips::{IconTooltip, TextTooltip};
 pub(crate) use self::types::{

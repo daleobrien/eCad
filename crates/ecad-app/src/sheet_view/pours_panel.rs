@@ -75,7 +75,7 @@ impl SheetView {
     /// The Actions card: adding pours, and what's done to the picked one,
     /// faint with none picked and not there with no pours.
     fn pour_actions_card(&self, board: &Board, cx: &mut Context<Self>) -> Div {
-        let drawing = matches!(self.hand.tool(), Tool::Outline { keepout: false, .. });
+        let drawing = self.hand.tool().outlining() == Some(Outlined::Pour);
         let add = action_icon(
             "pour-add",
             Icon::Plus,
@@ -281,7 +281,7 @@ impl SheetView {
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     this.commit_edit(cx);
                     this.pcb.deselect();
-                    this.pcb.deselect_outline();
+                    this.pcb.deselect_edge();
                     this.pick_pour(id);
                     cx.notify();
                 }),

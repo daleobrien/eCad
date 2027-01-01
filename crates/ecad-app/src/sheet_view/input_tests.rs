@@ -12,8 +12,9 @@ use std::time::Duration;
 use ecad_core::board_text::BoardText;
 use ecad_core::checks::Fix;
 use ecad_core::draft::{BoardDraft, DraftItem, PadKind};
+use ecad_core::edge_edit::EdgeId;
 use ecad_core::model::LabelField;
-use ecad_core::{blocks, Keepout, Track, Via, Zone};
+use ecad_core::{blocks, Cutout, Keepout, Track, Via, Zone};
 use gpui::{Entity, Keystroke, TestAppContext, VisualTestContext};
 
 use super::draft::DraftTool;
@@ -1337,21 +1338,21 @@ fn the_selected_outlines_corner_is_over_a_footprint(cx: &mut TestAppContext) {
     let corner = board_of(&drawing).outline[0];
     board_in(&mut drawing).placements[R1].offset = corner;
     let (view, cx) = board(drawing, cx);
-    view.update(cx, |view, _| view.pcb.select_outline());
+    view.update(cx, |view, _| view.pcb.select_edge(EdgeId::Outline));
     on_board(&view, cx, corner);
     view.update(cx, |view, _| {
         assert!(matches!(
             view.pcb.drag(),
             BoardDrag::Corner { index: 0, .. }
         ));
-        assert!(view.pcb.outline_selected() && view.pcb.selection().is_empty());
-        view.pcb.deselect_outline();
+        assert!(view.pcb.edge() == Some(EdgeId::Outline) && view.pcb.selection().is_empty());
+        view.pcb.deselect_edge();
         view.pcb.forget_press();
     });
     on_board(&view, cx, corner);
     view.update(cx, |view, _| {
         assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
-        assert!(!view.pcb.outline_selected());
+        assert!(view.pcb.edge().is_none());
     });
 }
 
@@ -1436,7 +1437,7 @@ fn the_edge_gives_way_to_copper_and_footprints(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
     on_board(&view, cx, edge);
     view.update(cx, |view, _| {
-        assert!(view.pcb.outline_selected() && !view.pcb.is_dragging());
+        assert!(view.pcb.edge() == Some(EdgeId::Outline) && !view.pcb.is_dragging());
     });
     let mut drawing = crossed();
     board_in(&mut drawing).placements[R1].offset = edge;
@@ -1444,7 +1445,7 @@ fn the_edge_gives_way_to_copper_and_footprints(cx: &mut TestAppContext) {
     on_board(&view, cx, edge);
     view.update(cx, |view, _| {
         assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
-        assert!(!view.pcb.outline_selected());
+        assert!(view.pcb.edge().is_none());
     });
     let along = (outline[1] - outline[0]) * 0.1;
     let (drawing, track) = with_track(&[edge - along, edge + along]);
@@ -1452,7 +1453,7 @@ fn the_edge_gives_way_to_copper_and_footprints(cx: &mut TestAppContext) {
     on_board(&view, cx, edge);
     view.update(cx, |view, _| {
         assert_eq!(*view.pcb.selection(), only(track));
-        assert!(!view.pcb.outline_selected());
+        assert!(view.pcb.edge().is_none());
     });
 }
 
@@ -1993,7 +1994,7 @@ fn each_board_tool_takes_the_move(cx: &mut TestAppContext) {
     for held in [
         Tool::Route(line()),
         Tool::Outline {
-            keepout: false,
+            of: Outlined::Pour,
             line: line(),
         },
         Tool::BoardText { cursor: None },
@@ -2163,7 +2164,7 @@ fn each_drag_on_the_board_follows_the_pointer_as_one_undo_step(cx: &mut TestAppC
         assert_eq!(view.history.undo.len(), 1);
         view.pcb.end_drag();
         view.pcb.unpick_areas();
-        view.pcb.select_outline();
+        view.pcb.select_edge(EdgeId::Outline);
     });
     drag(cx, corner, &steps);
     view.update(cx, |view, _| {
@@ -2171,7 +2172,7 @@ fn each_drag_on_the_board_follows_the_pointer_as_one_undo_step(cx: &mut TestAppC
         assert_eq!(outline[0], (corner + steps[1]).snapped(0.5));
         assert_eq!(view.history.undo.len(), 2);
         view.pcb.end_drag();
-        view.pcb.deselect_outline();
+        view.pcb.deselect_edge();
     });
     // Off the board, the board itself: in the sheet's units.
     drag(cx, Pt::new(-4.0, -4.0), &steps);
@@ -2280,5 +2281,153 @@ fn a_drag_on_the_board_carries_on_off_it(cx: &mut TestAppContext) {
             BoardDrag::Move { recorded: true, .. }
         ));
         assert!(view.schematic.hover().is_none());
+    });
+}
+
+/// A board 40 mm square with nothing on it, close enough to draw on.
+fn bare(cx: &mut TestAppContext) -> (Entity<SheetView>, &mut Cx) {
+    let mut drawing = crossed();
+    let board_data = board_in(&mut drawing);
+    board_data.placements.clear();
+    board_data.outline = [(0.0, 0.0), (40.0, 0.0), (40.0, 40.0), (0.0, 40.0)]
+        .map(|(x, y)| Pt::new(x, y))
+        .to_vec();
+    board(drawing, cx)
+}
+
+/// Press at `from`, go to each of `to`, and let go.
+fn stroke(view: &Entity<SheetView>, cx: &mut Cx, from: Pt, to: &[Pt]) {
+    let at = view.update(cx, |view, _| {
+        view.viewport.zoom = 10.0;
+        on_sheet(view, from)
+    });
+    left(view, cx, at);
+    for p in to {
+        let at = view.update(cx, |view, _| on_sheet(view, *p));
+        moved(view, cx, at);
+    }
+    lift(view, cx);
+}
+
+#[gpui::test]
+fn a_cutout_is_drawn_by_its_corners_or_dragged_round(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    view.update(cx, |view, cx| view.toggle_cutout_tool(cx));
+    let corners = [(5.0, 5.0), (12.0, 5.0), (12.0, 9.0), (5.0, 9.0)].map(|(x, y)| Pt::new(x, y));
+    for p in corners {
+        stroke(&view, cx, p, &[]);
+    }
+    view.update(cx, |view, _| {
+        assert!(view.board_ref().unwrap().cutouts.is_empty());
+    });
+    stroke(&view, cx, corners[0], &[]);
+    view.update(cx, |view, cx| {
+        let cut = view.board_ref().unwrap().cutouts[0].clone();
+        assert_eq!(cut.outline, corners);
+        assert_eq!(view.pcb.edge(), Some(EdgeId::Cutout(cut.id)));
+        assert_eq!(*view.hand.tool(), Tool::Select);
+        assert_eq!(view.history.undo.len(), 1);
+        view.toggle_cutout_tool(cx);
+    });
+    // Dragged from the middle, it's round.
+    stroke(
+        &view,
+        cx,
+        Pt::new(25.0, 25.0),
+        &[Pt::new(26.0, 25.0), Pt::new(28.0, 25.0)],
+    );
+    view.update(cx, |view, _| {
+        let round = &view.board_ref().unwrap().cutouts[1];
+        assert_eq!(round.corners().len(), 2);
+        assert!((round.keepout().bounds().w - 6.0).abs() < 0.05);
+    });
+}
+
+#[gpui::test]
+fn a_cutout_that_crosses_itself_is_not_made(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    view.update(cx, |view, cx| view.toggle_cutout_tool(cx));
+    for (x, y) in [
+        (5.0, 5.0),
+        (12.0, 12.0),
+        (12.0, 5.0),
+        (5.0, 12.0),
+        (5.0, 5.0),
+    ] {
+        stroke(&view, cx, Pt::new(x, y), &[]);
+    }
+    view.update(cx, |view, _| {
+        assert!(view.board_ref().unwrap().cutouts.is_empty());
+        // What's drawn is still there to change.
+        assert_eq!(view.hand.tool().outline().unwrap().points.len(), 4);
+        assert!(view.message_bar.message().is_some());
+    });
+}
+
+#[gpui::test]
+fn a_cutout_is_picked_dragged_reshaped_and_deleted(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    let corners = [(5.0, 5.0), (15.0, 5.0), (15.0, 15.0), (5.0, 15.0)];
+    let cut = Cutout::new(corners.map(|(x, y)| Pt::new(x, y)).to_vec());
+    let id = cut.id;
+    view.update(cx, |view, _| {
+        view.board_mut().unwrap().cutouts.push(cut);
+    });
+    let first = |view: &SheetView| view.board_ref().unwrap().cutouts[0].outline[0];
+    // A drag from inside one that isn't picked is a box.
+    stroke(&view, cx, Pt::new(10.0, 10.0), &[]);
+    view.update(cx, |view, _| {
+        assert_eq!(view.pcb.edge(), Some(EdgeId::Cutout(id)));
+        view.pcb.forget_press();
+    });
+    stroke(
+        &view,
+        cx,
+        Pt::new(10.0, 10.0),
+        &[Pt::new(11.0, 10.0), Pt::new(13.0, 11.0)],
+    );
+    view.update(cx, |view, _| {
+        assert_eq!(first(view), Pt::new(8.0, 6.0));
+        assert_eq!(view.history.undo.len(), 1);
+        view.pcb.forget_press();
+    });
+    stroke(
+        &view,
+        cx,
+        Pt::new(8.0, 6.0),
+        &[Pt::new(7.0, 6.0), Pt::new(6.0, 4.0)],
+    );
+    view.update(cx, |view, _| {
+        assert_eq!(first(view), Pt::new(6.0, 4.0));
+        assert_eq!(view.history.undo.len(), 2);
+    });
+    // Past a far side it would cross itself, and stays.
+    stroke(&view, cx, Pt::new(6.0, 4.0), &[Pt::new(25.0, 12.0)]);
+    view.update(cx, |view, _| {
+        assert_eq!(first(view), Pt::new(6.0, 4.0));
+        assert_eq!(view.pcb.edge(), Some(EdgeId::Cutout(id)));
+    });
+    key(&view, cx, "delete");
+    view.update(cx, |view, _| {
+        assert!(view.board_ref().unwrap().cutouts.is_empty());
+        assert!(view.pcb.edge().is_none());
+        assert_eq!(view.history.undo.len(), 3);
+    });
+}
+
+#[gpui::test]
+fn a_keepout_is_made_a_cutout(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    let corners = [(5.0, 5.0), (15.0, 5.0), (15.0, 15.0)];
+    let keepout = Keepout::new(corners.map(|(x, y)| Pt::new(x, y)).to_vec());
+    let id = keepout.id;
+    view.update(cx, |view, cx| {
+        view.board_mut().unwrap().keepouts.push(keepout);
+        view.pcb.pick_keepout(id);
+        view.cut_keepout(id, cx);
+        let board = view.board_ref().unwrap();
+        assert!(board.keepouts.is_empty() && board.cutout(id).is_some());
+        assert_eq!(view.pcb.edge(), Some(EdgeId::Cutout(id)));
+        assert!(view.pcb.picked_keepout().is_none());
     });
 }

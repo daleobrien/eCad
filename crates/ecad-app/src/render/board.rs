@@ -1,4 +1,5 @@
 use super::*;
+use ecad_core::edge_edit::EdgeId;
 use ecad_core::reference_spot::{reference_spots, ReferenceSpot};
 
 /// Board millimetres <-> sheet millimetres (a uniform scale about `origin`),
@@ -445,6 +446,30 @@ fn coats(layers: Vec<CopperLayer>, from_below: bool, active: Option<CopperLayer>
 
 // MARK: - Icons
 
+/// The line along `edge`, as it's picked or pointed at.
+fn paint_edge(
+    view: &View,
+    bs: BoardToSheet<'_>,
+    board: &Board,
+    edge: EdgeId,
+    overlay: &BoardOverlay,
+    window: &mut Window,
+) {
+    let ring = board.edge_ring(edge).unwrap_or_default();
+    if ring.len() < 3 {
+        return;
+    }
+    let (ink, width) = if overlay.edge == Some(edge) {
+        (SELECT, 2.5)
+    } else if overlay.edge_hover == Some(edge) {
+        (HOVER, 1.75)
+    } else {
+        (board_colors::HOLE_RIM, 1.0)
+    };
+    let ring: Vec<Pt> = ring.iter().map(|p| bs.pt(*p)).collect();
+    stroke_poly(&ring, true, width, ink, view, window);
+}
+
 pub fn paint_board(
     view: &View,
     board: &Board,
@@ -478,30 +503,18 @@ pub fn paint_board(
         for hole in board.cutouts.iter().filter(|c| c.is_area()) {
             let hole: Vec<Pt> = hole.outline.iter().map(|p| bs.pt(*p)).collect();
             fill_poly(&hole, PAPER, view, window);
-            if overlay.shown.shows(BoardLayer::Edge) {
-                stroke_poly(&hole, true, 1.0, board_colors::HOLE_RIM, view, window);
-            }
         }
-        if outline.len() >= 3 && overlay.shown.shows(BoardLayer::Edge) {
-            let (edge, width) = if overlay.outline_selected {
-                (SELECT, 2.5)
-            } else if overlay.outline_hover {
-                (HOVER, 1.75)
-            } else {
-                (board_colors::HOLE_RIM, 1.0)
-            };
-            stroke_poly(&outline, true, width, edge, view, window);
+        if overlay.shown.shows(BoardLayer::Edge) {
+            let holes = board.cutouts.iter().map(|c| EdgeId::Cutout(c.id));
+            for edge in std::iter::once(EdgeId::Outline).chain(holes) {
+                paint_edge(view, bs, board, edge, overlay, window);
+            }
         }
     }
 
-    // Corner handles for reshaping the outline, once it is selected.
-    let corners: &[Pt] = if overlay.outline_selected {
-        &board.outline
-    } else {
-        &[]
-    };
-    for corner in corners {
-        let c = view.sp(bs.pt(*corner));
+    // Corner handles for reshaping the edge picked.
+    for corner in overlay.edge.and_then(|e| board.edge(e)).unwrap_or_default() {
+        let c = view.sp(bs.pt(corner.at));
         fill_circle(c, 3.0, canvas::WHITE, window);
         stroke_circle(c, 3.0, 1.0, rgb(palette::ACCENT), window);
     }

@@ -1320,10 +1320,7 @@ fn taking_up_a_tool_puts_the_last_away(cx: &mut TestAppContext) {
         view.set_wire_mode(true, cx);
         assert!(view.hand.tool().is_wire());
         view.toggle_keepout_tool(cx);
-        assert!(matches!(
-            view.hand.tool(),
-            Tool::Outline { keepout: true, .. }
-        ));
+        assert!(view.hand.tool().outlining() == Some(Outlined::Keepout));
         // Pan moves the view part way through an outline.
         view.perform(crate::toolbar::ToolbarItem::Pan, cx);
         assert!(view.hand.pans() && view.hand.tool().is_outline());

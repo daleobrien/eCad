@@ -77,6 +77,7 @@ fn run_for(id: &str) -> Option<Run> {
         "route-tracks" => action(Box::new(crate::Route)),
         "add-pour" => action(Box::new(crate::AddPour)),
         "keepout" => action(Box::new(crate::DrawKeepout)),
+        "cutout" => action(Box::new(crate::DrawCutout)),
         "trim-copper" => action(Box::new(crate::TrimDeadCopper)),
         "shorten-tracks" => action(Box::new(crate::ShortenTracks)),
         "delete-all-tracks" => action(Box::new(crate::DeleteAllTracks)),

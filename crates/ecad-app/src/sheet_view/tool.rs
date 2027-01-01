@@ -18,6 +18,18 @@ impl Stroke {
     }
 }
 
+/// What an outline being drawn is of.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Outlined {
+    Pour,
+    Keepout,
+    /// A hole in the board: its corners, or `round` while the button's held
+    /// from its first point, a circle round that.
+    Cutout {
+        round: bool,
+    },
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) enum Tool {
     /// Picking and moving what's there.
@@ -33,8 +45,8 @@ pub(crate) enum Tool {
     /// Routing a track, in board millimetres. What it started on and the
     /// copper then are in `Routing::session`.
     Route(Stroke),
-    /// Drawing the outline of a pour, or of a keep-out.
-    Outline { keepout: bool, line: Stroke },
+    /// Drawing the outline of a pour, a keep-out or a cut-out.
+    Outline { of: Outlined, line: Stroke },
     /// Each click drops a via; the next would go at `cursor`.
     Via { cursor: Option<Pt> },
     /// A click drops a text of the user's own on the board, at `cursor`.
@@ -55,6 +67,27 @@ impl Tool {
     /// Whether it's the wire tool, laying `kind`.
     pub(crate) fn lays(&self, kind: PrimitiveKind) -> bool {
         matches!(self, Self::Wire { kind: laid, .. } if *laid == kind)
+    }
+
+    /// What's being outlined.
+    pub(crate) fn outlining(&self) -> Option<Outlined> {
+        match self {
+            Self::Outline { of, .. } => Some(*of),
+            _ => None,
+        }
+    }
+
+    /// The circle being dragged out for a cut-out: its centre and radius.
+    pub(crate) fn round_cutout(&self) -> Option<(Pt, f64)> {
+        let Self::Outline {
+            of: Outlined::Cutout { round: true },
+            line,
+        } = self
+        else {
+            return None;
+        };
+        let centre = *line.points.first()?;
+        Some((centre, centre.distance(line.cursor?)))
     }
 
     /// Whether the tool works on the board.
@@ -96,7 +129,7 @@ impl Tool {
         matches!(self, Self::Outline { .. })
     }
 
-    /// The pour's or keep-out's outline being drawn.
+    /// The outline being drawn.
     pub(crate) fn outline(&self) -> Option<&Stroke> {
         match self {
             Self::Outline { line, .. } => Some(line),
@@ -239,11 +272,16 @@ impl Hand {
         }
     }
 
-    /// The outline is done, and its tool with it: whether it was a
-    /// keep-out's.
-    pub(crate) fn finish_outline(&mut self) -> bool {
-        let drawn = std::mem::take(&mut self.tool);
-        matches!(drawn, Tool::Outline { keepout: true, .. })
+    /// The cut-out being drawn is a circle while the button's held from its
+    /// first point.
+    pub(crate) fn hold_round(&mut self, held: bool) {
+        if let Tool::Outline {
+            of: Outlined::Cutout { round },
+            ..
+        } = &mut self.tool
+        {
+            *round = held;
+        }
     }
 
     /// The shape a footprint tool is drawing, to add to.

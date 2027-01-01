@@ -6,6 +6,7 @@ use crate::text_edit::TextEdit;
 use ecad_core::board_text::BoardTextField;
 use ecad_core::copper_edit::CopperField;
 use ecad_core::draft_edit::DraftField;
+use ecad_core::edge_edit::EdgeId;
 pub(crate) use ecad_core::part_edit::InspectorField;
 use ecad_core::shape_edit::ShapeField;
 use ecad_core::{Pt, TitleBlock};
@@ -108,8 +109,19 @@ pub(crate) enum BoardDrag {
         at: Pt,
         recorded: bool,
     },
+    /// Moving corner `index` of the board's outline or a hole's.
     Corner {
+        edge: EdgeId,
         index: usize,
+        recorded: bool,
+        pitch: f64,
+    },
+    /// Moving the whole of a hole, `applied` so far from where it was
+    /// pressed, at `start`.
+    Edge {
+        edge: EdgeId,
+        start: Pt,
+        applied: Pt,
         recorded: bool,
         pitch: f64,
     },
@@ -408,6 +420,8 @@ pub(crate) enum EditTarget {
     },
     /// A keep-out's name, in its card.
     KeepoutName(Uuid),
+    /// A cut-out's name, in its card.
+    CutoutName(Uuid),
     /// The net name for pin `item` of `part`, typed at its end on the sheet.
     PinNet {
         part: Uuid,

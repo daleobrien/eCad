@@ -57,11 +57,11 @@ impl SheetView {
         if self.board_ref().is_none() {
             return;
         }
-        if matches!(self.hand.tool(), Tool::Outline { keepout: true, .. }) {
+        if self.hand.tool().outlining() == Some(Outlined::Keepout) {
             self.hand.put_down();
             cx.notify();
         } else {
-            self.start_outline(true, cx);
+            self.start_outline(Outlined::Keepout, cx);
         }
     }
 
@@ -181,6 +181,17 @@ impl SheetView {
             cx,
             move |this, cx| this.remove_keepout(id, cx),
         );
+        let cut = action_icon(
+            "keepout-cut",
+            Icon::Hole,
+            Look::Plain,
+            (
+                "Make it a cut-out".to_string(),
+                "Cuts a hole in the board here, in place of this keep-out.",
+            ),
+            cx,
+            move |this, cx| this.cut_keepout(id, cx),
+        );
         let mut layers: Vec<Choice<Option<CopperLayer>>> =
             vec![Choice::text("All", None).tip("Every copper layer, and parts on either side")];
         layers.extend(
@@ -221,7 +232,10 @@ impl SheetView {
                 .flex_col()
                 .gap(px(3.0))
                 .child(card)
-                .child(actions_card(vec![remove.into_any_element()])),
+                .child(actions_card(vec![
+                    cut.into_any_element(),
+                    remove.into_any_element(),
+                ])),
         )
     }
 }

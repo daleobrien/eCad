@@ -2,7 +2,7 @@
 
 A board's shape done properly: holes cut in it, corners added and taken
 away, curved edges, and a shape brought in from a mechanical drawing (DXF).
-O1 and O2 are done; what each step did is in the progress log.
+O1 to O3 are done; what each step did is in the progress log.
 
 ## What was wrong before it
 
@@ -101,12 +101,12 @@ many corpus boards have one; if `core` has few, add small cases.
 
 ### O3: drawing cut-outs
 
-- [ ] **Tools ▸ Draw Cut-out**, and in Cmd-K: click corners as for a keep-out,
+- [x] **Edit ▸ Draw Cut-out**, and in Cmd-K: click corners as for a keep-out,
   or drag out a circle. `Tool::Outline`'s `keepout: bool` becomes one of pour,
   keep-out or cut-out.
-- [ ] Pick, drag, name and delete one, with a card of its own, and its turn in
+- [x] Pick, drag, name and delete one, with a card of its own, and its turn in
   clicking through.
-- [ ] *Make it a cut-out* on a keep-out's card too.
+- [x] *Make it a cut-out* on a keep-out's card too.
 
 A part's courtyard may cross a cut-out: a connector in a notch, or an LED
 shining through. Only auto-place keeps parts out of them.

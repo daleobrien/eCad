@@ -6,7 +6,7 @@
 use super::*;
 
 /// A key pressed, as each part of `on_key` looks at it.
-struct KeyPress<'a> {
+pub(super) struct KeyPress<'a> {
     ev: &'a KeyDownEvent,
     /// Its name, in small letters.
     key: String,
@@ -15,6 +15,11 @@ struct KeyPress<'a> {
 }
 
 impl KeyPress<'_> {
+    /// The key's name, in small letters.
+    pub(super) fn key(&self) -> &str {
+        &self.key
+    }
+
     fn modifiers(&self) -> &Modifiers {
         &self.ev.keystroke.modifiers
     }
@@ -54,7 +59,8 @@ impl SheetView {
             || self.layer_key(press, cx)
             || self.route_key(press, cx)
             || self.via_key(press, cx)
-            || self.board_selection_key(press, cx);
+            || self.board_selection_key(press, cx)
+            || self.edge_key(press, cx);
         if !taken {
             self.sheet_key(press, cx);
         }
@@ -422,7 +428,7 @@ impl SheetView {
                     self.schematic.deselect();
                     self.pcb.unpick_pad();
                     self.schematic.unpick_net();
-                    self.pcb.deselect_outline();
+                    self.pcb.deselect_edge();
                     self.schematic.end_drag();
                     self.viewport.fits = true;
                 }

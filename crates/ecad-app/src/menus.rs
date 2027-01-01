@@ -128,6 +128,7 @@ fn all() -> Vec<Menu> {
                 MenuItem::action("Route Tracks", Route),
                 MenuItem::action("Add Copper Pour", AddPour),
                 MenuItem::action("Draw Keep-out Area", DrawKeepout),
+                MenuItem::action("Draw Cut-out", DrawCutout),
                 MenuItem::action("Delete All Tracks and Vias…", DeleteAllTracks),
             ],
         },

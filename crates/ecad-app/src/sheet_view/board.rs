@@ -4,6 +4,8 @@
 
 use super::click_through::BoardPick;
 use super::*;
+use ecad_core::board_shape::ring_sides;
+use ecad_core::edge_edit::EdgeId;
 
 impl SheetView {
     pub(crate) fn start_board_field_edit(&mut self, field: BoardField, cx: &mut Context<Self>) {
@@ -229,31 +231,32 @@ impl SheetView {
             .copied()
     }
 
-    /// Whether `bp` (board millimetres) is on the outline's edge, within a
-    /// few pixels.
-    pub(crate) fn board_edge_at(&self, bp: Pt) -> bool {
-        let Some(board) = self.board_ref() else {
-            return false;
-        };
-        let reach = 6.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
-        let n = board.outline.len();
-        n >= 2
-            && (0..n).any(|i| {
-                let (a, b) = (board.outline[i], board.outline[(i + 1) % n]);
-                Geometry::distance_to_segment(bp, a, b) <= reach
+    /// The edge within a few pixels of `bp` (board millimetres), the nearest:
+    /// the board's outline, or a hole's.
+    pub(crate) fn board_edge_at(&self, bp: Pt) -> Option<EdgeId> {
+        let board = self.board_ref().filter(|_| !self.board_is_endless())?;
+        let reach = self.board_reach(6.0);
+        let holes = board.cutouts.iter().filter(|c| c.is_area());
+        std::iter::once(EdgeId::Outline)
+            .chain(holes.map(|c| EdgeId::Cutout(c.id)))
+            .filter_map(|edge| {
+                let sides = ring_sides(board.edge_ring(edge)?);
+                let gaps = sides.map(|(a, b)| Geometry::distance_to_segment(bp, a, b));
+                Some((edge, gaps.min_by(f64::total_cmp)?))
             })
+            .filter(|(_, gap)| *gap <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(edge, _)| edge)
     }
 
-    pub(crate) fn board_corner_at(&self, bp: Pt) -> Option<usize> {
+    /// The corner of `edge` within a few pixels of `bp`.
+    pub(crate) fn edge_corner_at(&self, edge: EdgeId, bp: Pt) -> Option<usize> {
         let board = self.board_ref()?;
-        let reach = 6.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale);
-        board
-            .outline
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (i, p.distance(bp)))
-            .filter(|(_, d)| *d <= reach)
-            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+        let reach = self.board_reach(6.0);
+        let corners = board.edge(edge)?;
+        let gaps = corners.iter().map(|c| c.at.distance(bp)).enumerate();
+        gaps.filter(|(_, gap)| *gap <= reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
     }
 

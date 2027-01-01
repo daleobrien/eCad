@@ -1,6 +1,7 @@
 //! What the canvas draws: gathered from the editor on each render
 //! ([`SheetView::canvas_scene`]), then painted without it.
 
+use ecad_core::edge_edit::EdgeId;
 use std::rc::Rc;
 
 use super::improve_card::better::Better;
@@ -57,8 +58,8 @@ struct BoardScene {
     track_edit: Option<(Uuid, Option<usize>)>,
     /// The handle that turns the footprint selected.
     turn: Option<crate::render::TurnHandle>,
-    outline_selected: bool,
-    outline_hover: bool,
+    edge: Option<EdgeId>,
+    edge_hover: Option<EdgeId>,
     from_below: bool,
     look: crate::render::CopperLook,
     bundle_ratsnest: bool,
@@ -346,8 +347,8 @@ impl SheetView {
             hover: self.pcb.hover(),
             track_edit,
             turn: self.turn_handle(),
-            outline_selected: self.pcb.outline_selected(),
-            outline_hover: self.pcb.outline_hover(),
+            edge: self.pcb.edge(),
+            edge_hover: self.pcb.edge_hover(),
             from_below: self.pcb.seen_from_below(),
             look: self.copper_look(),
             bundle_ratsnest: self.routing.bundles_ratsnest(),
@@ -478,8 +479,8 @@ impl BoardScene {
         let board_overlay = BoardOverlay {
             selection: &self.selection,
             hover: self.hover,
-            outline_selected: self.outline_selected,
-            outline_hover: self.outline_hover,
+            edge: self.edge,
+            edge_hover: self.edge_hover,
             from_below: self.from_below,
             look: self.look,
             route: self

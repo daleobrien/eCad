@@ -88,6 +88,7 @@ gpui::actions!(
         Route,
         AddPour,
         DrawKeepout,
+        DrawCutout,
         TrimDeadCopper,
         ShortenTracks,
         DeleteAllTracks,
@@ -232,6 +233,9 @@ fn main() {
         });
         cx.on_action(|_: &DrawKeepout, cx| {
             with_sheet(cx, |view, _window, cx| view.toggle_keepout_tool(cx));
+        });
+        cx.on_action(|_: &DrawCutout, cx| {
+            with_sheet(cx, |view, _window, cx| view.toggle_cutout_tool(cx));
         });
         cx.on_action(|_: &TrimDeadCopper, cx| {
             with_sheet(cx, |view, _window, cx| view.trim_dead_copper(cx));

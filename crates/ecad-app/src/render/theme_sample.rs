@@ -229,8 +229,8 @@ pub(crate) fn paint_theme_sample(
     let overlay = BoardOverlay {
         selection: &sample.no_items,
         hover: None,
-        outline_selected: false,
-        outline_hover: false,
+        edge: None,
+        edge_hover: None,
         from_below: false,
         look,
         route: None,

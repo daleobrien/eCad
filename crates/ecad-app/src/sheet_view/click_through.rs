@@ -5,6 +5,7 @@
 //! moves on: it takes hold of what the press does (`board_input.rs`).
 
 use super::*;
+use ecad_core::edge_edit::EdgeId;
 
 /// Something on the board a click can pick.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -12,8 +13,8 @@ pub(crate) enum BoardPick {
     /// One that goes in the selection: a footprint, a track, a via, a text
     /// or a draft.
     Item(Uuid),
-    /// The board's own outline.
-    Outline,
+    /// The board's outline, or a hole cut in it.
+    Edge(EdgeId),
     Pour(Uuid),
     Keepout(Uuid),
 }
@@ -38,9 +39,11 @@ impl SheetView {
             }
         }
         let mut stack: Vec<BoardPick> = items.into_iter().map(BoardPick::Item).collect();
-        if !self.board_is_endless() && self.board_edge_at(bp) {
-            stack.push(BoardPick::Outline);
-        }
+        let edge = self.board_edge_at(bp);
+        stack.extend(edge.map(BoardPick::Edge));
+        // In a hole there's nothing else of the board.
+        let holes = self.cutouts_at(bp).into_iter().map(EdgeId::Cutout);
+        stack.extend(holes.filter(|h| edge != Some(*h)).map(BoardPick::Edge));
         stack.extend(self.pours_at(bp).into_iter().map(BoardPick::Pour));
         stack.extend(self.keepouts_at(bp).into_iter().map(BoardPick::Keepout));
         stack
@@ -65,7 +68,8 @@ impl SheetView {
             | BoardDrag::AreaMove { recorded, .. }
             | BoardDrag::TrackPiece { recorded, .. }
             | BoardDrag::TrackCorner { recorded, .. }
-            | BoardDrag::Via { recorded, .. } => !recorded,
+            | BoardDrag::Via { recorded, .. }
+            | BoardDrag::Edge { recorded, .. } => !recorded,
             BoardDrag::Band { origin, current } => origin.distance(current) < 1e-6,
             BoardDrag::Nudge { grab, at, .. } => !self.dragged_far(grab, at),
             BoardDrag::Turn { .. } | BoardDrag::Corner { .. } | BoardDrag::PourCorner { .. } => {
@@ -84,7 +88,10 @@ impl SheetView {
                 self.pcb.pick_pad(self.board_pad_of(id, bp));
                 self.panels.show_properties();
             }
-            BoardPick::Outline => self.pcb.select_outline(),
+            BoardPick::Edge(edge) => {
+                self.pcb.select_edge(edge);
+                self.panels.show_properties();
+            }
             BoardPick::Pour(id) => self.show_pour(id),
             BoardPick::Keepout(id) => {
                 self.pcb.pick_keepout(id);

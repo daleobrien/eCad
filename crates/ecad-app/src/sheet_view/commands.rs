@@ -136,10 +136,9 @@ impl SheetView {
             ToolbarItem::Group => ItemState::enabled_if(self.schematic.selection().len() > 1),
             ToolbarItem::Explode => ItemState::enabled_if(selected),
             ToolbarItem::Route => ItemState::active_if(self.hand.tool().is_route()),
-            ToolbarItem::Pour => ItemState::active_if(matches!(
-                self.hand.tool(),
-                Tool::Outline { keepout: false, .. }
-            )),
+            ToolbarItem::Pour => {
+                ItemState::active_if(self.hand.tool().outlining() == Some(Outlined::Pour))
+            }
             // While routing, drops a via at the last corner; otherwise the
             // Via tool, to drop vias by hand.
             ToolbarItem::Via if self.hand.tool().is_route() => {

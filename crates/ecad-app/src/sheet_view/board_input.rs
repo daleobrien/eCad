@@ -6,6 +6,8 @@
 use super::click_through::BoardPick;
 use super::*;
 use ecad_core::board_text::BoardTextField;
+use ecad_core::edge_edit::{self, EdgeId, EdgeRefused};
+use ecad_core::Corner;
 
 /// A press on the board, as each part of `board_mouse_down` looks at it.
 struct BoardPress {
@@ -23,8 +25,8 @@ struct BoardPress {
     held: bool,
     /// The piece of a track picked before the press.
     piece: Option<TrackPiece>,
-    /// The outline was selected before the press.
-    outline_was_selected: bool,
+    /// The board's outline, or a hole's, picked before the press.
+    edge_was: Option<EdgeId>,
 }
 
 impl SheetView {
@@ -53,12 +55,13 @@ impl SheetView {
         // Any other click puts the pour or keep-out down, and goes on (a
         // click on its copper picks it again, on release).
         self.pcb.unpick_areas();
-        let taken = self.press_outline_corner(press, cx)
+        let taken = self.press_edge_corner(press, cx)
             || self.press_draft(press, cx)
             || self.press_text(press, cx)
             || self.press_footprint(press, cx)
             || self.press_copper(press, cx)
             || self.press_edge(press, cx)
+            || self.press_picked_hole(press, cx)
             || self.press_bare_board(press, cx);
         if !taken {
             self.press_off_board(press, cx);
@@ -107,7 +110,7 @@ impl SheetView {
         // A footprint clicked through to is the one held, whatever's over it.
         let held = matches!(picked, Some(BoardPick::Item(id))
             if self.board_placements_at(bp).contains(&id));
-        let outline_was_selected = self.pcb.press(bp, next);
+        let edge_was = self.pcb.press(bp, next);
         self.routing.unpick_connections();
         self.schematic.clear();
         BoardPress {
@@ -119,7 +122,7 @@ impl SheetView {
             fine_pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
             held,
             piece,
-            outline_was_selected,
+            edge_was,
         }
     }
 
@@ -164,14 +167,15 @@ impl SheetView {
         false
     }
 
-    /// The outline's corners can only be dragged once it is selected.
-    fn press_outline_corner(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
-        if let Some(index) = self
-            .board_corner_at(press.bp)
-            .filter(|_| press.outline_was_selected)
-        {
-            self.pcb.select_outline();
+    /// An edge's corners can only be dragged once it is picked.
+    fn press_edge_corner(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        let corner = press
+            .edge_was
+            .and_then(|edge| Some((edge, self.edge_corner_at(edge, press.bp)?)));
+        if let Some((edge, index)) = corner {
+            self.pcb.select_edge(edge);
             self.pcb.begin_drag(BoardDrag::Corner {
+                edge,
                 index,
                 recorded: false,
                 pitch: press.pitch,
@@ -320,15 +324,37 @@ impl SheetView {
         false
     }
 
-    /// The board's edge selects its outline.
+    /// The board's edge picks its outline, and a hole's the hole.
     fn press_edge(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
-        if !self.board_is_endless() && self.board_edge_at(press.bp) {
-            self.pcb.select_outline();
+        if let Some(edge) = self.board_edge_at(press.bp) {
+            self.pcb.select_edge(edge);
+            self.panels.show_properties();
             self.pcb.end_drag();
             cx.notify();
             return true;
         }
         false
+    }
+
+    /// Inside the hole picked, a drag moves it.
+    fn press_picked_hole(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        let Some(EdgeId::Cutout(id)) = press.edge_was.filter(|_| !press.toggling) else {
+            return false;
+        };
+        if !self.cutouts_at(press.bp).contains(&id) {
+            return false;
+        }
+        let edge = EdgeId::Cutout(id);
+        self.pcb.select_edge(edge);
+        self.pcb.begin_drag(BoardDrag::Edge {
+            edge,
+            start: press.bp,
+            applied: Pt::ORIGIN,
+            recorded: false,
+            pitch: press.pitch,
+        });
+        cx.notify();
+        true
     }
 
     /// Bare board starts a box.
@@ -377,7 +403,7 @@ impl SheetView {
             BoardDrag::Nudge { .. } | BoardDrag::Turn { .. } => {}
             BoardDrag::Idle => {
                 let hot = self.board_hover_at(bp);
-                let edge = hot.is_none() && !self.board_is_endless() && self.board_edge_at(bp);
+                let edge = self.board_edge_at(bp).filter(|_| hot.is_none());
                 if self.pcb.point_at(hot, edge) {
                     cx.notify();
                 }
@@ -394,10 +420,29 @@ impl SheetView {
                 self.drag_items(target, reference + applied, recorded, pitch, cx);
             }
             BoardDrag::Corner {
+                edge,
                 index,
                 recorded,
                 pitch,
-            } => self.drag_outline_corner(index, bp.snapped(pitch), recorded, cx),
+            } => self.drag_edge(edge, recorded, cx, |corners| {
+                edge_edit::with_corner_at(corners, index, bp.snapped(pitch))
+            }),
+            BoardDrag::Edge {
+                edge,
+                start,
+                applied,
+                recorded,
+                pitch,
+            } => {
+                let pitch = move_pitch(pitch, ev.modifiers.alt);
+                let delta = (bp - start).snapped(pitch) - applied;
+                if delta.length() > 1e-9 {
+                    self.drag_edge(edge, recorded, cx, |corners| {
+                        Ok(edge_edit::moved(corners, delta))
+                    });
+                    self.pcb.moved_by(delta, pitch);
+                }
+            }
             BoardDrag::Band { origin, .. } => self.drag_board_band(origin, bp, cx),
             BoardDrag::TrackPiece { .. } | BoardDrag::TrackCorner { .. } => {
                 if self.drag_track_part(bp) {
@@ -457,18 +502,36 @@ impl SheetView {
         }
     }
 
-    /// Move corner `index` of the outline to `q`.
-    fn drag_outline_corner(&mut self, index: usize, q: Pt, recorded: bool, cx: &mut Context<Self>) {
-        if !recorded {
-            self.push_undo();
-        }
-        if let Some(board) = self.board_mut() {
-            if index < board.outline.len() {
-                board.outline[index] = q;
-                board.shape.clear();
+    /// Change `edge` by `change` as a drag goes on. Where that would make it
+    /// cross itself it stays as it last was.
+    fn drag_edge(
+        &mut self,
+        edge: EdgeId,
+        recorded: bool,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&[Corner]) -> Result<Vec<Corner>, EdgeRefused>,
+    ) {
+        let Some(mut after) = self.board_ref().cloned() else {
+            return;
+        };
+        let changed = after
+            .edge(edge)
+            .ok_or(EdgeRefused::Missing)
+            .and_then(|corners| change(&corners))
+            .and_then(|corners| after.set_edge(edge, corners));
+        match changed {
+            Ok(true) => {
+                if !recorded {
+                    self.push_undo();
+                }
+                if let Some(board) = self.board_mut() {
+                    *board = after;
+                }
+                self.pcb.drag_recorded();
             }
+            Ok(false) => {}
+            Err(refused) => self.notice(refused.to_string()),
         }
-        self.pcb.drag_recorded();
         cx.notify();
     }
 
@@ -539,7 +602,10 @@ impl SheetView {
         // there, picks the pour.
         if let BoardDrag::Band { origin, current } = self.pcb.drag() {
             if origin.distance(current) < 1e-6 && self.pcb.selection().is_empty() {
-                if let Some(&pour) = self.pours_at(origin).first() {
+                if let Some(&hole) = self.cutouts_at(origin).first() {
+                    self.pcb.select_edge(EdgeId::Cutout(hole));
+                    self.panels.show_properties();
+                } else if let Some(&pour) = self.pours_at(origin).first() {
                     self.show_pour(pour);
                 } else {
                     match self.keepouts_at(origin).first() {

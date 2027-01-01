@@ -225,7 +225,7 @@ fn corners_of(outline: &[Pt], shape: &[Corner]) -> Vec<Corner> {
 
 /// The closed ring through `corners` in straight sides, each arc's within
 /// [`WITHIN`] of it.
-fn flat(corners: &[Corner]) -> Vec<Pt> {
+pub(crate) fn flat(corners: &[Corner]) -> Vec<Pt> {
     let mut out = Vec::new();
     for (i, corner) in corners.iter().enumerate() {
         out.push(corner.at);

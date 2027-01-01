@@ -11,6 +11,7 @@ pub mod board_text;
 pub mod copper_edit;
 pub mod draft;
 pub mod draft_edit;
+pub mod edge_edit;
 pub(crate) mod fab;
 pub mod footprint;
 pub mod grouping;

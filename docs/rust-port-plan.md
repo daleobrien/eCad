@@ -337,3 +337,10 @@ Entries up to 2026-12-19 are in
 - `quick`, `route` and `improve` at 150 steps: the same copper as before O1 on all 40 runs of boards with no hole; 6 of the 14 with one changed.
 - KiCad's DRC on `core`'s 15 boards with a hole, Route at 400 steps, `--joined`, before against after: `copper_edge_clearance` 183 → 4 (and 6 → 15 short by under 0.005 mm), open 99 → 91, clean 2 → 4. The 4 left are on `Little_Big_Scroll_6_-_PCB` and weren't looked into. `clearance` 31 → 40 is `ghoul`, 9 by `OLED1`'s bare pads, whose clearance KiCad measures from the pad and eCad from the hole (in `evals.md`).
 - No saved field beyond O1's. Tests: `tests/it/cutouts.rs`, `kicad_board.rs`, `board_edge.rs`, `board_shape.rs`, `kicad/board/outline.rs`.
+
+### 2027-01-01 — Cut-outs drawn in the app (O3)
+
+- **Edit ▸ Draw Cut-out** (and ⌘K) draws a hole by its corners, or a round one by pressing and dragging from its middle (`cutout_tool.rs`; `Tool::Outline`'s `of` is a pour, keep-out or cut-out).
+- One is picked by a click in it or on its edge, and has its turn in clicking through (`BoardPick::Edge`). Its card names it, its corners drag, a drag from inside moves it, and Delete takes it away. *Make it a cut-out* is on a keep-out's card.
+- The outline and a hole are one thing to the app: `edge_edit::EdgeId`, picked as `BoardView::edge`. Every change goes through `Board::set_edge`, which refuses one that makes a loop cross or touch itself and says where; the outline's corners had no such check before.
+- No new saved field. Tests: `edge_edit.rs`, `input_tests.rs`. Seen in the app: a round hole and a slot drawn on the macro pad.

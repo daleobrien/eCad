@@ -202,7 +202,12 @@ impl SheetView {
         let keepout = (picked == 0)
             .then(|| self.picked_keepout_details(board, cx))
             .flatten();
-        if let Some(keepout) = keepout {
+        let edge = (picked == 0)
+            .then(|| self.picked_edge_details(board, cx))
+            .flatten();
+        if let Some(edge) = edge {
+            content = content.child(edge);
+        } else if let Some(keepout) = keepout {
             // A keep-out picked on the board shows its settings (a pour's
             // are in the Pours activity).
             content = content.child(keepout);

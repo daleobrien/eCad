@@ -375,6 +375,7 @@ impl SheetView {
         self.finish_follow();
         self.finish_segment_drag();
         self.finish_pin_wire();
+        self.finish_round_cutout(cx);
         self.board_mouse_up(cx);
         self.schematic.end_drag();
         cx.notify();

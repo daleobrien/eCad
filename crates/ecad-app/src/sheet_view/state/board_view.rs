@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
+use ecad_core::edge_edit::EdgeId;
 use ecad_core::layer_view::default_hidden;
 use ecad_core::net_highlight::PadRef;
 use ecad_core::track_edit::{move_corner, slide_piece};
@@ -42,10 +43,10 @@ pub(crate) struct BoardView {
     /// what's under the one picked.
     last_press: Option<Pt>,
     hover: Option<Uuid>,
-    /// The board's outline is selected (its corners can be dragged), or the
-    /// pointer is over its edge.
-    outline_selected: bool,
-    outline_hover: bool,
+    /// The board's outline, or a hole's, is picked (its corners can be
+    /// dragged), or has the pointer over it.
+    edge: Option<EdgeId>,
+    edge_hover: Option<EdgeId>,
     /// The board is shown as seen from below.
     from_below: bool,
     /// The pad picked on the PCB, whose net is lit up.
@@ -81,8 +82,8 @@ impl BoardView {
             next_under: None,
             last_press: None,
             hover: None,
-            outline_selected: false,
-            outline_hover: false,
+            edge: None,
+            edge_hover: None,
             from_below: false,
             pad: None,
             drag: BoardDrag::Idle,
@@ -189,7 +190,7 @@ impl BoardView {
     pub(crate) fn look_away(&mut self) {
         self.clear_for_tool();
         self.hover = None;
-        self.outline_selected = false;
+        self.edge = None;
     }
 
     /// Another drawing is shown.
@@ -200,7 +201,7 @@ impl BoardView {
 
     /// A press off the board puts down what was held on it.
     pub(crate) fn pressed_elsewhere(&mut self) {
-        self.outline_selected = false;
+        self.edge = None;
         if !self.selection.is_empty() || self.is_dragging() {
             self.put_down();
         }
@@ -215,8 +216,8 @@ impl BoardView {
         }
         match self.selection.is_empty() {
             false => None,
-            _ if self.outline_selected => Some(BoardPick::Outline),
-            _ => (self.picked_keepout.map(BoardPick::Keepout))
+            _ => (self.edge.map(BoardPick::Edge))
+                .or(self.picked_keepout.map(BoardPick::Keepout))
                 .or(self.picked_pour.map(BoardPick::Pour)),
         }
     }
@@ -225,7 +226,7 @@ impl BoardView {
     pub(crate) fn unpick_all(&mut self) {
         self.let_go();
         self.track_piece = None;
-        self.outline_selected = false;
+        self.edge = None;
         self.unpick_areas();
     }
 
@@ -243,18 +244,20 @@ impl BoardView {
         self.pad = None;
     }
 
-    pub(crate) fn outline_selected(&self) -> bool {
-        self.outline_selected
+    /// The edge picked: the board's outline, or a hole's.
+    pub(crate) fn edge(&self) -> Option<EdgeId> {
+        self.edge
     }
 
-    /// Select the board's outline, and nothing else.
-    pub(crate) fn select_outline(&mut self) {
-        self.outline_selected = true;
+    /// Pick `edge`, and nothing else.
+    pub(crate) fn select_edge(&mut self, edge: EdgeId) {
+        self.edge = Some(edge);
         self.deselect();
+        self.unpick_areas();
     }
 
-    pub(crate) fn deselect_outline(&mut self) {
-        self.outline_selected = false;
+    pub(crate) fn deselect_edge(&mut self) {
+        self.edge = None;
     }
 
     pub(crate) fn picked_pour(&self) -> Option<Uuid> {
@@ -312,13 +315,13 @@ impl BoardView {
 
     /// A press at `bp`, with `next_under` for letting go without a drag to
     /// pick: puts down the pad, the outline and the piece picked, for what's
-    /// pressed to take their place. Whether the outline was selected.
-    pub(crate) fn press(&mut self, bp: Pt, next_under: Option<BoardPick>) -> bool {
+    /// pressed to take their place. The edge that was picked.
+    pub(crate) fn press(&mut self, bp: Pt, next_under: Option<BoardPick>) -> Option<EdgeId> {
         self.pad = None;
         self.next_under = next_under;
         self.last_press = Some(bp);
         self.track_piece = None;
-        std::mem::take(&mut self.outline_selected)
+        self.edge.take()
     }
 
     /// The press picked something itself: letting go picks nothing else.
@@ -346,23 +349,23 @@ impl BoardView {
         self.hover = id;
     }
 
-    /// Whether the pointer is over the board's edge.
-    pub(crate) fn outline_hover(&self) -> bool {
-        self.outline_hover
+    /// The edge the pointer is over.
+    pub(crate) fn edge_hover(&self) -> Option<EdgeId> {
+        self.edge_hover
     }
 
-    /// The pointer is over the footprint `hover`, or the board's `edge`.
+    /// The pointer is over the footprint `hover`, or an `edge`.
     /// Whether that's a change.
-    pub(crate) fn point_at(&mut self, hover: Option<Uuid>, edge: bool) -> bool {
-        let changed = self.hover != hover || self.outline_hover != edge;
+    pub(crate) fn point_at(&mut self, hover: Option<Uuid>, edge: Option<EdgeId>) -> bool {
+        let changed = self.hover != hover || self.edge_hover != edge;
         self.hover = hover;
-        self.outline_hover = edge;
+        self.edge_hover = edge;
         changed
     }
 
     /// The pointer has left the board. Whether it was over something.
     pub(crate) fn point_away(&mut self) -> bool {
-        self.hover.take().is_some() || std::mem::take(&mut self.outline_hover)
+        self.hover.take().is_some() | self.edge_hover.take().is_some()
     }
 
     // MARK: - Dragging
@@ -393,6 +396,7 @@ impl BoardView {
             BoardDrag::Move { recorded, .. }
             | BoardDrag::Turn { recorded, .. }
             | BoardDrag::Corner { recorded, .. }
+            | BoardDrag::Edge { recorded, .. }
             | BoardDrag::AreaMove { recorded, .. }
             | BoardDrag::TrackPiece { recorded, .. }
             | BoardDrag::TrackCorner { recorded, .. }
@@ -404,7 +408,9 @@ impl BoardView {
 
     /// What's being moved went `delta` further, on a grid of `grid`.
     pub(crate) fn moved_by(&mut self, delta: Pt, grid: f64) {
-        if let BoardDrag::Move { applied, pitch, .. } = &mut self.drag {
+        if let BoardDrag::Move { applied, pitch, .. } | BoardDrag::Edge { applied, pitch, .. } =
+            &mut self.drag
+        {
             *applied += delta;
             *pitch = grid;
         }

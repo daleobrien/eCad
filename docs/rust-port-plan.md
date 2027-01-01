@@ -282,3 +282,10 @@ Entries up to 2026-12-19 are in
 - `band::diagonal::redraw` tries straight then slant first, which squares a route's start and not its end. Slant first on a route's last stretch, where it has more than one, would square the end too.
 - Measured with Improve, 1,000 steps, M3 Pro, `quick` (`exits-after` against `exits-redraw`): exits 0.362 both, open 257 → 276, eight boards worse and three better, neatness ratio 0.996. It changes what's left for the next route, and the neatening at the end squares as many without that. The code wasn't kept.
 - Docs only.
+
+### 2027-01-01 — A direction for each layer, tried and left out
+
+- Maze can be made to run across on the top and down on the bottom (`MazeFinder::prefer`), and nothing turns it on. With a switch for every search on its grid (Maze, PathFinder, the push), 1,000 steps on `quick`, M3 Pro, `dir-off` against `maze.against` of 1.05, 1.1 and 1.2.
+- No neater: neatness ratio 1.003, 1.025 and 1.016 for `improve`, 1.019, 1.022 and 1.002 for `route`. Pad exits were worse at every value with `improve`. No rules broken. The neatness score has no term for a layer running mostly one way, and no pictures were looked at.
+- `improve` left fewer open at 1.2 (257 → 241), 16 of them on `Z280-SBC` alone, and more at 1.05 (264); `route` 164, 154 and 164. That's in the roadmap's Later. The code wasn't kept.
+- Docs only.

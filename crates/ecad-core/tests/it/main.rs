@@ -26,6 +26,7 @@ mod format;
 mod keepouts;
 mod kicad_board;
 mod kicad_corpus;
+mod layers;
 mod maze_engine;
 mod mcts;
 mod moved_glue;

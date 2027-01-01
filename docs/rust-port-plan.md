@@ -2119,3 +2119,19 @@ Entries up to 2026-12-19 are in
   line: 3.2 s, 3.0 s, 1.5 s). Rough: the machine was shared (load about 4), each
   was tried twice, and an edit to code may cost more than a comment.
 - No saved field. No change in what eCad does.
+
+### 2027-01-01 — F2a: layers in `ecad-core`, held by a test
+
+- `tests/it/layers.rs`: `LAYERS` puts each of core's 115 modules in one of seven
+  layers (Base, Data, Reading, Finish, Routing, Checks, Jobs), and the test fails
+  on a module left out, a name that's no module, a link to a later layer that
+  isn't in `EXCEPTIONS`, and an exception no longer needed. It says the file,
+  line and both layers.
+- It reads the source from `lib.rs` down, without comments, text or
+  `#[cfg(test)]` code: `crate::…`, groups over several lines, `super::…` that
+  climbs to the top, and names `lib.rs` passes on (`crate::Drawing` is `model`).
+  A path it can't follow fails too. Methods called on a value aren't seen.
+- 33 links, 50 references, go the wrong way, and are the exceptions. The
+  plan has the count for each step.
+- No saved field. No app or core code changed. Tests: 8 of the reader and the
+  rules on small sources, and the one of the crate itself.

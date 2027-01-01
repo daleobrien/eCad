@@ -20,11 +20,10 @@ A small one. Measured at `a94f6d4`, 200,000 lines of Rust in nine crates:
 
 The cycle is why `ecad-core` can't be split, and why it's hard to say what a
 change can reach. It's also shallow. Put the modules in the order below and
-only **48 links, about 70 references,** point the wrong way. Most are a type or
+only **33 links, 50 references,** point the wrong way. Most are a type or
 a small helper living in the wrong file.
 
-Counts come from a script matching `crate::name` with test code mostly left
-out, so they're close, not exact. F2's test will give the true ones.
+The links are F2a's test's count; the rest of the table is from a rougher script.
 
 ## Steps
 
@@ -74,34 +73,40 @@ A module uses its own layer and those above it in this table, never below.
 
 | Layer | Holds | Such as |
 |---|---|---|
-| 0 Base | Knows nothing of drawings | `geometry`, `fast_hash`, `threads`, `tuning`, `disk` |
-| 1 Data | What's saved, and simple questions of it | `model`, `board`, `footprint`, `primitive`, `net_props`, `keepout` |
-| 2 Reading | What a drawing means | `netlist`, `rules`, `board_copper`, `copper_index`, `connections` |
-| 3 Finish | Copper worked out from copper | `pour`, `corners`, `teardrop`, `trim`, `expand` |
-| 4 Routing | One route at a time | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
-| 5 Checks | What's wrong | `checks`, `design_check`, `dfm`, `return_path` |
-| 6 Jobs | Whole runs, files in and out | `suggest`, `gerber`, `kicad`, `document`, `history` |
+| 0 Base | Knows nothing of drawings (17) | `geometry`, `fast_hash`, `threads`, `tuning`, `pad_polygon` |
+| 1 Data | What's saved, and simple questions and edits of it (20) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
+| 2 Reading | What a drawing means, and edits that go by it (28) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
+| 3 Finish | Copper worked out from copper, and what it comes to (10) | `pour`, `corners`, `teardrop`, `trim`, `expand` |
+| 4 Routing | One route at a time (10) | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
+| 5 Checks | What's wrong (6) | `checks`, `design_check`, `dfm`, `courtyard` |
+| 6 Jobs | Whole runs and tools, suggestions, files in and out (24) | `suggest`, `swaps`, `gerber`, `document`, `tidy_sheet` |
 
-- [ ] **F2a: the test.** `tests/it/layers.rs` has the table with every
-  module in it (38 aren't placed yet), reads the source, and fails on a link the wrong way
+`tests/it/layers.rs` has where each of the 115 is. With all of them placed,
+**33 links, 50 references,** go the wrong way: 9 for F2b, 8 for F2c, 7 for
+F2d and 9 for F2e.
+
+- [x] **F2a: the test.** `tests/it/layers.rs` has the table with every
+  module in it, reads the source, and fails on a link the wrong way
   that isn't in its list of exceptions, or an exception no longer needed. So
   the list only shrinks. Modules in one layer may use each other.
 - [ ] **F2b: types to where they're saved.** `Style` out of `band`;
   `LaidRoute` and its parts out of `laid`; `Swapped` out of `swaps`; `Fact`
-  out of `knowledge`. `swaps` and `knowledge` then move to the layers their
-  work belongs in.
+  out of `knowledge`; `Fab` and `FabLimits` out of `rules`; `NetColours` out
+  of `net_tints`. The modules are already in the layers their work belongs in.
 - [ ] **F2c: findings.** `Rule`, `Fix` and `Problem` move from `checks` and
-  `board_copper` to a module in Reading. `board`, `keepout`, `courtyard`,
-  `lengths` and `copper_index` report problems without needing `checks`.
-  `Board::via_problems` goes to `board_copper`.
+  `board_copper` to a module in Reading. `lengths`,
+  `knowledge` and `copper_index` then report problems without needing `checks`.
+  `Board::via_problems` goes to `board_copper`, and `keepout`'s check to `checks`.
 - [ ] **F2d: shapes.** `pour/outlines.rs` and the general half of
   `pour/cutout.rs` become a Base module, as `footprint`, `pad_polygon`,
-  `board_copper` and `topo` all use them. The stroke font goes from `gerber` to a
-  module `board_text` and `reference_spot` can use.
-- [ ] **F2e: the rest,** one or two references each, until the list is
-  empty. Then the files go into a folder per layer, in a commit that only
+  `board_copper` and `topo` all use them. `board_copper` needs `Fill` in
+  Reading as well. The stroke font, and what flattens a silkscreen drawing, go
+  from `gerber` to where `board_text`, `reference_spot` and `dfm` can use them.
+- [ ] **F2e: the rest,** until the list is empty. Most are a reference or
+  two; the biggest is `route`'s `Router`, which Finish uses to ask what's in the
+  way, so that half goes to Reading. Then the files go into a folder per layer, in a commit that only
   moves them. `lib.rs` keeps today's names with `pub use`, so the app,
-  server and eval don't change.
+  server and eval don't change, and `layers.rs` learns to read the folders.
 
 `#[serde]` names and attributes move with their types untouched;
 `tests/format.rs` and its fixtures show that no file changed. Every part is

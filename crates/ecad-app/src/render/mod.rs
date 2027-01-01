@@ -48,7 +48,7 @@ pub(crate) use self::theme_sample::*;
 pub(crate) use self::thumbnail::*;
 pub(crate) use self::title::*;
 pub(crate) use self::topo::*;
-use ecad_core::edge_edit::EdgeId;
+use ecad_core::edge_edit::{EdgeId, EdgePart};
 use ecad_core::Extent;
 
 use crate::board_theme::{BoardColours, BoardTheme};
@@ -412,7 +412,7 @@ pub struct BoardOverlay<'a> {
     /// The outline is drawn like a selected (or hovered) schematic item, and
     /// only shows its corner handles when selected.
     pub edge: Option<EdgeId>,
-    pub edge_corner: Option<usize>,
+    pub edge_part: Option<EdgePart>,
     pub edge_hover: Option<EdgeId>,
     /// Draw the board as seen from below: mirrored, bottom copper nearest.
     pub from_below: bool,

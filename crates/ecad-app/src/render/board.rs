@@ -1,5 +1,5 @@
 use super::*;
-use ecad_core::edge_edit::{self, EdgeId};
+use ecad_core::edge_edit::{self, EdgeId, EdgePart};
 use ecad_core::reference_spot::{reference_spots, ReferenceSpot};
 use ecad_core::Corner;
 
@@ -451,15 +451,21 @@ fn coats(layers: Vec<CopperLayer>, from_below: bool, active: Option<CopperLayer>
 pub(crate) const MIDDLE_ROOM: f32 = 30.0;
 
 /// The handles on the corners of the edge picked, filled for the one
-/// `picked`, and a faint one in the middle of each side.
+/// `picked`, and a faint one in the middle of each side. A side picked is
+/// drawn thicker.
 fn paint_edge_handles(
     view: &View,
     bs: BoardToSheet<'_>,
     corners: &[Corner],
-    picked: Option<usize>,
+    picked: Option<EdgePart>,
     window: &mut Window,
 ) {
     let ink = rgb(palette::ACCENT);
+    if let Some(EdgePart::Side(side)) = picked {
+        let line = edge_edit::side_line(corners, side);
+        let line: Vec<Pt> = line.into_iter().map(|p| bs.pt(p)).collect();
+        stroke_poly(&line, false, 5.0, ink, view, window);
+    }
     let room = MIDDLE_ROOM as f64 / view.len(bs.scale()).max(1e-9) as f64;
     for (_, at) in edge_edit::middles(corners, room) {
         let c = view.sp(bs.pt(at));
@@ -468,7 +474,7 @@ fn paint_edge_handles(
     }
     for (i, corner) in corners.iter().enumerate() {
         let c = view.sp(bs.pt(corner.at));
-        let (size, fill) = match picked == Some(i) {
+        let (size, fill) = match picked == Some(EdgePart::Corner(i)) {
             true => (4.0, ink),
             false => (3.0, canvas::WHITE),
         };
@@ -545,7 +551,7 @@ pub fn paint_board(
 
     // Corner handles for reshaping the edge picked.
     if let Some(corners) = overlay.edge.and_then(|edge| board.edge(edge)) {
-        paint_edge_handles(view, bs, &corners, overlay.edge_corner, window);
+        paint_edge_handles(view, bs, &corners, overlay.edge_part, window);
     }
 
     let active = front_layer(overlay.shown.active);

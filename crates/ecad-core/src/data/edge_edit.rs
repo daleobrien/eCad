@@ -1,16 +1,18 @@
 //! Changing the board's edges, its outline and its cut-outs alike: which one
-//! ([`EdgeId`]), its corners moved, added and taken away, a corner's place
-//! typed ([`EdgeField`]), and the one check every change goes through
-//! ([`Board::set_edge`]), so no loop crosses itself.
+//! ([`EdgeId`]), its corners moved, added and taken away, its numbers typed
+//! ([`EdgeField`]), and the one check every change goes through
+//! ([`Board::set_edge`]), so no loop crosses itself. Its curves are in
+//! `edge_curve`.
 
 use std::fmt;
 
 use uuid::Uuid;
 
 use crate::board::Board;
-use crate::board_edge::{flat, Bow, Corner, Cutout};
+use crate::board_edge::{flat, flat_side, Corner, Cutout};
 use crate::board_shape::ring_sides;
 use crate::copper_edit::{mm, parse_mm};
+use crate::edge_curve;
 use crate::geometry::{segment_distance, Pt, Rect};
 
 /// Nearer than this, millimetres, two sides touch.
@@ -27,6 +29,13 @@ pub enum EdgeId {
     Cutout(Uuid),
 }
 
+/// A part of an edge: corner `n`, or the side on from it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum EdgePart {
+    Corner(usize),
+    Side(usize),
+}
+
 /// Why an edge can't be changed so.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum EdgeRefused {
@@ -38,6 +47,12 @@ pub enum EdgeRefused {
     Flat,
     /// It would cross or touch itself, here.
     Crosses(Pt),
+    /// The sides are too short: the largest radius there's room for.
+    NoRoom(f64),
+    /// No arc between these corners is as small: the smallest radius.
+    TooTight(f64),
+    /// Only a corner between two straight sides can be rounded.
+    NotBetweenLines,
 }
 
 impl fmt::Display for EdgeRefused {
@@ -46,6 +61,20 @@ impl fmt::Display for EdgeRefused {
             Self::Missing => write!(f, "That part of the edge isn't there any more"),
             Self::TooFew => write!(f, "An edge needs at least three corners"),
             Self::Flat => write!(f, "The edge would go round nothing"),
+            Self::NoRoom(most) => {
+                let most = (most * 100.0).floor() / 100.0;
+                write!(f, "There's only room for a radius of {most:.2} mm")
+            }
+            Self::TooTight(least) => {
+                let least = (least * 100.0).ceil() / 100.0;
+                write!(
+                    f,
+                    "An arc between these corners has a radius of {least:.2} mm or more"
+                )
+            }
+            Self::NotBetweenLines => {
+                write!(f, "Only a corner between two straight sides can be rounded")
+            }
             Self::Crosses(at) => {
                 write!(
                     f,
@@ -200,20 +229,47 @@ pub fn without_corner(corners: &[Corner], index: usize) -> Result<Vec<Corner>, E
 pub fn middle(corners: &[Corner], side: usize) -> Option<Pt> {
     let from = *corners.get(side)?;
     let to = corners[(side + 1) % corners.len()].at;
-    Some(match Bow::of(from, to) {
+    Some(match edge_curve::bow(corners, side) {
         Some(arc) => arc.at(0.5),
         None => (from.at + to) * 0.5,
     })
 }
 
-/// Where the handles in the middles of its sides go, each with its side: the
-/// straight ones `room` long or more.
+/// Side `side` in straight lines, both its ends too.
+pub fn side_line(corners: &[Corner], side: usize) -> Vec<Pt> {
+    let Some(&from) = corners.get(side) else {
+        return Vec::new();
+    };
+    let to = corners[(side + 1) % corners.len()].at;
+    let mut line = flat_side(from, to);
+    line.push(to);
+    line
+}
+
+/// The side `at` is nearest.
+pub fn side_at(corners: &[Corner], at: Pt) -> Option<usize> {
+    let gap = |side: usize| {
+        let line = side_line(corners, side);
+        let gaps = line
+            .windows(2)
+            .map(|w| segment_distance(at, at, w[0], w[1]));
+        gaps.fold(f64::INFINITY, f64::min)
+    };
+    let gaps = (0..corners.len()).map(|side| (side, gap(side)));
+    gaps.min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(side, _)| side)
+}
+
+/// Where the handles in the middles of its sides go, each with its side: those
+/// with `room` between their ends, or that bend out as far.
 pub fn middles(corners: &[Corner], room: f64) -> impl Iterator<Item = (usize, Pt)> + '_ {
     let next = |side: usize| corners[(side + 1) % corners.len()].at;
     (0..corners.len())
-        .filter(move |&side| corners[side].bend == 0.0)
-        .filter(move |&side| corners[side].at.distance(next(side)) >= room)
         .filter_map(|side| Some((side, middle(corners, side)?)))
+        .filter(move |&(side, at)| {
+            let from = corners[side].at;
+            from.distance(next(side)).max(from.distance(at)) >= room
+        })
 }
 
 /// A number of an edge's that can be typed, in board millimetres.
@@ -222,6 +278,14 @@ pub enum EdgeField {
     /// One coordinate of corner `n`.
     CornerX(usize),
     CornerY(usize),
+    /// The radius corner `n` is rounded by: 0, as it's a corner.
+    Round(usize),
+    /// The radius every corner is rounded by.
+    RoundAll,
+    /// The radius of side `n`, the one on from corner `n`, an arc.
+    Radius(usize),
+    /// How wide the circle is.
+    Diameter,
 }
 
 impl EdgeField {
@@ -229,14 +293,29 @@ impl EdgeField {
         match self {
             Self::CornerX(n) => format!("Corner {} X", n + 1),
             Self::CornerY(n) => format!("Corner {} Y", n + 1),
+            Self::Round(n) => format!("Round corner {}", n + 1),
+            Self::RoundAll => "Round every corner".to_string(),
+            Self::Radius(n) => format!("Radius of side {}", n + 1),
+            Self::Diameter => "Diameter".to_string(),
         }
     }
 
-    /// Its value for the edge through `corners`, as shown.
+    /// Its value for the edge through `corners`, as shown: `None` when it has
+    /// no such number, and empty when its corners are rounded unalike.
     pub fn value(self, corners: &[Corner]) -> Option<String> {
         match self {
             Self::CornerX(n) => Some(mm(corners.get(n)?.at.x)),
             Self::CornerY(n) => Some(mm(corners.get(n)?.at.y)),
+            Self::Round(n) => {
+                let sharp = n < corners.len() && edge_curve::can_round(corners, n);
+                sharp.then(|| mm(0.0))
+            }
+            Self::RoundAll => {
+                let radius = edge_curve::common_radius(corners).ok()?;
+                Some(radius.map(mm).unwrap_or_default())
+            }
+            Self::Radius(n) => edge_curve::radius(corners, n).map(mm),
+            Self::Diameter => edge_curve::as_circle(corners).map(|(_, r)| mm(r * 2.0)),
         }
     }
 
@@ -255,6 +334,15 @@ impl EdgeField {
         let after = match self {
             Self::CornerX(n) => with_corner_at(&corners, n, Pt::new(v, at(n)?.y))?,
             Self::CornerY(n) => with_corner_at(&corners, n, Pt::new(at(n)?.x, v))?,
+            // No arc turns inside out.
+            _ if v < 0.0 => return Ok(false),
+            Self::Round(n) => edge_curve::with_corner_rounded(&corners, n, v)?,
+            Self::RoundAll => edge_curve::with_all_rounded(&corners, v)?,
+            Self::Radius(n) => edge_curve::with_radius(&corners, n, v)?,
+            Self::Diameter => {
+                let (centre, _) = edge_curve::as_circle(&corners).ok_or(EdgeRefused::Missing)?;
+                circle(centre, v / 2.0)
+            }
         };
         board.set_edge(edge, after)
     }

@@ -70,6 +70,7 @@ impl SheetView {
             .page_index
             .min(self.drawing.pages.len().saturating_sub(1));
         self.menus.close_page();
+        self.pcb.pick_edge_part(None);
         let ids: HashSet<Uuid> = self
             .drawing
             .pages

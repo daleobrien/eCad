@@ -5,107 +5,124 @@
 use super::{
     arc_line, circle_line, is_footprint, open_polygon, pts_of, Frame, Notes, ARC_TOLERANCE,
 };
-use crate::board_edge::WITHIN;
-use crate::geometry::polygon_contains;
+use crate::board_edge::{flat, Corner};
+use crate::edge_curve::bend_through;
+use crate::edge_edit::circle;
+use crate::edge_join::{join_all, Edge, Piece, SLIP};
 use crate::geometry::Pt;
 use crate::kicad::footprint::xy;
 use crate::kicad::footprint_graphics::arc_points;
 use crate::kicad::SExpr;
 
-/// How near two ends must be to join, millimetres.
-const JOIN: f64 = 0.01;
-/// How near, once nothing else joins: a gap this small in a board's edge
-/// is a slip in drawing it, not an opening, millimetres.
-const SLIP: f64 = 0.1;
-
 pub(crate) struct Outline {
-    /// Anticlockwise, the first corner not repeated.
-    pub outline: Vec<Pt>,
-    pub cutouts: Vec<Vec<Pt>>,
+    /// Anticlockwise, with its arcs.
+    pub outline: Vec<Corner>,
+    pub cutouts: Vec<Vec<Corner>>,
 }
 
 /// The outline and cut-outs; `None` when `Edge.Cuts` closes no loop.
-///
-/// A curve's straight sides cut inside it, so a round hole's copper would be
-/// let as much too near: the cut-outs are read again, as near as eCad's own.
 pub(crate) fn read(root: &SExpr, notes: &mut Notes) -> Option<Outline> {
-    let mut loops = loops(root, ARC_TOLERANCE, notes);
-    let largest = largest(&loops)?;
-    let mut outline = loops.swap_remove(largest);
-    if area(&outline) < 0.0 {
-        outline.reverse();
+    let mut pieces = Vec::new();
+    for item in root.items() {
+        if is_footprint(item) {
+            let frame = Frame::of(item);
+            pieces.extend(item.items().iter().filter_map(|child| piece(child, frame)));
+        } else {
+            pieces.extend(piece(item, Frame::BOARD));
+        }
     }
-    let mut finer = self::loops(root, WITHIN, &mut Notes::default());
-    if let Some(largest) = self::largest(&finer) {
-        finer.swap_remove(largest);
+    let joined = join_all(pieces);
+    if joined.slips > 0 {
+        notes.line(format!(
+            "{} loops of Edge.Cuts had a gap of up to {SLIP} mm; they were closed.",
+            joined.slips
+        ));
     }
-    let all = finer.len();
-    finer.retain(|hole| hole.iter().all(|p| polygon_contains(&outline, *p)));
-    let outside = all - finer.len();
+    if joined.loose > 0 {
+        notes.line(format!(
+            "{} pieces of Edge.Cuts don't close a loop; they were left out.",
+            joined.loose
+        ));
+    }
+    let (edge, outside) = Edge::of(joined.loops)?;
     if outside > 0 {
         notes.line(format!(
             "{outside} loops of Edge.Cuts outside the board's outline were left out."
         ));
     }
     Some(Outline {
-        outline,
-        cutouts: finer,
+        outline: edge.outline,
+        cutouts: edge.cutouts,
     })
 }
 
-/// Which of `loops` covers the most.
-fn largest(loops: &[Vec<Pt>]) -> Option<usize> {
-    (0..loops.len()).max_by(|&a, &b| area(&loops[a]).abs().total_cmp(&area(&loops[b]).abs()))
+/// One `Edge.Cuts` drawing, placed by `frame`, its arcs as arcs.
+fn piece(item: &SExpr, frame: Frame) -> Option<Piece> {
+    if item.child("layer").and_then(|l| l.atom(1)) != Some("Edge.Cuts") {
+        return None;
+    }
+    let sharp = |points: Vec<Pt>| points.into_iter().map(Corner::sharp).collect::<Vec<_>>();
+    let placed = |mut corners: Vec<Corner>| {
+        corners.iter_mut().for_each(|c| c.at = frame.place(c.at));
+        corners
+    };
+    let kind = item.head()?.split_once('_').map(|(_, kind)| kind)?;
+    match kind {
+        "arc" => Some(arc_piece(arc_points(item)?)).map(|piece| match piece {
+            Piece::Open(run) => Piece::Open(placed(run)),
+            Piece::Closed(ring) => Piece::Closed(placed(ring)),
+        }),
+        "circle" => {
+            let centre = xy(item.child("center"))?;
+            let radius = centre.distance(xy(item.child("end"))?);
+            (radius > 0.0).then(|| Piece::Closed(placed(circle(centre, radius))))
+        }
+        "poly" => {
+            let ring = corners_in(item.child("pts")?);
+            (!ring.is_empty()).then(|| Piece::Closed(placed(ring)))
+        }
+        _ => Some(match shape_points(item, frame, ARC_TOLERANCE)? {
+            Shape::Open(points) => Piece::Open(sharp(points)),
+            Shape::Closed(points) => Piece::Closed(sharp(points)),
+        }),
+    }
 }
 
-/// The loops `Edge.Cuts` closes, its curves in straight sides `within` of them.
-fn loops(root: &SExpr, within: f64, notes: &mut Notes) -> Vec<Vec<Pt>> {
-    let mut open: Vec<Vec<Pt>> = Vec::new();
-    let mut closed: Vec<Vec<Pt>> = Vec::new();
-    for item in root.items() {
-        if is_footprint(item) {
-            let frame = Frame::of(item);
-            for child in item.items() {
-                shape(child, frame, within, &mut open, &mut closed);
+/// The arc through three points, or a circle when it ends where it starts.
+fn arc_piece([a, m, b]: [Pt; 3]) -> Piece {
+    if a.distance(b) < 1e-6 {
+        return Piece::Closed(circle((a + m) * 0.5, a.distance(m) / 2.0));
+    }
+    let bend = bend_through(a, m, b);
+    Piece::Open(vec![Corner { at: a, bend }, Corner::sharp(b)])
+}
+
+/// The ring of a `(pts …)` list: its `xy` corners, and `arc`s along the way.
+fn corners_in(pts: &SExpr) -> Vec<Corner> {
+    let mut out: Vec<Corner> = Vec::new();
+    for item in pts.items().iter().skip(1) {
+        let run = match item.head() {
+            Some("xy") => xy(Some(item)).map(|p| vec![Corner::sharp(p)]),
+            Some("arc") => arc_points(item).map(|[a, m, b]| {
+                let bend = bend_through(a, m, b);
+                vec![Corner { at: a, bend }, Corner::sharp(b)]
+            }),
+            _ => None,
+        };
+        for corner in run.into_iter().flatten() {
+            match out.last_mut() {
+                Some(last) if last.at.distance(corner.at) < 1e-9 => last.bend = corner.bend,
+                _ => out.push(corner),
             }
-        } else {
-            shape(item, Frame::BOARD, within, &mut open, &mut closed);
         }
     }
-    let open = join(open, JOIN, &mut closed);
-    let exact = closed.len();
-    let loose = join(open, SLIP, &mut closed).len();
-    if closed.len() > exact {
-        notes.line(format!(
-            "{} loops of Edge.Cuts had a gap of up to {SLIP} mm; they were closed.",
-            closed.len() - exact
-        ));
+    if out.len() > 1 && out[0].at.distance(out[out.len() - 1].at) < 1e-9 {
+        out.pop();
     }
-    if loose > 0 {
-        notes.line(format!(
-            "{loose} pieces of Edge.Cuts don't close a loop; they were left out."
-        ));
+    if flat(&out).len() < 3 {
+        out.clear();
     }
-    closed
-}
-
-/// One `Edge.Cuts` drawing, placed by `frame`: as an open run of points, or
-/// a closed loop.
-fn shape(
-    item: &SExpr,
-    frame: Frame,
-    within: f64,
-    open: &mut Vec<Vec<Pt>>,
-    closed: &mut Vec<Vec<Pt>>,
-) {
-    if item.child("layer").and_then(|l| l.atom(1)) != Some("Edge.Cuts") {
-        return;
-    }
-    match shape_points(item, frame, within) {
-        Some(Shape::Open(points)) => open.push(points),
-        Some(Shape::Closed(points)) => closed.push(points),
-        None => {}
-    }
+    out
 }
 
 /// A drawing's points: a line, arc or curve is open, a circle, rectangle
@@ -173,82 +190,10 @@ pub(crate) fn shape_points(item: &SExpr, frame: Frame, within: f64) -> Option<Sh
     }
 }
 
-/// Join open runs end to end where they're nearer than `reach`, the
-/// nearest first, putting each loop they close into `closed`. Returns the
-/// runs left that close nothing, joined as far as they go.
-fn join(mut open: Vec<Vec<Pt>>, reach: f64, closed: &mut Vec<Vec<Pt>>) -> Vec<Vec<Pt>> {
-    let mut loose = Vec::new();
-    while let Some(mut chain) = open.pop() {
-        let mut turned = false;
-        loop {
-            let (start, end) = (chain[0], chain[chain.len() - 1]);
-            if chain.len() > 2 && start.distance(end) < reach {
-                chain.pop();
-                closed.push(chain);
-                break;
-            }
-            let gap = |run: &[Pt]| {
-                let far = run[run.len() - 1].distance(end);
-                run[0].distance(end).min(far)
-            };
-            let next = (0..open.len())
-                .filter(|&i| gap(&open[i]) < reach)
-                .min_by(|&a, &b| gap(&open[a]).total_cmp(&gap(&open[b])));
-            match next {
-                Some(i) => {
-                    let mut run = open.swap_remove(i);
-                    if run[run.len() - 1].distance(end) < run[0].distance(end) {
-                        run.reverse();
-                    }
-                    let same = usize::from(run[0].distance(end) < JOIN);
-                    chain.extend(run.into_iter().skip(same));
-                }
-                None if !turned => {
-                    chain.reverse();
-                    turned = true;
-                }
-                None => {
-                    loose.push(chain);
-                    break;
-                }
-            }
-        }
-    }
-    loose
-}
-
-/// The signed area, anticlockwise positive.
-fn area(points: &[Pt]) -> f64 {
-    let n = points.len();
-    (0..n)
-        .map(|i| {
-            let (a, b) = (points[i], points[(i + 1) % n]);
-            a.x * b.y - b.x * a.y
-        })
-        .sum::<f64>()
-        / 2.0
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn runs_in_any_order_and_direction_join_into_a_loop() {
-        let p = |x, y| Pt::new(x, y);
-        let open = vec![
-            vec![p(0.0, 0.0), p(10.0, 0.0)],
-            vec![p(10.0, 5.0), p(0.0, 5.0)],
-            vec![p(0.0, 0.0), p(0.0, 5.0)],
-            vec![p(10.0, 0.0), p(10.0, 5.0)],
-            vec![p(20.0, 0.0), p(30.0, 0.0)],
-        ];
-        let mut closed = Vec::new();
-        assert_eq!(join(open, JOIN, &mut closed).len(), 1);
-        assert_eq!(closed.len(), 1);
-        assert_eq!(closed[0].len(), 4);
-        assert!((area(&closed[0]).abs() - 50.0).abs() < 1e-9);
-    }
+    use crate::edge_curve::{area, as_circle};
 
     #[test]
     fn a_slip_in_the_edge_is_closed_and_an_opening_isnt() {
@@ -273,13 +218,9 @@ mod tests {
         let slip = edge(0.02);
         assert!((area(&slip.outline) - 2000.0).abs() < 1.0);
         assert_eq!(slip.cutouts.len(), 1);
-        // Its sides cut no further inside the circle than eCad's own curves.
-        let hole = &slip.cutouts[0];
-        let middle = hole.iter().fold(Pt::ORIGIN, |sum, p| sum + *p) * (1.0 / hole.len() as f64);
-        for i in 0..hole.len() {
-            let side = (hole[i] + hole[(i + 1) % hole.len()]) * 0.5;
-            assert!(1.0 - side.distance(middle) <= WITHIN + 1e-9);
-        }
+        // The circle's still one.
+        let (centre, radius) = as_circle(&slip.cutouts[0]).unwrap();
+        assert!(centre.length() > 1.0 && (radius - 1.0).abs() < 1e-9);
         // With no way to tell what's missing, the slot is all there is.
         assert!(area(&edge(1.0).outline) < 4.0);
     }

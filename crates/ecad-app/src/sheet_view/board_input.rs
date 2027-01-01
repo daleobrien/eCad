@@ -6,7 +6,8 @@
 use super::click_through::BoardPick;
 use super::*;
 use ecad_core::board_text::BoardTextField;
-use ecad_core::edge_edit::{self, EdgeId, EdgeRefused};
+use ecad_core::edge_curve;
+use ecad_core::edge_edit::{self, EdgeId, EdgePart, EdgeRefused};
 use ecad_core::Corner;
 
 /// A press on the board, as each part of `board_mouse_down` looks at it.
@@ -27,6 +28,8 @@ struct BoardPress {
     piece: Option<TrackPiece>,
     /// The board's outline, or a hole's, picked before the press.
     edge_was: Option<EdgeId>,
+    /// The corner or side of it picked.
+    part_was: Option<EdgePart>,
 }
 
 impl SheetView {
@@ -110,6 +113,7 @@ impl SheetView {
         // A footprint clicked through to is the one held, whatever's over it.
         let held = matches!(picked, Some(BoardPick::Item(id))
             if self.board_placements_at(bp).contains(&id));
+        let part_was = self.pcb.edge_part();
         let edge_was = self.pcb.press(bp, next);
         self.routing.unpick_connections();
         self.schematic.clear();
@@ -123,6 +127,7 @@ impl SheetView {
             held,
             piece,
             edge_was,
+            part_was,
         }
     }
 
@@ -175,7 +180,7 @@ impl SheetView {
             .and_then(|edge| Some((edge, self.edge_corner_at(edge, press.bp)?)));
         if let Some((edge, index)) = corner {
             self.pcb.select_edge(edge);
-            self.pcb.pick_edge_corner(Some(index));
+            self.pcb.pick_edge_part(Some(EdgePart::Corner(index)));
             self.panels.show_properties();
             self.pcb.begin_drag(BoardDrag::Corner {
                 edge,
@@ -191,6 +196,7 @@ impl SheetView {
             .and_then(|edge| Some((edge, self.edge_middle_at(edge, press.bp)?)));
         if let Some((edge, side)) = middle {
             self.pcb.select_edge(edge);
+            self.pick_side(press, side);
             self.pcb.begin_drag(BoardDrag::EdgeMiddle {
                 edge,
                 side,
@@ -341,10 +347,29 @@ impl SheetView {
         false
     }
 
-    /// The board's edge picks its outline, and a hole's the hole.
+    /// Pick side `side` of the edge picked. One just picked stays: it takes
+    /// another click to go on to what's under it.
+    fn pick_side(&mut self, press: &BoardPress, side: usize) {
+        let part = Some(EdgePart::Side(side));
+        self.pcb.pick_edge_part(part);
+        if press.part_was != part {
+            self.pcb.press_picked();
+        }
+    }
+
+    /// The board's edge picks its outline, and a hole's the hole. Picked
+    /// already, it's the side pressed.
     fn press_edge(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
         if let Some(edge) = self.board_edge_at(press.bp) {
             self.pcb.select_edge(edge);
+            let side = press
+                .edge_was
+                .filter(|was| *was == edge)
+                .and_then(|_| self.board_ref()?.edge(edge))
+                .and_then(|corners| edge_edit::side_at(&corners, press.bp));
+            if let Some(side) = side {
+                self.pick_side(press, side);
+            }
             self.panels.show_properties();
             self.pcb.end_drag();
             cx.notify();
@@ -451,13 +476,39 @@ impl SheetView {
                 side,
                 grab,
                 pitch,
+            } if self.edge_side_bends(edge, side) => {
+                let bent = self.dragged_far(grab, bp)
+                    && self.bend_side(edge, side, bp.snapped(pitch), false, cx);
+                if bent {
+                    self.pcb.press_picked();
+                    self.pcb.begin_drag(BoardDrag::EdgeBend {
+                        edge,
+                        side,
+                        recorded: true,
+                        pitch,
+                    });
+                }
+            }
+            BoardDrag::EdgeBend {
+                edge,
+                side,
+                recorded,
+                pitch,
+            } => {
+                self.bend_side(edge, side, bp.snapped(pitch), recorded, cx);
+            }
+            BoardDrag::EdgeMiddle {
+                edge,
+                side,
+                grab,
+                pitch,
             } => {
                 let added = self.dragged_far(grab, bp)
                     && self.drag_edge(edge, false, cx, |corners| {
                         edge_edit::with_corner_added(corners, side, bp.snapped(pitch))
                     });
                 if added {
-                    self.pcb.pick_edge_corner(Some(side + 1));
+                    self.pcb.pick_edge_part(Some(EdgePart::Corner(side + 1)));
                     self.panels.show_properties();
                     self.pcb.press_picked();
                     self.pcb.begin_drag(BoardDrag::Corner {
@@ -541,6 +592,26 @@ impl SheetView {
             self.pcb.moved_by(delta, pitch);
             cx.notify();
         }
+    }
+
+    /// Whether side `side` of `edge` is an arc.
+    fn edge_side_bends(&self, edge: EdgeId, side: usize) -> bool {
+        let corners = self.board_ref().and_then(|board| board.edge(edge));
+        corners.is_some_and(|corners| edge_curve::radius(&corners, side).is_some())
+    }
+
+    /// Bend side `side` of `edge` out as far as `to`, as a drag goes on.
+    fn bend_side(
+        &mut self,
+        edge: EdgeId,
+        side: usize,
+        to: Pt,
+        recorded: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.drag_edge(edge, recorded, cx, |corners| {
+            edge_curve::with_side_through(corners, side, to)
+        })
     }
 
     /// Change `edge` by `change` as a drag goes on. Where that would make it

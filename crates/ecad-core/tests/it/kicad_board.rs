@@ -235,9 +235,13 @@ fn an_arc_outline_with_cut_outs_in_and_out_of_footprints() {
     }
     assert!(x0.abs() < 1e-9 && y0.abs() < 1e-9, "{x0} {y0}");
     assert!(
-        (x1 - 25.0).abs() < 1e-6 && (y1 - 10.0).abs() < 1e-6,
+        (x1 - 25.0).abs() < 0.011 && (y1 - 10.0).abs() < 1e-6,
         "{x1} {y1}"
     );
+    // The arc's one still: four corners, and it cuts as an arc.
+    let bends: Vec<f64> = b.corners().iter().map(|c| c.bend).collect();
+    assert!(bends.len() < 6, "{bends:?}");
+    assert!(bends.iter().any(|bend| *bend > 0.4), "{bends:?}");
     // The arc's corners are on its circle, round (20, 5) with radius 5.
     for p in b.outline.iter().filter(|p| p.x > 20.0 + 1e-9) {
         assert!((p.distance(Pt::new(20.0, 5.0)) - 5.0).abs() < 1e-6);

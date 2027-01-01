@@ -72,9 +72,10 @@ impl SheetView {
             | BoardDrag::Edge { recorded, .. } => !recorded,
             BoardDrag::Band { origin, current } => origin.distance(current) < 1e-6,
             BoardDrag::Nudge { grab, at, .. } => !self.dragged_far(grab, at),
-            BoardDrag::Turn { .. } | BoardDrag::Corner { .. } | BoardDrag::PourCorner { .. } => {
-                false
-            }
+            BoardDrag::Turn { .. }
+            | BoardDrag::EdgeBend { .. }
+            | BoardDrag::Corner { .. }
+            | BoardDrag::PourCorner { .. } => false,
         }
     }
 

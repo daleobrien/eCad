@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
-use ecad_core::edge_edit::EdgeId;
+use ecad_core::edge_edit::{EdgeId, EdgePart};
 use ecad_core::layer_view::default_hidden;
 use ecad_core::net_highlight::PadRef;
 use ecad_core::track_edit::{move_corner, slide_piece};
@@ -46,8 +46,8 @@ pub(crate) struct BoardView {
     /// The board's outline, or a hole's, is picked (its corners can be
     /// dragged), or has the pointer over it.
     edge: Option<EdgeId>,
-    /// The corner of it picked.
-    edge_corner: Option<usize>,
+    /// The corner or side of it picked.
+    edge_part: Option<EdgePart>,
     edge_hover: Option<EdgeId>,
     /// The board is shown as seen from below.
     from_below: bool,
@@ -85,7 +85,7 @@ impl BoardView {
             last_press: None,
             hover: None,
             edge: None,
-            edge_corner: None,
+            edge_part: None,
             edge_hover: None,
             from_below: false,
             pad: None,
@@ -252,20 +252,20 @@ impl BoardView {
         self.edge
     }
 
-    /// The corner picked of the edge picked.
-    pub(crate) fn edge_corner(&self) -> Option<usize> {
-        self.edge_corner.filter(|_| self.edge.is_some())
+    /// The corner or side picked of the edge picked.
+    pub(crate) fn edge_part(&self) -> Option<EdgePart> {
+        self.edge_part.filter(|_| self.edge.is_some())
     }
 
-    /// Pick corner `index` of the edge picked, or none.
-    pub(crate) fn pick_edge_corner(&mut self, index: Option<usize>) {
-        self.edge_corner = index;
+    /// Pick `part` of the edge picked, or none.
+    pub(crate) fn pick_edge_part(&mut self, part: Option<EdgePart>) {
+        self.edge_part = part;
     }
 
     /// Pick `edge`, and nothing else.
     pub(crate) fn select_edge(&mut self, edge: EdgeId) {
         self.edge = Some(edge);
-        self.edge_corner = None;
+        self.edge_part = None;
         self.deselect();
         self.unpick_areas();
     }
@@ -411,6 +411,7 @@ impl BoardView {
             | BoardDrag::Turn { recorded, .. }
             | BoardDrag::Corner { recorded, .. }
             | BoardDrag::Edge { recorded, .. }
+            | BoardDrag::EdgeBend { recorded, .. }
             | BoardDrag::AreaMove { recorded, .. }
             | BoardDrag::TrackPiece { recorded, .. }
             | BoardDrag::TrackCorner { recorded, .. }

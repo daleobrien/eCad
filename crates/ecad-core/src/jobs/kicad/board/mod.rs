@@ -29,7 +29,7 @@ use anyhow::{bail, Result};
 use super::footprint::{atoms, xy};
 use super::{parse, SExpr};
 use crate::board::{Board, CopperLayer, Footprint, LAYER_COUNTS};
-use crate::board_edge::Cutout;
+use crate::board_edge::{Corner, Cutout};
 use crate::geometry::{Pt, Rect};
 use crate::model::Drawing;
 use crate::pour::Fill;
@@ -111,8 +111,8 @@ pub fn import_board(text: &str, name: &str) -> Result<BoardImport> {
 
     match outline::read(&root, &mut notes) {
         Some(edges) => {
-            board.outline = edges.outline;
-            board.cutouts = edges.cutouts.into_iter().map(Cutout::new).collect();
+            board.set_corners(edges.outline);
+            board.cutouts = edges.cutouts.into_iter().map(Cutout::of).collect();
         }
         None => {
             notes.line("The board has no closed outline on Edge.Cuts; it came in as a rectangle round everything, 1 mm out.".to_string());
@@ -179,9 +179,13 @@ fn is_legacy(root: &SExpr) -> bool {
 /// Move everything on the board by `d`.
 fn move_board(board: &mut Board, parts: &mut [placed::PlacedPart], d: Pt) {
     let shift = |points: &mut Vec<Pt>| points.iter_mut().for_each(|p| *p = round(*p + d));
-    shift(&mut board.outline);
+    let shifted = |mut corners: Vec<Corner>| {
+        corners.iter_mut().for_each(|c| c.at = round(c.at + d));
+        corners
+    };
+    board.set_corners(shifted(board.corners()));
     for cutout in &mut board.cutouts {
-        shift(&mut cutout.outline);
+        cutout.set_corners(shifted(cutout.corners()));
     }
     for keepout in &mut board.keepouts {
         shift(&mut keepout.outline);

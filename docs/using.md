@@ -1596,7 +1596,14 @@ the same control: a grey strip with the chosen option raised in white.
   to drag, with a faint dot in the middle of each side: drag that to make a
   corner there. Click a corner to pick it, and its card has its place, **X** and
   **Y**, to type; **Delete** takes it away, down to three. The **Corners** card
-  lists them all. The same goes for a cut-out. A change that would make the edge
+  lists them all.
+  Click a side of the picked edge to pick it: its card makes it **Straight** or an
+  **Arc**, with its **Radius**, and the dot in an arc's middle bends it. **Round**, on
+  a corner's card, puts an arc there that meets both sides smoothly, and on the
+  edge's own card does every corner (0 makes them sharp). The Gerbers cut arcs as
+  arcs, and a KiCad board's come in as arcs. Changing the board's width or height
+  keeps rounded corners as round as they were. The same goes for a cut-out; one
+  that's a circle has its **Diameter** to type. A change that would make the edge
   cross itself isn't made, and the bar along the bottom says where it would.
 - **Cut-outs** are holes cut in the board. **Edit ▸ Draw Cut-out** draws one:
   click its corners as for a pour, or press and drag from the middle for a round

@@ -101,6 +101,13 @@ impl Cutout {
         }
     }
 
+    /// A hole round `corners`, with its curves.
+    pub fn of(corners: Vec<Corner>) -> Self {
+        let mut cutout = Self::new(Vec::new());
+        cutout.set_corners(corners);
+        cutout
+    }
+
     /// Whether it has an inside.
     pub fn is_area(&self) -> bool {
         self.outline.len() >= 3
@@ -228,10 +235,15 @@ fn corners_of(outline: &[Pt], shape: &[Corner]) -> Vec<Corner> {
 pub(crate) fn flat(corners: &[Corner]) -> Vec<Pt> {
     let mut out = Vec::new();
     for (i, corner) in corners.iter().enumerate() {
-        out.push(corner.at);
-        let Some(arc) = Bow::of(*corner, corners[(i + 1) % corners.len()].at) else {
-            continue;
-        };
+        out.extend(flat_side(*corner, corners[(i + 1) % corners.len()].at));
+    }
+    out
+}
+
+/// The side from `corner` to `end` in straight sides, without `end`.
+pub(crate) fn flat_side(corner: Corner, end: Pt) -> Vec<Pt> {
+    let mut out = vec![corner.at];
+    if let Some(arc) = Bow::of(corner, end) {
         let step = 2.0 * (1.0 - (WITHIN / arc.radius).min(1.0)).acos();
         // A hair less, so a count that comes out whole isn't one more or
         // less on another machine.
@@ -266,12 +278,12 @@ fn path(corners: &[Corner]) -> Option<ArcPath> {
 
 /// A side that's an arc.
 pub(crate) struct Bow {
-    centre: Pt,
-    radius: f64,
+    pub(crate) centre: Pt,
+    pub(crate) radius: f64,
     /// Where it starts, radians anticlockwise from +x, and how far it turns,
     /// less than 0 clockwise.
     from: f64,
-    sweep: f64,
+    pub(crate) sweep: f64,
 }
 
 impl Bow {

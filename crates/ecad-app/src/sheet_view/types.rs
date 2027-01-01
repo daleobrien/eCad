@@ -117,11 +117,19 @@ pub(crate) enum BoardDrag {
         pitch: f64,
     },
     /// Dragging the handle in the middle of side `side`, pressed at `grab`:
-    /// once it's moved there's a corner there, and it's that.
+    /// once it's moved there's a corner there, and it's that, or an arc
+    /// bends.
     EdgeMiddle {
         edge: EdgeId,
         side: usize,
         grab: Pt,
+        pitch: f64,
+    },
+    /// Bending side `side`, an arc, by the handle in its middle.
+    EdgeBend {
+        edge: EdgeId,
+        side: usize,
+        recorded: bool,
         pitch: f64,
     },
     /// Moving the whole of a hole, `applied` so far from where it was

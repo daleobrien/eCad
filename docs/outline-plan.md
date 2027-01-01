@@ -2,7 +2,7 @@
 
 A board's shape done properly: holes cut in it, corners added and taken
 away, curved edges, and a shape brought in from a mechanical drawing (DXF).
-O1 to O4 are done; what each step did is in the progress log.
+O1 to O5 are done; what each step did is in the progress log.
 
 ## What was wrong before it
 
@@ -127,14 +127,14 @@ Adding, moving and deleting go in core, as the server will use them (O7).
 
 ### O5: curves
 
-- [ ] In the Edge card, a picked side is **Straight** or **Arc**, with its
+- [x] In the Edge card, a picked side is **Straight** or **Arc**, with its
   radius. An arc's middle handle bends it instead of adding a corner.
-- [ ] **Round** on a picked corner takes a radius; on the whole edge it rounds
+- [x] **Round** on a picked corner takes a radius; on the whole edge it rounds
   every corner. It makes an arc that meets both sides smoothly.
-- [ ] True arcs in the edge Gerber. An arc over half a turn is cut in two, as
+- [x] True arcs in the edge Gerber. An arc over half a turn is cut in two, as
   `ArcPath::arc` does now.
-- [ ] KiCad import keeps arcs as arcs.
-- [ ] Changing width or height keeps rounded corners round: a plain or rounded
+- [x] KiCad import keeps arcs as arcs.
+- [x] Changing width or height keeps rounded corners round: a plain or rounded
   rectangle moves its sides, and isn't stretched.
 
 **Gate:** importing arcs at 0.01 mm gives more, shorter sides than 0.05 mm.

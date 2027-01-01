@@ -351,3 +351,13 @@ Entries up to 2026-12-19 are in
 - New cards for the edge picked (`edge_card.rs`): **Board edge** or **Cut-out** with its size, **Corner n** with its place to type (`edge_edit::EdgeField`), and **Corners**, the track's list shared (`corner_list`), which stops at 200.
 - All of it goes through `Board::set_edge`, so a loop can't be made to cross itself or have too few corners, and the bar along the bottom says why.
 - No new saved field. Tests: `edge_edit.rs`, `input_tests.rs`. Seen in the app: a corner pulled out of the macro pad's bottom side, and its cards.
+
+### 2027-01-01 — Curved edges (O5)
+
+- A side of the board's edge or a cut-out can be picked, made **Straight** or an **Arc** with a radius, and an arc bent by the handle in its middle. **Round** puts an arc on a corner, or on every corner from the edge's own card, and a round hole has its **Diameter** to type. In core: `edge_curve` (`with_side_bent`, `with_radius`, `with_corner_rounded`, `with_all_rounded`), `edge_edit::EdgePart`, and new `EdgeField`s.
+- Changing the board's width or height moves its sides and keeps rounded corners as round as they were (`edge_curve::resized`).
+- KiCad import keeps arcs as arcs, so the edge Gerber cuts them as arcs. Joining pieces into loops is now `edge_join`, for the DXF too. An outline is within 0.01 mm of its curves, from 0.05 mm.
+- `quick`, `route` and `improve` at 150 steps: the same copper on 42 of 54 runs, the rest all boards with curved edges or holes. Open 4,873 → 4,875, no rules broken, length 27.00 → 26.99 m.
+- Time of Route on the curviest boards, before and after in turn, on a shared M3 Pro, so only to be read as a pair. Of six at 150 steps: `ghoul` (328 arcs) 18% faster, `LAEMP-Prism` and `reflow-hot-plate` the same. The other three, repeated at full length: `Little_Big_Scroll` 2% faster, `Pi5_M2_Hat` 3% slower, and `trackball` 10 to 12% slower, 0.02 s. At 150 steps the last two were 7 and 8% slower, as most of what's added is once a run, not in the search.
+- So the plan's limit of 5% is passed by one board, by 0.02 s. No coarser edge was made for routing: its straight sides would cut inside a round hole and let copper too near, which O2 had just put right.
+- No new saved field. Tests: `edge_curve.rs`, `edge_join.rs`, `edge_edit.rs`, `kicad_board.rs`, `input_tests.rs`. Seen in the app: the macro pad's corners all rounded, and its bottom side made an arc and bent by its handle.

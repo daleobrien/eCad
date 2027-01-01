@@ -5,6 +5,7 @@
 use super::click_through::BoardPick;
 use super::*;
 use ecad_core::board_shape::ring_sides;
+use ecad_core::edge_curve;
 use ecad_core::edge_edit::{self, EdgeId};
 
 impl SheetView {
@@ -55,25 +56,13 @@ impl SheetView {
             return false;
         };
         let b = board.outline_bounds();
-        let nw = w.unwrap_or(b.w);
-        let nh = h.unwrap_or(b.h);
-        if (nw - b.w).abs() < 1e-9 && (nh - b.h).abs() < 1e-9 {
+        let (w, h) = (w.unwrap_or(b.w), h.unwrap_or(b.h));
+        if (w - b.w).abs() < 1e-9 && (h - b.h).abs() < 1e-9 {
             return false;
         }
-        if board.is_rectangle() {
-            board.outline =
-                ecad_core::Board::rectangle(ecad_core::Size::new(nw, nh), Pt::new(b.x, b.y));
-        } else {
-            let sx = nw / b.w.max(1e-9);
-            let sy = nh / b.h.max(1e-9);
-            for p in &mut board.outline {
-                p.x = b.x + (p.x - b.x) * sx;
-                p.y = b.y + (p.y - b.y) * sy;
-            }
-        }
-        // Its curves were the old outline's: they stay as straight sides.
-        board.shape.clear();
-        true
+        let changed = edge_curve::resized(&board.corners(), w, h)
+            .and_then(|corners| board.set_edge(EdgeId::Outline, corners));
+        self.said_if_refused(changed)
     }
 
     pub(crate) fn set_placement_side(&mut self, id: Uuid, bottom: bool, cx: &mut Context<Self>) {

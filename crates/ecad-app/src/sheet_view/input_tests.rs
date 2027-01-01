@@ -12,9 +12,9 @@ use std::time::Duration;
 use ecad_core::board_text::BoardText;
 use ecad_core::checks::Fix;
 use ecad_core::draft::{BoardDraft, DraftItem, PadKind};
-use ecad_core::edge_edit::{EdgeField, EdgeId};
+use ecad_core::edge_edit::{EdgeField, EdgeId, EdgePart};
 use ecad_core::model::LabelField;
-use ecad_core::{blocks, Cutout, Keepout, Track, Via, Zone};
+use ecad_core::{blocks, Corner, Cutout, Keepout, Track, Via, Zone};
 use gpui::{Entity, Keystroke, TestAppContext, VisualTestContext};
 
 use super::draft::DraftTool;
@@ -2451,13 +2451,13 @@ fn corners_are_added_by_a_sides_middle_and_deleted(cx: &mut TestAppContext) {
         assert_eq!(outline(view)[1], Pt::new(20.0, 5.0));
         assert_eq!(outline(view).len(), 5);
         assert_eq!(view.history.undo.len(), 1);
-        assert_eq!(view.pcb.edge_corner(), Some(1));
+        assert_eq!(view.pcb.edge_part(), Some(EdgePart::Corner(1)));
     });
     key(&view, cx, "delete");
     view.update(cx, |view, _| {
         assert_eq!(outline(view).len(), 4);
         assert_eq!(view.pcb.edge(), Some(EdgeId::Outline));
-        assert_eq!(view.pcb.edge_corner(), None);
+        assert_eq!(view.pcb.edge_part(), None);
         assert_eq!(view.history.undo.len(), 2);
     });
     // With no corner picked there's nothing of the outline to delete.
@@ -2466,13 +2466,15 @@ fn corners_are_added_by_a_sides_middle_and_deleted(cx: &mut TestAppContext) {
         // A click picks a corner; the last three stay.
         let at = view.update(cx, |view, _| outline(view)[0]);
         stroke(&view, cx, at, &[]);
-        view.update(cx, |view, _| assert_eq!(view.pcb.edge_corner(), Some(0)));
+        view.update(cx, |view, _| {
+            assert_eq!(view.pcb.edge_part(), Some(EdgePart::Corner(0)))
+        });
         key(&view, cx, "backspace");
         view.update(cx, |view, _| assert_eq!(outline(view).len(), left));
     }
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.edge_corner(), None);
+        assert_eq!(view.pcb.edge_part(), None);
         assert_eq!(view.pcb.edge(), Some(EdgeId::Outline));
     });
 }
@@ -2499,5 +2501,74 @@ fn a_corners_place_is_typed(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         assert!(view.message_bar.message().is_some());
         assert_eq!(view.history.undo.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn a_side_is_picked_bent_and_its_middle_drags_it(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    let at = Pt::new(12.0, 0.0);
+    stroke(&view, cx, at, &[]);
+    view.update(cx, |view, _| {
+        assert_eq!(view.pcb.edge_part(), None);
+    });
+    // Clicked there again, it's the side.
+    stroke(&view, cx, at, &[]);
+    view.update(cx, |view, cx| {
+        assert_eq!(view.pcb.edge_part(), Some(EdgePart::Side(0)));
+        let field = EdgeField::Radius(0);
+        let edge = EdgeId::Outline;
+        let bent = |corners: &[Corner]| ecad_core::edge_curve::with_side_bent(corners, 0, true);
+        assert!(view.change_edge(edge, cx, bent));
+        view.typing.begin(
+            EditTarget::Edge { edge, field },
+            TextEdit::new("25".to_string()),
+        );
+        view.commit_edit(cx);
+        // Less than half the side is too tight.
+        view.typing.begin(
+            EditTarget::Edge { edge, field },
+            TextEdit::new("19".to_string()),
+        );
+        view.commit_edit(cx);
+        let corners = view.board_ref().unwrap().corners();
+        assert_eq!(field.value(&corners).unwrap(), "25");
+        assert!(view.message_bar.message().is_some());
+        assert_eq!(view.history.undo.len(), 2);
+    });
+    // Half of 40 mm across with a radius of 25 dips 10.
+    let middle = Pt::new(20.0, -10.0);
+    stroke(
+        &view,
+        cx,
+        middle,
+        &[Pt::new(20.0, -8.0), Pt::new(23.0, -5.0)],
+    );
+    view.update(cx, |view, _| {
+        let corners = view.board_ref().unwrap().corners();
+        assert_eq!(corners.len(), 4);
+        assert!((corners[0].bend - 0.25).abs() < 1e-9);
+        assert_eq!(view.history.undo.len(), 3);
+        assert_eq!(view.pcb.edge_part(), Some(EdgePart::Side(0)));
+    });
+}
+
+#[gpui::test]
+fn rounded_corners_stay_round_when_the_board_is_resized(cx: &mut TestAppContext) {
+    let (view, cx) = bare(cx);
+    view.update(cx, |view, cx| {
+        let (edge, field) = (EdgeId::Outline, EdgeField::RoundAll);
+        view.typing.begin(
+            EditTarget::Edge { edge, field },
+            TextEdit::new("3".to_string()),
+        );
+        view.commit_edit(cx);
+        assert!(view.resize_board(Some(60.0), None));
+        let board = view.board_ref().unwrap();
+        assert_eq!(field.value(&board.corners()).unwrap(), "3");
+        assert!((board.outline_bounds().w - 60.0).abs() < 1e-6);
+        // No narrower than its two corners.
+        assert!(!view.resize_board(Some(5.0), None));
+        assert!(view.message_bar.message().is_some());
     });
 }

@@ -40,9 +40,10 @@ impl SheetView {
     /// to the pad the guide points at. If it finds none, its ghost comes on
     /// to show why.
     pub(crate) fn accept_topo(&mut self, cx: &mut Context<Self>) {
-        let (Some(&from), Some(cursor)) =
-            (self.tool.route_points().last(), self.tool.route_cursor())
-        else {
+        let (Some(&from), Some(cursor)) = (
+            self.hand.tool().route_points().last(),
+            self.hand.tool().route_cursor(),
+        ) else {
             return;
         };
         let Some(session) = self.routing.session() else {
@@ -84,16 +85,14 @@ impl SheetView {
         // With Push copper aside on, the clicked corners so far go on the
         // board the pushing way is planned on (so nothing is pushed into
         // them), and never move themselves.
-        let pending =
-            (self.routing.push_aside() && self.tool.route_points().len() >= 2).then(|| {
-                ecad_core::Track {
-                    id: session.track,
-                    ..ecad_core::Track::new(
-                        self.routing.layer(),
-                        session.width,
-                        self.tool.route_points().to_vec(),
-                    )
-                }
+        let pending = (self.routing.push_aside() && self.hand.tool().route_points().len() >= 2)
+            .then(|| ecad_core::Track {
+                id: session.track,
+                ..ecad_core::Track::new(
+                    self.routing.layer(),
+                    session.width,
+                    self.hand.tool().route_points().to_vec(),
+                )
             });
         let push = self.routing.push_aside();
         self.run_routing(
@@ -110,8 +109,8 @@ impl SheetView {
             },
             move |view, found, current, cx| {
                 if !current
-                    || !view.tool.is_route()
-                    || view.tool.route_points().last() != Some(&from)
+                    || !view.hand.tool().is_route()
+                    || view.hand.tool().route_points().last() != Some(&from)
                 {
                     return;
                 }
@@ -119,10 +118,10 @@ impl SheetView {
                     Ok(laying) => {
                         // The corners clicked so far stay as a track of
                         // their own.
-                        if view.tool.route_points().len() >= 2 {
+                        if view.hand.tool().route_points().len() >= 2 {
                             view.finish_route(cx);
                         } else {
-                            if let Some(line) = view.tool.route_mut() {
+                            if let Some(line) = view.hand.route_mut() {
                                 line.clear();
                             }
                             view.push_undo();
@@ -191,7 +190,8 @@ impl SheetView {
     /// with (too close, too narrow, off the board, in a keep-out), drawn by
     /// hand or laid by the router, as of the last check.
     pub(crate) fn faulty_routes(&self) -> Vec<Reroute> {
-        let (Some(report), Some(board)) = (self.last_report(), self.board_ref()) else {
+        let (Some(report), Some(board)) = (self.design_check.last_report(), self.board_ref())
+        else {
             return Vec::new();
         };
         let derived = self.derived();
@@ -206,7 +206,8 @@ impl SheetView {
     /// `routes`, every narrow track: those in a route that can't be laid
     /// again are widened instead.
     pub(crate) fn faulty_widenings(&self, routes: &[Reroute]) -> Vec<Fix> {
-        self.last_report()
+        self.design_check
+            .last_report()
             .map(|report| widenings(&report.open, routes))
             .unwrap_or_default()
     }

@@ -17,7 +17,7 @@ impl SheetView {
     ) -> Div {
         let spot = FieldSpot::with_inset(9.0);
         let text = edit.text().to_string();
-        let shown = edit_text(Some(edit), text.clone(), self.caret_on, &spot);
+        let shown = edit_text(Some(edit), text.clone(), self.typing.caret_on(), &spot);
         div()
             .relative()
             .flex_none()
@@ -49,7 +49,7 @@ impl SheetView {
                             click_text(edit, at, ev);
                         }
                     }
-                    this.caret_on = true;
+                    this.typing.show_caret();
                     cx.notify();
                 }),
             )

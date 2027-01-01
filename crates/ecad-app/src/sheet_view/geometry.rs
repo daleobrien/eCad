@@ -99,7 +99,7 @@ impl SheetView {
         let page = self.drawing.pages.get(self.page_index)?;
         let tolerance = (PICK_PIXELS / self.viewport.zoom.max(0.0001)) as f64;
         for part in page.parts.iter().rev() {
-            if !self.selection.contains(&part.id) || part.items.len() != 1 {
+            if !self.schematic.selection().contains(&part.id) || part.items.len() != 1 {
                 continue;
             }
             let item = &part.items[0];

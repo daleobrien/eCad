@@ -33,9 +33,9 @@ pub(crate) type ShoveCell = RefCell<Option<ShoveCache>>;
 impl SheetView {
     /// What a shove of the step to `to` would be worked out for.
     fn shove_key(&self, to: Pt) -> Option<ShoveKey> {
-        let last = *self.tool.route_points().last()?;
+        let last = *self.hand.tool().route_points().last()?;
         Some((
-            self.tool.route_points().len(),
+            self.hand.tool().route_points().len(),
             last,
             to,
             self.routing.layer(),
@@ -65,7 +65,7 @@ impl SheetView {
             &session.router,
             session.start,
             (self.routing.layer(), session.width, session.track),
-            (self.tool.route_points(), to),
+            (self.hand.tool().route_points(), to),
             &session.may,
         );
         *cell = Some(ShoveCache {
@@ -106,7 +106,7 @@ impl SheetView {
         let Some(session) = self.routing.session() else {
             return false;
         };
-        let mut points = self.tool.route_points().to_vec();
+        let mut points = self.hand.tool().route_points().to_vec();
         points.extend(way.iter().copied());
         points.dedup_by(|p, q| p.distance(*q) < 1e-9);
         let track = ecad_core::Track {
@@ -126,10 +126,10 @@ impl SheetView {
             return false;
         }
         let router = Arc::new(session.router.shoved(&shoved));
-        if let Some(line) = self.tool.route_mut() {
+        if let Some(line) = self.hand.route_mut() {
             line.points.extend(way);
         }
-        let pending = self.tool.route_points().len();
+        let pending = self.hand.tool().route_points().len();
         if let Some(session) = self.routing.session_mut() {
             session.pushed.push(Pushed {
                 pending,
@@ -143,13 +143,14 @@ impl SheetView {
     /// While routing, the copper a shove moves, as routes laid again: the
     /// step to the cursor's when it pushes, else the last click's.
     pub(crate) fn shove_ghosts(&self) -> Option<Vec<Reflowed>> {
-        if !self.tool.is_route() || self.tool.route_points().is_empty() {
+        if !self.hand.tool().is_route() || self.hand.tool().route_points().is_empty() {
             return None;
         }
         let board = self.board_ref()?;
         let session = self.routing.session()?;
         let key = self
-            .tool
+            .hand
+            .tool()
             .route_cursor()
             .and_then(|cursor| self.shove_key(cursor));
         let cell = session.shove.borrow();

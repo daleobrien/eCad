@@ -21,16 +21,14 @@ impl SheetView {
         }
         self.page_index = index;
         self.recall_page_view();
-        self.selection.clear();
-        self.hover = None;
-        self.editing = None;
-        self.drag = Drag::Idle;
-        if let Some(line) = self.tool.wire_mut() {
+        self.schematic.look_away();
+        self.typing.drop_edit();
+        if let Some(line) = self.hand.wire_mut() {
             line.clear();
         }
         self.pcb.look_away();
-        if self.tool.is_route() {
-            self.tool = Tool::Select;
+        if self.hand.tool().is_route() {
+            self.hand.put_down();
         }
         cx.notify();
     }
@@ -46,21 +44,16 @@ impl SheetView {
             self.remember_page_view();
             self.page_index = page;
         }
-        self.selection.clear();
-        if let Some(id) = part {
-            self.selection.insert(id);
-        }
-        self.hover = None;
-        self.editing = None;
-        self.drag = Drag::Idle;
-        self.put_down_wire();
+        self.schematic.look_at(part.into_iter().collect());
+        self.typing.drop_edit();
+        self.hand.put_down_wire();
         let (screen_x, screen_y) = self.sheet_area_centre();
         self.viewport.ox = screen_x - point.x as f32 * self.viewport.zoom;
         self.viewport.oy = screen_y - (self.viewport.sheet_h - point.y as f32) * self.viewport.zoom;
         self.viewport.fits = false;
         self.pcb.look_away();
-        if self.tool.is_route() {
-            self.tool = Tool::Select;
+        if self.hand.tool().is_route() {
+            self.hand.put_down();
         }
         cx.notify();
     }
@@ -68,13 +61,10 @@ impl SheetView {
     /// Open the find box, with the typing in it.
     pub(crate) fn start_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_typing(window, cx);
-        self.drag = Drag::Idle;
-        self.put_down_wire();
-        self.editing = Some(EditState {
-            target: EditTarget::Find,
-            buffer: TextEdit::default(),
-        });
-        self.caret_on = true;
+        self.schematic.end_drag();
+        self.hand.put_down_wire();
+        self.typing.begin(EditTarget::Find, TextEdit::default());
+        self.typing.show_caret();
         self.update_caret_blink(cx);
         cx.notify();
     }
@@ -92,14 +82,10 @@ impl SheetView {
     /// While the find box is being typed into: show what it matches as soon
     /// as it matches, keeping the box open.
     pub(crate) fn find_as_typed(&mut self) {
-        let Some(query) = self
-            .editing
-            .as_ref()
-            .filter(|edit| edit.target == EditTarget::Find)
-            .map(|edit| edit.buffer.text().to_string())
-        else {
+        let Some(text) = self.typing.text_of(EditTarget::Find) else {
             return;
         };
+        let query = text.text().to_string();
         if let Some((page, ids, point)) = self.find_hit(&query) {
             self.show_found(page, ids, point);
         }
@@ -112,7 +98,7 @@ impl SheetView {
         point: Pt,
         cx: &mut Context<Self>,
     ) {
-        self.editing = None;
+        self.typing.drop_edit();
         self.show_found(page, ids, point);
         cx.notify();
     }
@@ -124,10 +110,8 @@ impl SheetView {
             self.remember_page_view();
             self.page_index = page;
         }
-        self.selection = ids.into_iter().collect();
-        self.hover = None;
-        self.drag = Drag::Idle;
-        self.put_down_wire();
+        self.schematic.look_at(ids.into_iter().collect());
+        self.hand.put_down_wire();
         let (screen_x, screen_y) = self.sheet_area_centre();
         self.viewport.ox = screen_x - point.x as f32 * self.viewport.zoom;
         self.viewport.oy = screen_y - (self.viewport.sheet_h - point.y as f32) * self.viewport.zoom;
@@ -138,7 +122,7 @@ impl SheetView {
         match self.find_hit(query) {
             Some((page, ids, point)) => self.select_and_reveal(page, ids, point, cx),
             None => {
-                self.editing = None;
+                self.typing.drop_edit();
                 cx.notify();
             }
         }

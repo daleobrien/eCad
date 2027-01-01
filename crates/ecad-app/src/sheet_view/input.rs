@@ -11,14 +11,14 @@ impl SheetView {
             return true;
         }
         if x < ACTIVITY_BAR_WIDTH
-            || (self.left_shown() && x < ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH)
+            || (self.panels.left_shown() && x < ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH)
         {
             return true;
         }
-        if self.over_palette(x, y) || self.over_mini_toolbar(x, y) {
+        if self.panels.over_palette(x, y) || self.over_mini_toolbar(x, y) {
             return true;
         }
-        if self.show_right && x > self.viewport.width - INSPECTOR_WIDTH {
+        if self.panels.properties_shown() && x > self.viewport.width - INSPECTOR_WIDTH {
             return true;
         }
         false
@@ -30,22 +30,22 @@ impl SheetView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let clicked = self.mini_click.take();
+        let clicked = self.mini_toolbar.take_click();
         self.press(ev, window, cx);
         // Turning a part leaves the row where it was.
         if matches!(self.pcb.drag(), BoardDrag::Turn { .. }) {
-            self.mini_click = clicked;
+            self.mini_toolbar.by_click(clicked);
             return;
         }
         // A left click that selected something: the mini-toolbar goes by it.
-        self.mini_click = None;
+        self.mini_toolbar.by_click(None);
         if ev.button == MouseButton::Left && !self.in_chrome(ev.position) {
             self.note_mini_click(self.model_at(ev.position));
         }
     }
 
     fn press(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.toolbar_popup.take().is_some() || self.page_menu.take().is_some() {
+        if self.menus.pressed_elsewhere() {
             cx.notify();
         }
         // A click elsewhere takes the typing from the library's search box.
@@ -62,7 +62,7 @@ impl SheetView {
         }
         window.focus(&self.focus, cx);
 
-        if self.editing.is_some() {
+        if self.typing.is_on() {
             self.commit_edit(cx);
         }
 
@@ -72,14 +72,14 @@ impl SheetView {
 
         let p = self.model_at(ev.position);
 
-        if ev.button == MouseButton::Left && self.pan_mode {
+        if ev.button == MouseButton::Left && self.hand.pans() {
             let sx: f32 = ev.position.x.into();
             let sy: f32 = ev.position.y.into();
-            self.drag = Drag::Pan {
+            self.schematic.begin_drag(Drag::Pan {
                 start: (sx, sy),
                 ox: self.viewport.ox,
                 oy: self.viewport.oy,
-            };
+            });
             cx.notify();
             return;
         }
@@ -90,7 +90,7 @@ impl SheetView {
             // Properties follow the click: the board's for the board, the
             // selection's (or the sheet's) for the rest.
             if self.in_pcb {
-                match self.tool {
+                match self.hand.tool() {
                     Tool::Route(_) => self.route_click(p, ev, cx),
                     Tool::Outline { .. } => self.pour_click(p, ev, cx),
                     Tool::Via { .. } => self.via_click(p, ev, cx),
@@ -103,11 +103,11 @@ impl SheetView {
             self.pcb.pressed_elsewhere();
         }
 
-        if ev.button == MouseButton::Left && self.tool.is_wire() {
+        if ev.button == MouseButton::Left && self.hand.tool().is_wire() {
             self.wire_click(p, ev.click_count, cx);
             return;
         }
-        if ev.button == MouseButton::Left && self.tool == Tool::NoConnect {
+        if ev.button == MouseButton::Left && *self.hand.tool() == Tool::NoConnect {
             self.no_connect_click(p, cx);
             return;
         }
@@ -129,10 +129,10 @@ impl SheetView {
                     // Double-clicking a part shows its details, as in Swift.
                     // Double-clicking the bare sheet shows the sheet's.
                     match self.hit_test(p) {
-                        Some(id) => self.selection = HashSet::from([id]),
-                        None => self.selection.clear(),
+                        Some(id) => self.schematic.select_only(id),
+                        None => self.schematic.deselect(),
                     }
-                    self.show_properties();
+                    self.panels.show_properties();
                     // A free pin end: type the net to join it to.
                     if let Some((part, item)) = self.free_pin_at(p) {
                         self.start_pin_net(part, item, cx);
@@ -145,104 +145,99 @@ impl SheetView {
                 }
                 if !toggling {
                     if let Some((part, index)) = self.hit_control(p) {
-                        self.drag = Drag::Control {
+                        self.schematic.begin_drag(Drag::Control {
                             part,
                             index,
                             recorded: false,
-                        };
+                        });
                         cx.notify();
                         return;
                     }
                     // Dragging out of a pin's end lays a wire to another pin.
                     if let Some(from) = self.pin_end_at(p) {
-                        self.selection.clear();
-                        self.drag = Drag::PinWire {
+                        self.schematic.deselect();
+                        self.schematic.begin_drag(Drag::PinWire {
                             from,
                             way: vec![from],
-                        };
+                        });
                         cx.notify();
                         return;
                     }
                     // A part's name, value or other label drags on its own.
                     if let Some((part, item, origin)) = self.hit_label(p) {
-                        self.selection = HashSet::from([part]);
-                        self.show_properties();
-                        self.drag = Drag::Label {
+                        self.schematic.select_only(part);
+                        self.panels.show_properties();
+                        self.schematic.begin_drag(Drag::Label {
                             part,
                             item,
                             start: p,
                             origin,
                             recorded: false,
-                        };
+                        });
                         cx.notify();
                         return;
                     }
                 }
                 // A wire, net label or pin clicked on its own picks its net.
-                self.net_pick = None;
+                self.schematic.unpick_net();
                 if let Some(id) = self.hit_test(p) {
                     if !toggling {
-                        self.net_pick = self.net_item_at(id, p);
-                        if self.net_pick.is_some() {
+                        let item = self.net_item_at(id, p);
+                        if self.schematic.pick_net(item) {
                             self.pcb.unpick_pad();
                         }
                     }
                     if toggling {
-                        if !self.selection.remove(&id) {
-                            self.selection.insert(id);
-                        }
-                        self.drag = Drag::Idle;
+                        self.schematic.toggle_selected(id);
+                        self.schematic.end_drag();
                     } else {
-                        if !self.selection.contains(&id) {
-                            self.selection.clear();
-                            self.selection.insert(id);
-                        }
+                        self.schematic.select_held(id);
                         // Clicking a part shows its details, even over a
                         // design check or with the panel put away.
-                        self.show_properties();
-                        let reference = self.selection_reference(&self.selection);
-                        self.drag = Drag::Move {
+                        self.panels.show_properties();
+                        let reference = self.selection_reference(self.schematic.selection());
+                        self.schematic.begin_drag(Drag::Move {
                             start: p,
                             reference,
                             applied: Pt::ORIGIN,
                             recorded: false,
-                        };
+                        });
                         // A lone wire drags the segment under the pointer.
-                        if self.selection.len() == 1 {
+                        if self.schematic.selection().len() == 1 {
                             if let Some(segment) = self.segment_drag_at(id, p) {
-                                self.drag = Drag::Segment {
+                                self.schematic.begin_drag(Drag::Segment {
                                     segment: Box::new(segment),
                                     origin: p,
                                     recorded: false,
-                                };
+                                });
                             }
                         }
                     }
                 } else if let Some(field) = self.title_block_hit(p) {
                     // Edited in place, and alongside the sheet's details.
-                    self.selection.clear();
+                    self.schematic.deselect();
                     self.start_title_edit(field, cx);
                     return;
                 } else {
                     if !toggling {
-                        self.selection.clear();
+                        self.schematic.deselect();
                     }
-                    let base = self.selection.clone();
-                    self.drag = Drag::Band {
+                    let base = self.schematic.selection().clone();
+                    self.schematic.begin_drag(Drag::Band {
                         origin: p,
                         current: p,
                         base,
-                    };
+                    });
                 }
             }
             MouseButton::Middle => {
                 let sx: f32 = ev.position.x.into();
                 let sy: f32 = ev.position.y.into();
-                self.drag = Drag::Pan {
+                self.schematic.begin_drag(Drag::Pan {
                     start: (sx, sy),
                     ox: self.viewport.ox,
                     oy: self.viewport.oy,
-                };
+                });
             }
             _ => {}
         }
@@ -259,8 +254,8 @@ impl SheetView {
             return;
         }
         self.placing_move(ev.position, cx);
-        if matches!(self.drag, Drag::Idle) && self.in_chrome(ev.position) {
-            if self.hover.take().is_some() {
+        if !self.schematic.is_dragging() && self.in_chrome(ev.position) {
+            if self.schematic.point_at(None) {
                 cx.notify();
             }
             return;
@@ -268,7 +263,7 @@ impl SheetView {
         {
             let sheet = self.model_at(ev.position);
             let alt = ev.modifiers.alt;
-            match self.tool {
+            match self.hand.tool() {
                 Tool::Route(_) => return self.route_move(sheet, alt, cx),
                 Tool::Outline { .. } => return self.pour_move(sheet, alt, cx),
                 Tool::Via { .. } => return self.via_move(sheet, alt, cx),
@@ -284,19 +279,19 @@ impl SheetView {
                 cx.notify();
             }
         }
-        if self.tool.is_wire() && matches!(self.drag, Drag::Idle) {
+        if self.hand.tool().is_wire() && !self.schematic.is_dragging() {
             let cursor = self.snap_for_wire(self.model_at(ev.position));
-            if let Some(line) = self.tool.wire_mut() {
+            if let Some(line) = self.hand.wire_mut() {
                 line.cursor = Some(cursor);
             }
             cx.notify();
             return;
         }
 
-        match std::mem::replace(&mut self.drag, Drag::Idle) {
+        match self.schematic.take_drag() {
             Drag::PinWire { from, .. } => {
                 let way = self.pin_wire_to(from, self.model_at(ev.position));
-                self.drag = Drag::PinWire { from, way };
+                self.schematic.drag_on(Drag::PinWire { from, way });
                 cx.notify();
             }
             Drag::Move {
@@ -318,12 +313,12 @@ impl SheetView {
                     }
                     self.drag_selection(delta);
                 }
-                self.drag = Drag::Move {
+                self.schematic.drag_on(Drag::Move {
                     start,
                     reference,
                     applied: intended,
                     recorded,
-                };
+                });
                 cx.notify();
             }
             Drag::Control {
@@ -350,11 +345,11 @@ impl SheetView {
                         }
                     }
                 }
-                self.drag = Drag::Control {
+                self.schematic.drag_on(Drag::Control {
                     part,
                     index,
                     recorded: true,
-                };
+                });
                 cx.notify();
             }
             Drag::Label {
@@ -381,13 +376,13 @@ impl SheetView {
                     let d = to - label.points.first().copied().unwrap_or(to);
                     label.move_by(d);
                 }
-                self.drag = Drag::Label {
+                self.schematic.drag_on(Drag::Label {
                     part,
                     item,
                     start,
                     origin,
                     recorded: true,
-                };
+                });
                 cx.notify();
             }
             Drag::Band { origin, base, .. } => {
@@ -401,12 +396,12 @@ impl SheetView {
                         }
                     }
                 }
-                self.selection = selection;
-                self.drag = Drag::Band {
+                self.schematic.select(selection);
+                self.schematic.drag_on(Drag::Band {
                     origin,
                     current: p,
                     base,
-                };
+                });
                 cx.notify();
             }
             Drag::Segment {
@@ -424,16 +419,16 @@ impl SheetView {
                     recorded = true;
                 }
                 if recorded {
-                    let (width, color) = (self.ink_width, self.ink_color);
+                    let (width, color) = self.ink.wire();
                     if let Some(page) = self.page_mut() {
                         segment.apply(page, offset, width, color);
                     }
                 }
-                self.drag = Drag::Segment {
+                self.schematic.drag_on(Drag::Segment {
                     segment,
                     origin,
                     recorded,
-                };
+                });
                 cx.notify();
             }
             Drag::Pan { start, ox, oy } => {
@@ -442,19 +437,17 @@ impl SheetView {
                 self.viewport.ox = ox + (sx - start.0);
                 self.viewport.oy = oy + (sy - start.1);
                 self.viewport.fits = false;
-                self.drag = Drag::Pan { start, ox, oy };
+                self.schematic.drag_on(Drag::Pan { start, ox, oy });
                 cx.notify();
             }
             Drag::Idle => {
                 let p = self.model_at(ev.position);
                 let hover = self.hit_test(p);
-                if hover != self.hover {
-                    self.hover = hover;
+                if self.schematic.point_at(hover) {
                     cx.notify();
                 }
                 let lit = self.swappable_pin_at(p);
-                if lit != self.pin_lit {
-                    self.pin_lit = lit;
+                if self.schematic.light_pins(lit) {
                     cx.notify();
                 }
             }
@@ -462,12 +455,12 @@ impl SheetView {
     }
 
     pub(crate) fn on_mouse_up(&mut self, cx: &mut Context<Self>) {
-        self.text_drag = false;
+        self.typing.end_selecting();
         self.finish_follow();
         self.finish_segment_drag();
         self.finish_pin_wire();
         self.board_mouse_up(cx);
-        self.drag = Drag::Idle;
+        self.schematic.end_drag();
         cx.notify();
     }
 
@@ -511,7 +504,7 @@ impl SheetView {
         if self.browser_brings(ev, cx) {
             return;
         }
-        if key == "escape" && self.open_menu.take().is_some() {
+        if key == "escape" && self.menus.close_button() {
             cx.notify();
             return;
         }
@@ -545,15 +538,15 @@ impl SheetView {
             return;
         }
 
-        if key == "escape" && self.cancel_placing() {
+        if key == "escape" && self.hand.stop_placing() {
             cx.notify();
             return;
         }
 
         // While editing a label, keys type into it.
-        if self.editing.is_some() {
+        if self.typing.is_on() {
             match key.as_str() {
-                "escape" => self.editing = None,
+                "escape" => self.typing.drop_edit(),
                 "enter" | "return" => {
                     self.commit_edit(cx);
                     return;
@@ -561,28 +554,28 @@ impl SheetView {
                 "tab" if !command && self.tab_to_field(modifiers.shift, cx) => return,
                 _ => {
                     let typed = ev.keystroke.key_char.as_deref();
-                    if let Some(edit) = self.editing.as_mut() {
-                        if !clipboard_key(&key, command, &mut edit.buffer, cx) {
-                            edit.buffer.key(&key, typed, key_mods(modifiers, cx));
+                    if let Some(text) = self.typing.text_mut() {
+                        if !clipboard_key(&key, command, text, cx) {
+                            text.key(&key, typed, key_mods(modifiers, cx));
                         }
                     }
                     self.find_as_typed();
                 }
             }
-            self.caret_on = true;
+            self.typing.show_caret();
             cx.notify();
             return;
         }
 
         // A fix shown as a ghost: Return adds it, Esc leaves it.
-        if self.offered_fix.is_some() && !command {
+        if self.design_check.offers_fix() && !command {
             match key.as_str() {
                 "enter" | "return" => {
                     self.accept_offered_fix(cx);
                     return;
                 }
                 "escape" => {
-                    self.offered_fix = None;
+                    self.design_check.withdraw_fix();
                     cx.notify();
                     return;
                 }
@@ -590,14 +583,14 @@ impl SheetView {
             }
         }
 
-        if self.tool.is_board_text() && key == "escape" {
+        if self.hand.tool().is_board_text() && key == "escape" {
             return self.toggle_board_text_tool(cx);
         }
-        if self.tool.draft().is_some() && key == "escape" {
+        if self.hand.tool().draft().is_some() && key == "escape" {
             self.draft_escape(cx);
             return;
         }
-        if self.tool.is_outline() {
+        if self.hand.tool().is_outline() {
             match key.as_str() {
                 "escape" => return self.pour_escape(cx),
                 "backspace" | "delete" => return self.pour_back(cx),
@@ -612,7 +605,7 @@ impl SheetView {
         }
         // Route's candidates: ↑ ↓ show the one before or after; Esc puts
         // them away (Return lays the one shown, as a suggestion below).
-        if self.candidates_listed() && !self.tool.is_route() && !command {
+        if self.candidates_listed() && !self.hand.tool().is_route() && !command {
             match key.as_str() {
                 "up" if self.step_candidate(-1, cx) => return,
                 "down" if self.step_candidate(1, cx) => return,
@@ -625,7 +618,7 @@ impl SheetView {
             }
         }
         // Improve: Return keeps the better board, Esc puts it away.
-        if self.routing.improving().is_some() && !self.tool.is_route() && !command {
+        if self.routing.improving().is_some() && !self.hand.tool().is_route() && !command {
             match key.as_str() {
                 "enter" | "return" if self.improve_ready() => {
                     self.keep_improved(cx);
@@ -640,7 +633,7 @@ impl SheetView {
             }
         }
         // Suggested routes: Return lays them all, Esc dismisses them.
-        if self.routing.suggesting().is_some() && !self.tool.is_route() {
+        if self.routing.suggesting().is_some() && !self.hand.tool().is_route() {
             match key.as_str() {
                 "enter" | "return" => {
                     self.accept_all_suggestions(cx);
@@ -677,13 +670,10 @@ impl SheetView {
                 return;
             }
         }
-        if self.tool.is_route() {
+        if self.hand.tool().is_route() {
             match key.as_str() {
                 "escape" => {
-                    match self.tool.route_mut() {
-                        Some(line) if !line.points.is_empty() => line.clear(),
-                        _ => self.tool = Tool::Select,
-                    }
+                    self.hand.step_back();
                     cx.notify();
                     return;
                 }
@@ -704,12 +694,12 @@ impl SheetView {
                     return;
                 }
                 "w" if !command => {
-                    self.tool = Tool::Select;
+                    self.hand.put_down();
                     cx.notify();
                     return;
                 }
                 "backspace" | "delete" => {
-                    if let Some(line) = self.tool.route_mut() {
+                    if let Some(line) = self.hand.route_mut() {
                         line.points.pop();
                         if line.points.is_empty() {
                             line.cursor = None;
@@ -723,13 +713,13 @@ impl SheetView {
             }
         }
         // The Via tool: Esc puts it away; V turns it on, on the board.
-        if self.tool.is_via() && key == "escape" {
+        if self.hand.tool().is_via() && key == "escape" {
             self.toggle_via_tool(cx);
             return;
         }
         if key == "v"
             && !command
-            && !self.tool.is_route()
+            && !self.hand.tool().is_route()
             && self.toolbar_context() == crate::toolbar::ToolbarContext::Pcb
         {
             self.via_command(cx);
@@ -740,7 +730,7 @@ impl SheetView {
             match key.as_str() {
                 "escape" => {
                     self.pcb.put_down();
-                    self.net_pick = None;
+                    self.schematic.unpick_net();
                     cx.notify();
                     return;
                 }
@@ -772,7 +762,8 @@ impl SheetView {
         match key.as_str() {
             "a" if command => {
                 if let Some(page) = self.drawing.pages.get(self.page_index) {
-                    self.selection = page.parts.iter().map(|p| p.id).collect();
+                    self.schematic
+                        .select(page.parts.iter().map(|p| p.id).collect());
                 }
             }
             "c" if command => {
@@ -784,35 +775,34 @@ impl SheetView {
                 }
             }
             "v" if command => self.paste(cx),
-            "escape" => match &mut self.tool {
-                Tool::Wire { line, .. } if !line.points.is_empty() => line.clear(),
-                Tool::Wire { .. } | Tool::NoConnect => self.tool = Tool::Select,
+            "escape" => match self.hand.tool() {
+                Tool::Wire { .. } | Tool::NoConnect => self.hand.step_back(),
                 _ => {
-                    self.selection.clear();
+                    self.schematic.deselect();
                     self.pcb.unpick_pad();
-                    self.net_pick = None;
+                    self.schematic.unpick_net();
                     self.pcb.deselect_outline();
-                    self.drag = Drag::Idle;
+                    self.schematic.end_drag();
                     self.viewport.fits = true;
                 }
             },
             "w" if !command => {
-                let on = !self.laying(PrimitiveKind::Wire);
+                let on = !self.hand.tool().lays(PrimitiveKind::Wire);
                 self.set_wire_mode(on, cx);
             }
             "b" if !command => {
-                let on = !self.laying(PrimitiveKind::Bus);
+                let on = !self.hand.tool().lays(PrimitiveKind::Bus);
                 self.set_bus_mode(on, cx);
             }
             "return" | "enter" if !command => {
-                if self.tool.is_wire() {
+                if self.hand.tool().is_wire() {
                     self.finish_wire(cx);
                 } else {
                     return;
                 }
             }
             "delete" | "backspace" => {
-                if let Some(line) = self.tool.wire_mut() {
+                if let Some(line) = self.hand.wire_mut() {
                     line.points.pop();
                     line.cursor = None;
                 } else {
@@ -824,7 +814,7 @@ impl SheetView {
             "f" if !command => self.flip_selection(),
             "l" if !command => self.toggle_fill(),
             "left" | "right" | "up" | "down" if !command => {
-                if self.selection.is_empty() {
+                if self.schematic.selection().is_empty() {
                     return;
                 }
                 let step = if modifiers.alt { 1.0 } else { GRID_PITCH };

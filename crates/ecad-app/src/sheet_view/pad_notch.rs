@@ -9,6 +9,11 @@ use super::rules_panel::quiet;
 use super::segmented::action_button;
 use super::*;
 
+/// What notching a footprint's pads clear of its holes did: the footprint,
+/// and what to say.
+#[derive(Default)]
+pub(crate) struct NotchNote(Option<(String, String)>);
+
 impl SheetView {
     /// How much copper must keep clear of a hole: the fab's least gap from
     /// a hole to a track.
@@ -30,6 +35,7 @@ impl SheetView {
         pads.dedup();
         let note = self
             .notch_note
+            .0
             .as_ref()
             .filter(|(of, _)| of == name)
             .map(|(_, note)| note.clone());
@@ -100,7 +106,7 @@ impl SheetView {
                 }
             },
         };
-        self.notch_note = Some((name.to_string(), note));
+        self.notch_note.0 = Some((name.to_string(), note));
         cx.notify();
     }
 }

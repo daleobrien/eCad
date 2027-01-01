@@ -82,13 +82,13 @@ impl SheetView {
             BoardPick::Item(id) => {
                 self.pcb.select_only(id);
                 self.pcb.pick_pad(self.board_pad_of(id, bp));
-                self.show_properties();
+                self.panels.show_properties();
             }
             BoardPick::Outline => self.pcb.select_outline(),
             BoardPick::Pour(id) => self.show_pour(id),
             BoardPick::Keepout(id) => {
                 self.pcb.pick_keepout(id);
-                self.show_properties();
+                self.panels.show_properties();
             }
         }
     }

@@ -15,8 +15,8 @@ const CLOSE_PIXELS: f64 = 8.0;
 impl SheetView {
     /// Start or stop drawing a pour.
     pub(crate) fn toggle_pour_tool(&mut self, cx: &mut Context<Self>) {
-        if self.tool.is_outline() {
-            self.tool = Tool::Select;
+        if self.hand.tool().is_outline() {
+            self.hand.put_down();
             cx.notify();
         } else {
             self.start_outline(false, cx);
@@ -25,11 +25,11 @@ impl SheetView {
 
     /// Start drawing a pour's outline, or a keep-out's.
     pub(super) fn start_outline(&mut self, keepout: bool, cx: &mut Context<Self>) {
-        if self.tool.is_route() {
+        if self.hand.tool().is_route() {
             self.toggle_routing(cx);
         }
         let line = Stroke::default();
-        self.take_up(Tool::Outline { keepout, line });
+        self.hand.take_up(Tool::Outline { keepout, line });
         self.pcb.clear_for_outline();
         cx.notify();
     }
@@ -42,7 +42,7 @@ impl SheetView {
         let q = bp.snapped(if ev.modifiers.alt { 0.1 } else { 0.5 });
         let scale = self.board_ref().map_or(1.0, |board| board.scale);
         let reach = CLOSE_PIXELS / (self.viewport.zoom.max(0.0001) as f64 * scale);
-        let Some(Stroke { points, cursor }) = self.tool.outline_mut() else {
+        let Some(Stroke { points, cursor }) = self.hand.outline_mut() else {
             return;
         };
         let on_first = points
@@ -63,7 +63,7 @@ impl SheetView {
     /// The cursor while drawing a pour.
     pub(crate) fn pour_move(&mut self, sheet: Pt, alt: bool, cx: &mut Context<Self>) {
         let bp = self.board_point(sheet);
-        if let (Some(bp), Some(line)) = (bp, self.tool.outline_mut()) {
+        if let (Some(bp), Some(line)) = (bp, self.hand.outline_mut()) {
             line.cursor = Some(bp.snapped(if alt { 0.1 } else { 0.5 }));
             cx.notify();
         }
@@ -71,16 +71,13 @@ impl SheetView {
 
     /// Esc while drawing: drop the corners so far, or stop.
     pub(crate) fn pour_escape(&mut self, cx: &mut Context<Self>) {
-        match self.tool.outline_mut() {
-            Some(line) if !line.points.is_empty() => line.clear(),
-            _ => self.tool = Tool::Select,
-        }
+        self.hand.step_back();
         cx.notify();
     }
 
     /// Backspace while drawing: take the last corner back.
     pub(crate) fn pour_back(&mut self, cx: &mut Context<Self>) {
-        if let Some(line) = self.tool.outline_mut() {
+        if let Some(line) = self.hand.outline_mut() {
             line.points.pop();
         }
         cx.notify();
@@ -88,8 +85,7 @@ impl SheetView {
 
     /// Add a pour filling `outline` on the active layer, and pick it.
     fn finish_pour(&mut self, outline: Vec<Pt>, cx: &mut Context<Self>) {
-        let drawn = std::mem::take(&mut self.tool);
-        if matches!(drawn, Tool::Outline { keepout: true, .. }) {
+        if self.hand.finish_outline() {
             self.finish_keepout(outline, cx);
             return;
         }
@@ -184,7 +180,7 @@ impl SheetView {
     /// The outline to draw over the board: the one being drawn, or the
     /// picked pour's.
     pub(crate) fn pour_outline_shown(&self) -> Option<(Vec<Pt>, bool, bool)> {
-        if let Some(line) = self.tool.outline() {
+        if let Some(line) = self.hand.tool().outline() {
             return Some((line.points.clone(), false, true));
         }
         if let Some(id) = self.pcb.picked_keepout() {

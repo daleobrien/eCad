@@ -51,6 +51,8 @@ pub(crate) struct LibraryEdit {
     pub(super) dirty: bool,
     history: ecad_core::history::History,
     view: ViewState,
+    /// Closing it asks whether to discard the changes.
+    asks_to_close: bool,
 }
 
 impl LibraryEdit {
@@ -204,11 +206,11 @@ impl SheetView {
             dirty,
             history: std::mem::take(&mut self.history),
             view,
+            asks_to_close: false,
         };
         self.clear_for_drawing();
         self.viewport.fits = false;
         self.library_edit = Some(Box::new(edit));
-        self.edit_close_confirm = false;
         cx.notify();
     }
 
@@ -275,7 +277,6 @@ impl SheetView {
         self.history = edit.history;
         self.clear_for_drawing();
         self.apply_view_state(&edit.view);
-        self.edit_close_confirm = false;
         self.library.entries = None;
         cx.notify();
     }
@@ -283,7 +284,9 @@ impl SheetView {
     /// Close, asking first if there are changes not saved.
     pub(crate) fn close_library_edit(&mut self, cx: &mut Context<Self>) {
         if self.file.is_dirty() {
-            self.edit_close_confirm = true;
+            if let Some(edit) = self.library_edit.as_mut() {
+                edit.asks_to_close = true;
+            }
             cx.notify();
         } else {
             self.end_library_edit(cx);
@@ -398,7 +401,7 @@ impl SheetView {
                     .text_sm()
                     .child(format!("Editing {}{state}", edit.title)),
             );
-        if self.edit_close_confirm {
+        if edit.asks_to_close {
             bar = bar
                 .child(div().text_sm().child("Close without saving?"))
                 .child(action_button(
@@ -414,7 +417,9 @@ impl SheetView {
                     "Keep Editing",
                     false,
                     |this, cx| {
-                        this.edit_close_confirm = false;
+                        if let Some(edit) = this.library_edit.as_mut() {
+                            edit.asks_to_close = false;
+                        }
                         cx.notify();
                     },
                 ));

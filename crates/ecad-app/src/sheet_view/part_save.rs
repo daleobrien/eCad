@@ -54,11 +54,10 @@ impl SheetView {
     /// than one part, give it a part's details if it has none, then ask
     /// where to save it.
     pub(crate) fn save_selection_as_part(&mut self, cx: &mut Context<Self>) {
-        if self.selection.len() > 1 {
+        if self.schematic.selection().len() > 1 {
             self.group_selection();
         }
-        let mut ids = self.selection.iter();
-        let (Some(&id), None) = (ids.next(), ids.next()) else {
+        let Some(id) = self.schematic.lone_selected() else {
             return;
         };
         let has_details = self

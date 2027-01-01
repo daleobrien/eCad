@@ -44,7 +44,7 @@ impl SheetView {
         }
         match &self.library.search {
             Some(search) if search.focused => Some(&search.edit),
-            _ => self.editing.as_ref().map(|edit| &edit.buffer),
+            _ => self.typing.edit().map(|edit| &edit.buffer),
         }
     }
 
@@ -57,14 +57,14 @@ impl SheetView {
         }
         match &mut self.library.search {
             Some(search) if search.focused => Some(&mut search.edit),
-            _ => self.editing.as_mut().map(|edit| &mut edit.buffer),
+            _ => self.typing.text_mut(),
         }
     }
 
     /// Put `text` in the text box, over `range`, else over what's being
     /// composed, else over the selection.
     fn put_text(&mut self, range: Option<Range<usize>>, text: &str, cx: &mut Context<Self>) {
-        let composed = self.composed.take();
+        let composed = self.typing.take_composed();
         let Some(edit) = self.text_box_mut() else {
             return;
         };
@@ -83,7 +83,7 @@ impl SheetView {
         } else {
             self.find_as_typed();
         }
-        self.caret_on = true;
+        self.typing.show_caret();
         cx.notify();
     }
 
@@ -111,7 +111,7 @@ impl SheetView {
         let function = key.len() > 1 && key.starts_with('f') && key[1..].parse::<u8>().is_ok();
         // A letter of more than one byte has no `key_char`.
         let letter = ev.keystroke.key_char.is_some() || key.chars().count() == 1;
-        let composing = self.composed.is_some();
+        let composing = self.typing.composed().is_some();
         if self.text_box().is_some() && !command && (letter || composing) {
             return true;
         }
@@ -179,12 +179,12 @@ impl EntityInputHandler for SheetView {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Range<usize>> {
-        let composed = self.composed.clone()?;
+        let composed = self.typing.composed()?;
         Some(units(self.text_box()?.text(), composed))
     }
 
     fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        self.composed = None;
+        self.typing.take_composed();
     }
 
     fn replace_text_in_range(
@@ -207,7 +207,7 @@ impl EntityInputHandler for SheetView {
     ) {
         self.put_text(range, text, cx);
         let end = self.text_box().map_or(0, TextEdit::caret);
-        self.composed = Some(end.saturating_sub(text.len())..end);
+        self.typing.compose(end.saturating_sub(text.len())..end);
     }
 
     fn bounds_for_range(

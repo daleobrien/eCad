@@ -7,7 +7,7 @@ use super::draft::DraftTool;
 use super::rules_panel::quiet;
 use super::segmented::{chooser, stepped, Choice};
 use super::*;
-use ecad_core::draft::{DraftItem, PadKind};
+use ecad_core::draft::{DraftItem, PadGrid, PadKind};
 use ecad_core::draft_edit::DraftField;
 use ecad_core::{Board, FootprintLayer, PadShape};
 
@@ -41,7 +41,7 @@ fn kind_choices() -> Vec<Choice<PadKind>> {
 impl SheetView {
     /// The settings of the footprint tool in hand, if one is.
     pub(crate) fn draft_tool_details(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let tool = self.tool.draft()?;
+        let tool = self.hand.tool().draft()?;
         let title = match tool {
             // Nothing to set: each click drops one.
             DraftTool::Pad(_) => return None,
@@ -61,7 +61,7 @@ impl SheetView {
                     .into_iter()
                     .map(|p| Choice::text(format!("{p} mm"), p))
                     .collect();
-                let grid = self.draft.grid;
+                let grid = self.ink.grid();
                 content = content
                     .child(detail_row(
                         "Pads",
@@ -69,9 +69,9 @@ impl SheetView {
                             cx,
                             "grid-kind",
                             kind_choices(),
-                            self.draft.grid_kind,
+                            self.ink.grid_kind(),
                             |this, kind, cx| {
-                                this.draft.grid_kind = kind;
+                                this.ink.lay_grid_of(kind);
                                 cx.notify();
                             },
                         ),
@@ -79,21 +79,24 @@ impl SheetView {
                     .child(detail_row(
                         "Across",
                         chooser(cx, "grid-columns", columns, grid.columns, |this, n, cx| {
-                            this.draft.grid.columns = n;
+                            let grid = this.ink.grid();
+                            this.ink.lay_grid(PadGrid { columns: n, ..grid });
                             cx.notify();
                         }),
                     ))
                     .child(detail_row(
                         "Down",
                         chooser(cx, "grid-rows", rows, grid.rows, |this, n, cx| {
-                            this.draft.grid.rows = n;
+                            let grid = this.ink.grid();
+                            this.ink.lay_grid(PadGrid { rows: n, ..grid });
                             cx.notify();
                         }),
                     ))
                     .child(detail_row(
                         "Pitch",
                         chooser(cx, "grid-pitch", pitches, grid.pitch, |this, p, cx| {
-                            this.draft.grid.pitch = p;
+                            let grid = this.ink.grid();
+                            this.ink.lay_grid(PadGrid { pitch: p, ..grid });
                             cx.notify();
                         }),
                     ));
@@ -112,9 +115,9 @@ impl SheetView {
             cx,
             "draft-layer",
             layer_choices(),
-            self.draft.layer,
+            self.ink.layer(),
             |this, layer, cx| {
-                let back = this.draft.back;
+                let back = this.ink.on_back();
                 this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
                 cx.notify();
             },
@@ -123,9 +126,9 @@ impl SheetView {
             cx,
             "draft-face",
             face_choices(),
-            self.draft.back,
+            self.ink.on_back(),
             |this, back, cx| {
-                let layer = this.draft.layer;
+                let layer = this.ink.layer();
                 this.set_active_layer(ecad_core::BoardLayer::of_drawing(layer, back));
                 cx.notify();
             },
@@ -310,11 +313,9 @@ impl SheetView {
         let Some(value) = self.board_ref().and_then(|board| field.value(board, id)) else {
             return;
         };
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::DraftField { id, field },
-            buffer: TextEdit::new(value),
-        });
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::DraftField { id, field }, TextEdit::new(value));
         cx.notify();
     }
 }

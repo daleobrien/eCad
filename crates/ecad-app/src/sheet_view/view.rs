@@ -6,7 +6,7 @@ use super::*;
 impl Render for SheetView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.clear_tab_stops();
-        self.save_window_state(window);
+        self.window_state.save(window);
         self.update_caret_blink(cx);
         self.sync_board();
         self.time_note(cx);
@@ -20,9 +20,10 @@ impl Render for SheetView {
         let vh: f32 = vp.height.into();
         self.viewport.width = vw;
         self.viewport.height = vh;
-        self.sync_workspace();
+        let focus = self.focus();
+        self.panels.follow_focus(focus);
         self.clamp_palettes();
-        self.keep_workspace();
+        self.panels.keep_layout();
 
         let sheet = self.drawing.sheet_size;
         self.viewport.sheet_h = sheet.1 as f32;
@@ -51,7 +52,7 @@ impl Render for SheetView {
             .left(px(0.0))
             .w_full()
             .h_full()
-            .when(self.placing().is_some(), |area| {
+            .when(self.hand.tool().placing().is_some(), |area| {
                 area.cursor(CursorStyle::DragCopy)
             })
             .on_mouse_down(

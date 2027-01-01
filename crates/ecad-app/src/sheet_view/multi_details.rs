@@ -60,7 +60,7 @@ impl SheetView {
         let mut parts: Vec<&Part> = page
             .parts
             .iter()
-            .filter(|part| part.info.is_some() && self.selection.contains(&part.id))
+            .filter(|part| part.info.is_some() && self.schematic.selection().contains(&part.id))
             .collect();
         parts.sort_by(|a, b| {
             let key = |p: &Part| {
@@ -85,13 +85,10 @@ impl SheetView {
                 .filter_map(|part| part.info.as_ref().map(|info| field.get(info))),
         )
         .unwrap_or_default();
-        self.parts_field_original = Some(value.clone());
-        self.drag = Drag::Idle;
-        self.put_down_wire();
-        self.editing = Some(EditState {
-            target: EditTarget::PartsField(field),
-            buffer: TextEdit::new(value),
-        });
+        self.schematic.end_drag();
+        self.hand.put_down_wire();
+        self.typing
+            .begin_parts_field(EditTarget::PartsField(field), value);
         cx.notify();
     }
 
@@ -99,7 +96,7 @@ impl SheetView {
     /// it's what the field showed when typing began (so a mixed field left
     /// alone stays mixed). Whether anything changed.
     pub(crate) fn commit_parts_field(&mut self, field: InspectorField, value: &str) -> bool {
-        if self.parts_field_original.take().as_deref() == Some(value) {
+        if self.typing.parts_field_kept(value) {
             return false;
         }
         // Selecting one unit selects its physical part: the units share their
@@ -139,7 +136,7 @@ impl SheetView {
             .iter()
             .filter_map(|part| part.info.as_ref().map(|_| part.reference_text()))
             .collect();
-        let others = self.selection.len() - parts.len();
+        let others = self.schematic.selection().len() - parts.len();
         let mut content = div()
             .flex()
             .flex_col()
@@ -200,7 +197,7 @@ impl SheetView {
         self.tab_stop(target, move |this, cx| {
             this.start_parts_field_edit(field, cx)
         });
-        let editing = self.editing.as_ref().filter(|state| state.target == target);
+        let editing = self.typing.text_of(target);
         let spot = FieldSpot::default();
         let mixed = value.is_none() && editing.is_none();
         let shown = if mixed {
@@ -211,9 +208,9 @@ impl SheetView {
                 .into_any_element()
         } else {
             edit_text(
-                editing.map(|state| &state.buffer),
+                editing,
                 value.unwrap_or_default(),
-                self.caret_on,
+                self.typing.caret_on(),
                 &spot,
             )
         };

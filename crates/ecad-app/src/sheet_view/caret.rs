@@ -237,15 +237,15 @@ impl SheetView {
         cx: &mut Context<Self>,
         start: impl FnOnce(&mut Self, &mut Context<Self>),
     ) {
-        if !self.editing.as_ref().is_some_and(|e| e.target == target) {
+        if self.typing.text_of(target).is_none() {
             start(self, cx);
         }
-        if let Some(edit) = self.editing.as_mut().filter(|e| e.target == target) {
-            if let Some(at) = spot.caret_at(edit.buffer.text(), ev.position, window) {
-                click_text(&mut edit.buffer, at, ev);
+        if let Some(text) = self.typing.text_of_mut(target) {
+            if let Some(at) = spot.caret_at(text.text(), ev.position, window) {
+                click_text(text, at, ev);
             }
         }
-        self.caret_on = true;
+        self.typing.show_caret();
         cx.notify();
     }
 
@@ -262,13 +262,13 @@ impl SheetView {
         if ev.pressed_button != Some(MouseButton::Left) {
             return;
         }
-        let Some(edit) = self.editing.as_mut().filter(|e| e.target == target) else {
+        let Some(text) = self.typing.text_of_mut(target) else {
             return;
         };
-        if let Some(at) = spot.caret_at(edit.buffer.text(), ev.position, window) {
-            if at != edit.buffer.caret() {
-                edit.buffer.extend_to(at);
-                self.caret_on = true;
+        if let Some(at) = spot.caret_at(text.text(), ev.position, window) {
+            if at != text.caret() {
+                text.extend_to(at);
+                self.typing.show_caret();
                 cx.notify();
             }
         }
@@ -282,11 +282,11 @@ impl SheetView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if !self.text_drag {
+        if !self.typing.is_selecting() {
             return false;
         }
         if ev.pressed_button != Some(MouseButton::Left) {
-            self.text_drag = false;
+            self.typing.end_selecting();
             return false;
         }
         if let Some(overlay) = self.edit_overlay() {
@@ -297,10 +297,10 @@ impl SheetView {
                 x - overlay.text_left(),
                 window,
             );
-            if let Some(edit) = self.editing.as_mut() {
-                if at != edit.buffer.caret() {
-                    edit.buffer.extend_to(at);
-                    self.caret_on = true;
+            if let Some(text) = self.typing.text_mut() {
+                if at != text.caret() {
+                    text.extend_to(at);
+                    self.typing.show_caret();
                     cx.notify();
                 }
             }
@@ -334,11 +334,11 @@ impl SheetView {
             x - overlay.text_left(),
             window,
         );
-        if let Some(edit) = self.editing.as_mut() {
-            click_text(&mut edit.buffer, at, ev);
+        if let Some(text) = self.typing.text_mut() {
+            click_text(text, at, ev);
         }
-        self.text_drag = true;
-        self.caret_on = true;
+        self.typing.begin_selecting();
+        self.typing.show_caret();
         cx.notify();
         true
     }
@@ -346,23 +346,22 @@ impl SheetView {
     /// Keep the caret blinking while something is being typed into, and stop
     /// the timer when nothing is.
     pub(crate) fn update_caret_blink(&mut self, cx: &mut Context<Self>) {
-        if self.editing.is_none()
+        if !self.typing.is_on()
             && !self.library_search_focused()
             && self.command_palette.is_none()
             && self.examples.is_none()
         {
-            self.caret_blink = None;
-            self.caret_on = true;
+            self.typing.stop_blinking();
             return;
         }
-        if self.caret_blink.is_some() {
+        if self.typing.is_blinking() {
             return;
         }
-        self.caret_blink = Some(cx.spawn(async move |this, cx| loop {
+        let timer = cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(CARET_BLINK).await;
             let alive = cx.update(|app| {
                 this.update(app, |view, cx| {
-                    view.caret_on = !view.caret_on;
+                    view.typing.blink();
                     cx.notify();
                 })
                 .is_ok()
@@ -370,6 +369,7 @@ impl SheetView {
             if !alive {
                 break;
             }
-        }));
+        });
+        self.typing.blink_by(timer);
     }
 }

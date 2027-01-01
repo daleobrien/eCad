@@ -14,16 +14,14 @@ impl SheetView {
     /// Open the Annotate preview in the Tidy activity.
     pub(crate) fn start_annotate(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.replacing = None;
-        self.pin_table = None;
-        self.annotating = Some(AnnotateMode::FillGaps);
+        self.previews.open_annotate();
         self.open_activity(Activity::Tidy);
         cx.notify();
     }
 
     /// Make the previewed changes, as one undo, and close the preview.
     fn apply_annotate(&mut self, cx: &mut Context<Self>) {
-        let Some(mode) = self.annotating.take() else {
+        let Some(mode) = self.previews.close_annotate() else {
             return;
         };
         let renamings = plan(&self.drawing, mode);
@@ -36,7 +34,7 @@ impl SheetView {
 
     /// The Annotate preview card, while it's open.
     pub(crate) fn annotate_card(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let mode = self.annotating?;
+        let mode = self.previews.annotating()?;
         let renamings = plan(&self.drawing, mode);
         let modes = vec![
             Choice::text("Fill gaps", AnnotateMode::FillGaps)
@@ -45,7 +43,7 @@ impl SheetView {
                 .tip("Number every part afresh, sheet by sheet, in rows from the top"),
         ];
         let switch = chooser(cx, "annotate-mode", modes, mode, |this, mode, _| {
-            this.annotating = Some(mode);
+            this.previews.annotate_by(mode);
         });
         let summary = match renamings.len() {
             0 => "Nothing to change.".to_string(),
@@ -115,7 +113,7 @@ impl SheetView {
                 "Cancel",
                 false,
                 |this, cx| {
-                    this.annotating = None;
+                    this.previews.close_annotate();
                     cx.notify();
                 },
             ));

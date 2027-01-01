@@ -10,6 +10,10 @@ use ecad_core::knowledge;
 
 const QUIET: u32 = palette::TEXT_QUIET;
 
+/// Why a line of the facts last added couldn't be read, if any couldn't.
+#[derive(Default)]
+pub(crate) struct FactsNote(Option<String>);
+
 impl SheetView {
     /// The Datasheet card for `part` (any of its units).
     pub(crate) fn knowledge_card(
@@ -69,7 +73,7 @@ impl SheetView {
             cx,
             move |this, cx| this.start_facts_edit(id, cx),
         ));
-        let note = self.knows_note.clone().unwrap_or_else(|| {
+        let note = self.facts_note.0.clone().unwrap_or_else(|| {
             "One a line: \"100nF on VDD within 2mm\", \"pull-up 10k on RESET\", \
              \"max 3.6V on PA0\", \"supply 1.8..3.6V on VDD\"; the datasheet line after |."
                 .into()
@@ -78,12 +82,10 @@ impl SheetView {
     }
 
     fn start_facts_edit(&mut self, part: Uuid, cx: &mut Context<Self>) {
-        self.drag = Drag::Idle;
-        self.put_down_wire();
-        self.editing = Some(EditState {
-            target: EditTarget::Facts { part },
-            buffer: TextEdit::new(String::new()),
-        });
+        self.schematic.end_drag();
+        self.hand.put_down_wire();
+        self.typing
+            .begin(EditTarget::Facts { part }, TextEdit::new(String::new()));
         cx.notify();
     }
 
@@ -102,7 +104,7 @@ impl SheetView {
         };
         let pins = self.pin_names(ecad_core::units::group_id(found), found);
         let (facts, wrong) = knowledge::parse_lines(text, &pins);
-        self.knows_note = (!wrong.is_empty()).then(|| wrong.join(" "));
+        self.facts_note.0 = (!wrong.is_empty()).then(|| wrong.join(" "));
         if facts.is_empty() {
             return false;
         }
@@ -117,7 +119,7 @@ impl SheetView {
                 }
             })
         });
-        self.knows_note = None;
+        self.facts_note.0 = None;
         cx.notify();
     }
 

@@ -41,7 +41,7 @@ impl SheetView {
     pub(crate) fn focus(&self) -> Focus {
         focus_from(FocusInputs {
             has_board: self.board_ref().is_some(),
-            board_tool: self.tool.on_board(),
+            board_tool: self.hand.tool().on_board(),
             board_selected: !self.pcb.selection().is_empty(),
             in_pcb: self.in_pcb,
         })
@@ -63,11 +63,11 @@ impl SheetView {
         match self.focus() {
             Focus::Schematic => self.in_pcb = true,
             Focus::Board => {
-                if self.tool.on_board() {
-                    self.tool = Tool::Select;
+                if self.hand.tool().on_board() {
+                    self.hand.put_down();
                 }
                 self.pcb.put_down();
-                self.net_pick = None;
+                self.schematic.unpick_net();
                 self.in_pcb = false;
             }
         }
@@ -108,20 +108,22 @@ impl SheetView {
     }
 
     pub(crate) fn item_state(&self, item: ToolbarItem) -> ItemState {
-        let selected = !self.selection.is_empty();
+        let selected = !self.schematic.selection().is_empty();
         match item {
-            ToolbarItem::ToggleLibrary => ItemState::active_if(self.left_shown()),
-            ToolbarItem::ToggleInspector => ItemState::active_if(self.show_right),
+            ToolbarItem::ToggleLibrary => ItemState::active_if(self.panels.left_shown()),
+            ToolbarItem::ToggleInspector => ItemState::active_if(self.panels.properties_shown()),
             ToolbarItem::Select => {
-                ItemState::active_if(self.tool == Tool::Select && !self.pan_mode)
+                ItemState::active_if(*self.hand.tool() == Tool::Select && !self.hand.pans())
             }
-            ToolbarItem::Pan => ItemState::active_if(self.pan_mode),
+            ToolbarItem::Pan => ItemState::active_if(self.hand.pans()),
             ToolbarItem::ZoomToFit => ItemState::active_if(self.is_fitted()),
             ToolbarItem::Place(kind @ (PrimitiveKind::Wire | PrimitiveKind::Bus)) => {
-                ItemState::active_if(self.laying(kind))
+                ItemState::active_if(self.hand.tool().lays(kind))
             }
-            ToolbarItem::Place(kind) => ItemState::active_if(self.placing() == Some(kind)),
-            ToolbarItem::NoConnect => ItemState::active_if(self.tool == Tool::NoConnect),
+            ToolbarItem::Place(kind) => {
+                ItemState::active_if(self.hand.tool().placing() == Some(kind))
+            }
+            ToolbarItem::NoConnect => ItemState::active_if(*self.hand.tool() == Tool::NoConnect),
             ToolbarItem::Rotate => {
                 if self.toolbar_context() == ToolbarContext::Pcb {
                     let loose = self.selected_drafts() + self.selected_board_texts();
@@ -131,18 +133,19 @@ impl SheetView {
                 }
             }
             ToolbarItem::Flip | ToolbarItem::Fill => ItemState::enabled_if(selected),
-            ToolbarItem::Group => ItemState::enabled_if(self.selection.len() > 1),
+            ToolbarItem::Group => ItemState::enabled_if(self.schematic.selection().len() > 1),
             ToolbarItem::Explode => ItemState::enabled_if(selected),
-            ToolbarItem::Route => ItemState::active_if(self.tool.is_route()),
-            ToolbarItem::Pour => {
-                ItemState::active_if(matches!(self.tool, Tool::Outline { keepout: false, .. }))
-            }
+            ToolbarItem::Route => ItemState::active_if(self.hand.tool().is_route()),
+            ToolbarItem::Pour => ItemState::active_if(matches!(
+                self.hand.tool(),
+                Tool::Outline { keepout: false, .. }
+            )),
             // While routing, drops a via at the last corner; otherwise the
             // Via tool, to drop vias by hand.
-            ToolbarItem::Via if self.tool.is_route() => {
-                ItemState::enabled_if(!self.tool.route_points().is_empty())
+            ToolbarItem::Via if self.hand.tool().is_route() => {
+                ItemState::enabled_if(!self.hand.tool().route_points().is_empty())
             }
-            ToolbarItem::Via => ItemState::active_if(self.tool.is_via()),
+            ToolbarItem::Via => ItemState::active_if(self.hand.tool().is_via()),
             ToolbarItem::OtherSide => {
                 ItemState::enabled_if(self.selected_placements() + self.selected_board_texts() > 0)
             }
@@ -150,19 +153,19 @@ impl SheetView {
                 let copper = self.pcb.selection().len() - self.selected_placements();
                 ItemState::enabled_if(copper > 0)
             }
-            ToolbarItem::Check => ItemState::active_if(self.activity_open(Activity::Check)),
+            ToolbarItem::Check => ItemState::active_if(self.panels.is_open(Activity::Check)),
             ToolbarItem::ViewFromBelow => ItemState::active_if(self.pcb.seen_from_below()),
             // A footprint being edited keeps only its pads and drawing.
             ToolbarItem::BoardText if self.library_edit.is_some() => ItemState::enabled_if(false),
-            ToolbarItem::BoardText => ItemState::active_if(self.tool.is_board_text()),
+            ToolbarItem::BoardText => ItemState::active_if(self.hand.tool().is_board_text()),
             ToolbarItem::DraftPad(kind) => {
-                ItemState::active_if(self.tool.draft() == Some(DraftTool::Pad(kind)))
+                ItemState::active_if(self.hand.tool().draft() == Some(DraftTool::Pad(kind)))
             }
             ToolbarItem::DraftGrid => {
-                ItemState::active_if(self.tool.draft() == Some(DraftTool::Grid))
+                ItemState::active_if(self.hand.tool().draft() == Some(DraftTool::Grid))
             }
             ToolbarItem::DraftShape(kind) => {
-                ItemState::active_if(self.tool.draft() == Some(DraftTool::Shape(kind)))
+                ItemState::active_if(self.hand.tool().draft() == Some(DraftTool::Shape(kind)))
             }
             // Editing a library item, it saves the edit (shown once changed).
             ToolbarItem::SaveFootprint | ToolbarItem::SavePart if self.library_edit.is_some() => {
@@ -195,36 +198,30 @@ impl SheetView {
             item,
             ToolbarItem::LineWidth | ToolbarItem::LineStyle | ToolbarItem::Colour
         ) {
-            self.toolbar_popup = None;
+            self.menus.close_popup();
         }
         match item {
-            ToolbarItem::ToggleLibrary => self.toggle_left(),
+            ToolbarItem::ToggleLibrary => self.panels.toggle_left(),
             // Showing or hiding a panel keeps the zoom and the view.
-            ToolbarItem::ToggleInspector => self.show_right = !self.show_right,
+            ToolbarItem::ToggleInspector => self.panels.toggle_properties(),
             ToolbarItem::Select => {
-                if self.tool.is_route() {
+                if self.hand.tool().is_route() {
                     self.toggle_routing(cx);
                 }
-                self.take_up(Tool::Select);
+                self.hand.take_up(Tool::Select);
             }
-            ToolbarItem::Pan => {
-                // A tool on the board stays in hand, to go on after.
-                if !self.tool.on_board() {
-                    self.tool = Tool::Select;
-                }
-                self.pan_mode = !self.pan_mode;
-            }
+            ToolbarItem::Pan => self.hand.toggle_pan(),
             ToolbarItem::Place(PrimitiveKind::Wire) => {
-                let on = !self.laying(PrimitiveKind::Wire);
+                let on = !self.hand.tool().lays(PrimitiveKind::Wire);
                 self.set_wire_mode(on, cx);
             }
             ToolbarItem::Place(PrimitiveKind::Bus) => {
-                let on = !self.laying(PrimitiveKind::Bus);
+                let on = !self.hand.tool().lays(PrimitiveKind::Bus);
                 self.set_bus_mode(on, cx);
             }
             ToolbarItem::Place(kind) => self.start_placing(kind, cx),
             ToolbarItem::NoConnect => {
-                let on = self.tool != Tool::NoConnect;
+                let on = *self.hand.tool() != Tool::NoConnect;
                 self.set_no_connect_mode(on, cx);
             }
             ToolbarItem::Rotate if pcb => self.rotate_board_selection(cx),
@@ -233,9 +230,9 @@ impl SheetView {
             ToolbarItem::Fill => self.toggle_fill(),
             ToolbarItem::Group => self.group_selection(),
             ToolbarItem::Explode => self.explode_selection(),
-            ToolbarItem::LineWidth => self.toggle_popup(ToolbarPopup::LineWidth),
-            ToolbarItem::LineStyle => self.toggle_popup(ToolbarPopup::LineStyle),
-            ToolbarItem::Colour => self.toggle_popup(ToolbarPopup::Colour),
+            ToolbarItem::LineWidth => self.menus.toggle_popup(ToolbarPopup::LineWidth),
+            ToolbarItem::LineStyle => self.menus.toggle_popup(ToolbarPopup::LineStyle),
+            ToolbarItem::Colour => self.menus.toggle_popup(ToolbarPopup::Colour),
             ToolbarItem::ZoomOut => self.zoom_by(1.0 / 1.5),
             ToolbarItem::ZoomIn => self.zoom_by(1.5),
             ToolbarItem::ZoomToFit => self.zoom_to_fit(),
@@ -256,8 +253,8 @@ impl SheetView {
             ToolbarItem::SaveFootprint => self.save_footprint(cx),
             ToolbarItem::SavePart => self.save_selection_as_part(cx),
             ToolbarItem::Check => {
-                if self.left_shown() && self.activity == Activity::Check {
-                    self.show_left = false;
+                if self.panels.left_shows(Activity::Check) {
+                    self.panels.hide_left();
                 } else {
                     self.open_activity(Activity::Check);
                 }
@@ -267,25 +264,17 @@ impl SheetView {
         cx.notify();
     }
 
-    fn toggle_popup(&mut self, popup: ToolbarPopup) {
-        self.toolbar_popup = if self.toolbar_popup == Some(popup) {
-            None
-        } else {
-            Some(popup)
-        };
-    }
-
     /// Put the selected parts together into one part (see
     /// [`ecad_core::grouping::group`]).
     pub(crate) fn group_selection(&mut self) {
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         self.edit(|this| {
             let page = this.page_index;
             let drawing = Arc::make_mut(&mut this.drawing);
             let Some(id) = ecad_core::grouping::group(drawing, page, &selection) else {
                 return false;
             };
-            this.selection = HashSet::from([id]);
+            this.schematic.select_only(id);
             true
         });
     }
@@ -293,13 +282,13 @@ impl SheetView {
     /// Split the selected parts into their pieces (see
     /// [`ecad_core::grouping::explode`]).
     pub(crate) fn explode_selection(&mut self) {
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         self.edit(|this| {
             let page = this.page_index;
             let drawing = Arc::make_mut(&mut this.drawing);
             let pieces = ecad_core::grouping::explode(drawing, page, &selection);
             let exploded = pieces != selection;
-            this.selection = pieces;
+            this.schematic.select(pieces);
             exploded
         });
     }

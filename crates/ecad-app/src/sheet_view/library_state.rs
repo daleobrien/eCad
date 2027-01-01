@@ -73,17 +73,17 @@ pub(crate) struct SidebarWas {
 impl SheetView {
     /// The left panel as it is now.
     pub(crate) fn sidebar_now(&self) -> SidebarWas {
+        let (shown, activity) = self.panels.left();
         SidebarWas {
-            shown: self.show_left,
+            shown,
             tab: self.library.tab,
-            activity: self.activity,
+            activity,
             collapsed: self.library.collapsed.clone(),
         }
     }
 
     pub(crate) fn put_sidebar_back(&mut self, was: SidebarWas) {
-        self.show_left = was.shown;
-        self.activity = was.activity;
+        self.panels.put_left_back(was.shown, was.activity);
         self.library.tab = was.tab;
         self.library.collapsed = was.collapsed;
         self.library.search = None;
@@ -112,7 +112,10 @@ impl SheetView {
     pub(crate) fn library_to_save(&self) -> (bool, LibraryTab, Activity) {
         match self.sidebar_was() {
             Some(was) => (was.shown, was.tab, was.activity),
-            None => (self.show_left, self.library.tab, self.activity),
+            None => {
+                let (shown, activity) = self.panels.left();
+                (shown, self.library.tab, activity)
+            }
         }
     }
 

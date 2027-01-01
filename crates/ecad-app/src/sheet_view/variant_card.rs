@@ -185,11 +185,8 @@ impl SheetView {
                 .unwrap_or_default(),
             _ => String::new(),
         };
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target,
-            buffer: TextEdit::new(text),
-        });
+        self.schematic.end_drag();
+        self.typing.begin(target, TextEdit::new(text));
         cx.notify();
     }
 

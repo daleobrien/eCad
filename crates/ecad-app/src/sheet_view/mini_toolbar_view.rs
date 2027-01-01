@@ -11,6 +11,50 @@ use ecad_core::copper_edit::CopperField;
 /// What is selected, as ids: who made the selection a click's.
 pub(crate) type MiniKey = Vec<Uuid>;
 
+/// Where the click that made the selection landed (sheet mm), and the
+/// selection it made.
+type Click = (Pt, MiniKey);
+
+/// Whether the row shows, and what it goes by.
+pub(crate) struct MiniToolbar {
+    /// Whether it shows over the selection, in every drawing.
+    on: bool,
+    /// It sits by this click while the selection is still the one that
+    /// made. Selections made other ways have none.
+    click: Option<Click>,
+}
+
+impl MiniToolbar {
+    pub(crate) fn new() -> Self {
+        Self {
+            on: mini::chosen(),
+            click: None,
+        }
+    }
+
+    /// Show or hide it, and keep the choice.
+    fn toggle(&mut self) {
+        self.on = !self.on;
+        mini::remember(self.on);
+    }
+
+    /// Go by `click` from now on, or by none.
+    pub(super) fn by_click(&mut self, click: Option<Click>) {
+        self.click = click;
+    }
+
+    /// A press that may change the selection: the click gone by until now.
+    pub(super) fn take_click(&mut self) -> Option<Click> {
+        self.click.take()
+    }
+
+    /// Keep it out of a test's way.
+    #[cfg(test)]
+    pub(super) fn hide(&mut self) {
+        self.on = false;
+    }
+}
+
 impl SheetView {
     /// The selected ids, in order.
     fn mini_key(&self) -> MiniKey {
@@ -18,7 +62,7 @@ impl SheetView {
             .pcb
             .selection()
             .iter()
-            .chain(self.selection.iter())
+            .chain(self.schematic.selection().iter())
             .copied()
             .collect();
         ids.sort();
@@ -29,13 +73,14 @@ impl SheetView {
     /// something selected, remember where, so the row goes by the click.
     pub(crate) fn note_mini_click(&mut self, at: Pt) {
         let key = self.mini_key();
-        self.mini_click = (!key.is_empty()).then_some((at, key));
+        let click = (!key.is_empty()).then_some((at, key));
+        self.mini_toolbar.by_click(click);
     }
 
     /// The click that made the selection, in window pixels, while the
     /// selection is still the one it made.
     fn mini_click_px(&self) -> Option<(f32, f32)> {
-        let (at, key) = self.mini_click.as_ref()?;
+        let (at, key) = self.mini_toolbar.click.as_ref()?;
         if *key != self.mini_key() {
             return None;
         }
@@ -45,21 +90,20 @@ impl SheetView {
 
     /// Show or hide the mini-toolbar, and keep the choice.
     pub(crate) fn toggle_mini_toolbar(&mut self, cx: &mut Context<Self>) {
-        self.mini_toolbar_on = !self.mini_toolbar_on;
-        mini::remember(self.mini_toolbar_on);
+        self.mini_toolbar.toggle();
         cx.notify();
     }
 
     /// Whether something is going on that the row would be in the way of:
     /// a drag, a tool, the command palette or a part being edited.
     fn mini_busy(&self) -> bool {
-        !matches!(self.drag, Drag::Idle)
+        self.schematic.is_dragging()
             || self.pcb.is_dragging()
-            || self.palette_drag.is_some()
-            || self.text_drag
-            || self.tool != Tool::Select
+            || self.panels.drag().is_some()
+            || self.typing.is_selecting()
+            || *self.hand.tool() != Tool::Select
             || self.routing.sketch().is_some()
-            || self.pan_mode
+            || self.hand.pans()
             || self.command_palette.is_some()
             || self.examples.is_some()
             || self.library_edit.is_some()
@@ -82,11 +126,7 @@ impl SheetView {
 
     /// The part on the sheet selected on its own, if one is.
     fn lone_sheet_part(&self) -> Option<&Part> {
-        let mut ids = self.selection.iter();
-        let id = *ids.next()?;
-        if ids.next().is_some() {
-            return None;
-        }
+        let id = self.schematic.lone_selected()?;
         self.drawing
             .pages
             .get(self.page_index)?
@@ -177,7 +217,7 @@ impl SheetView {
 
     /// Where the row goes (window pixels) and its buttons, if it shows.
     fn mini_layout(&self) -> Option<(f32, f32, Vec<MiniAction>)> {
-        if !self.mini_toolbar_on || self.mini_busy() {
+        if !self.mini_toolbar.on || self.mini_busy() {
             return None;
         }
         let kind = self.selection_kind();
@@ -196,7 +236,7 @@ impl SheetView {
             bottom_right.x.into(),
             bottom_right.y.into(),
         );
-        let (left, top, right, bottom) = self.sheet_insets();
+        let (left, top, right, bottom) = self.panels.insets();
         let area = (
             left,
             top,
@@ -335,10 +375,10 @@ impl SheetView {
     /// Put Properties out, if it's away, without the view refitting to the
     /// new space.
     fn show_properties_held(&mut self) {
-        if !self.show_right && self.viewport.zoom > 0.0 {
+        if !self.panels.properties_shown() && self.viewport.zoom > 0.0 {
             self.viewport.fits = false;
         }
-        self.show_properties();
+        self.panels.show_properties();
     }
 
     /// Route the connections left from the pad picked, in turn.
@@ -386,9 +426,9 @@ impl SheetView {
             self.page_index = page;
         }
         self.ensure_board_footprints();
-        self.selection.clear();
-        self.hover = None;
-        self.editing = None;
+        self.schematic.deselect();
+        self.schematic.point_at(None);
+        self.typing.drop_edit();
         self.pcb.unpick_pad();
         self.pcb.select_only(placement);
         self.in_pcb = true;

@@ -80,7 +80,7 @@ impl SheetView {
 
     /// The last shove a click made, while corners are pending.
     pub(crate) fn route_pushed(&self) -> Option<&Pushed> {
-        if self.tool.route_points().is_empty() {
+        if self.hand.tool().route_points().is_empty() {
             return None;
         }
         self.routing.session()?.pushed.last()
@@ -88,7 +88,7 @@ impl SheetView {
 
     /// Forget shoves made for corners taken back (Backspace).
     pub(crate) fn drop_stale_pushes(&mut self) {
-        let pending = self.tool.route_points().len();
+        let pending = self.hand.tool().route_points().len();
         if let Some(session) = self.routing.session_mut() {
             session.pushed.retain(|p| p.pending <= pending);
         }
@@ -105,7 +105,7 @@ impl SheetView {
 
     /// The step from the route's last corner to `to`, if a route is going.
     pub(crate) fn route_step_to(&self, to: Pt) -> Option<Step> {
-        let from = *self.tool.route_points().last()?;
+        let from = *self.hand.tool().route_points().last()?;
         let session = self.routing.session()?;
         Some(self.route_router()?.step(
             session.start,
@@ -123,7 +123,7 @@ impl SheetView {
 
     /// From `cursor` to the nearest pad of the route's net not yet joined.
     pub(crate) fn route_guide(&self, cursor: Pt) -> Option<(Pt, Pt)> {
-        if self.tool.route_points().is_empty() {
+        if self.hand.tool().route_points().is_empty() {
             return None;
         }
         let session = self.routing.session()?;
@@ -135,8 +135,8 @@ impl SheetView {
     /// refused, where the copper in the way is and why; and when it pushes
     /// copper aside, what it pushes.
     pub(crate) fn route_preview_points(&self) -> (Vec<Pt>, Option<(Pt, String)>, Option<String>) {
-        let mut points = self.tool.route_points().to_vec();
-        let Some(cursor) = self.tool.route_cursor() else {
+        let mut points = self.hand.tool().route_points().to_vec();
+        let Some(cursor) = self.hand.tool().route_cursor() else {
             return (points, None, None);
         };
         match points.last().copied() {

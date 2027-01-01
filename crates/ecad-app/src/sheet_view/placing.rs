@@ -17,36 +17,18 @@ impl SheetView {
             self.set_bus_mode(true, cx);
             return;
         }
-        let again = self.placing() == Some(kind);
-        self.take_up(match again {
+        let again = self.hand.tool().placing() == Some(kind);
+        self.hand.take_up(match again {
             true => Tool::Select,
             false => Tool::Place { kind, shown: false },
         });
         cx.notify();
     }
 
-    /// Put away the shape being placed. Returns whether there was one.
-    pub(crate) fn cancel_placing(&mut self) -> bool {
-        let placing = self.placing().is_some();
-        if placing {
-            self.tool = Tool::Select;
-        }
-        placing
-    }
-
-    /// The kind of shape being placed.
-    pub(crate) fn placing(&self) -> Option<PrimitiveKind> {
-        match self.tool {
-            Tool::Place { kind, .. } => Some(kind),
-            _ => None,
-        }
-    }
-
     /// Follow the pointer with the shape being placed; it hides over panels.
     pub(crate) fn placing_move(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let over = !self.in_chrome(position);
-        if let Tool::Place { shown, .. } = &mut self.tool {
-            *shown = over;
+        if self.hand.place_over(over) {
             cx.notify();
         }
     }
@@ -57,10 +39,10 @@ impl SheetView {
         position: Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(kind) = self.placing() else {
+        let Some(kind) = self.hand.tool().placing() else {
             return false;
         };
-        self.tool = Tool::Select;
+        self.hand.put_down();
         let at = library::landing_point(&self.view(), position);
         self.place_at(kind, at, cx);
         true
@@ -69,39 +51,23 @@ impl SheetView {
     /// The shape being placed, while the pointer is over the sheet, to draw
     /// with the library's drag preview.
     pub(crate) fn placing_preview(&self) -> Option<Part> {
-        let Tool::Place { kind, shown: true } = self.tool else {
+        let &Tool::Place { kind, shown: true } = self.hand.tool() else {
             return None;
         };
-        Some(Part::new(vec![self.new_item(kind, Pt::ORIGIN)], None))
-    }
-
-    /// A new `kind` in the current ink, centred on `at`.
-    fn new_item(&self, kind: PrimitiveKind, at: Pt) -> Primitive {
-        let mut item = Primitive::template(kind);
-        if kind == PrimitiveKind::Text && self.text_shape.is_straight() {
-            item.radius = 0.0;
-        }
-        item.color = self.ink_color;
-        item.line_width = self.ink_width;
-        if item.can_style() {
-            item.line_style = self.ink_style;
-        }
-        item.move_by(at);
-        item
+        Some(Part::new(vec![self.ink.shape(kind, Pt::ORIGIN)], None))
     }
 
     /// Add a new `kind` centred on `at`, selected.
     pub(crate) fn place_at(&mut self, kind: PrimitiveKind, at: Pt, cx: &mut Context<Self>) {
-        let item = self.new_item(kind, at);
+        let item = self.ink.shape(kind, at);
         self.push_undo();
         let part = Part::new(vec![item], None);
         let id = part.id;
         if let Some(page) = self.page_mut() {
             page.parts.push(part);
         }
-        self.selection.clear();
-        self.selection.insert(id);
-        self.put_down_wire();
+        self.schematic.select_only(id);
+        self.hand.put_down_wire();
         cx.notify();
     }
 }

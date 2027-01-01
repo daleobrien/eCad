@@ -24,24 +24,71 @@ pub(crate) struct Checked {
     report: Rc<Report>,
 }
 
-impl SheetView {
+/// The last report, and what's being done about a problem in it.
+#[derive(Default)]
+pub(crate) struct DesignCheck {
+    checked: Option<Checked>,
+    /// The problem whose waiver reason is being typed, by key.
+    waiving: Option<String>,
+    /// A problem's fix shown on the sheet as a ghost (its key, and the
+    /// fix), added with Return.
+    offered: Option<(String, Fix)>,
+}
+
+impl DesignCheck {
     /// The last report made, without checking again.
     pub(crate) fn last_report(&self) -> Option<Rc<Report>> {
         self.checked.as_ref().map(|c| c.report.clone())
     }
 
+    /// Whether the reason for waiving problem `key` is being typed.
+    pub(super) fn is_waiving(&self, key: &str) -> bool {
+        self.waiving.as_deref() == Some(key)
+    }
+
+    /// Whether a fix is shown as a ghost.
+    pub(super) fn offers_fix(&self) -> bool {
+        self.offered.is_some()
+    }
+
+    /// Whether it's problem `key`'s.
+    pub(super) fn offers_fix_for(&self, key: &str) -> bool {
+        self.offered.as_ref().is_some_and(|(of, _)| of == key)
+    }
+
+    /// Show `fix`, for problem `key`, if it adds parts, in place of any other.
+    fn offer_fix(&mut self, key: &str, fix: Option<&Fix>) {
+        self.offered = match fix {
+            Some(fix @ Fix::AddParts { .. }) => Some((key.to_string(), fix.clone())),
+            _ => None,
+        };
+    }
+
+    /// The drawing changed, or the fix was turned down.
+    pub(super) fn withdraw_fix(&mut self) {
+        self.offered = None;
+    }
+
+    /// Offer `fix`, whatever it does.
+    #[cfg(test)]
+    pub(super) fn test_offer(&mut self, key: &str, fix: Fix) {
+        self.offered = Some((key.into(), fix));
+    }
+}
+
+impl SheetView {
     /// Design Check's report on the drawing as it is now.
     pub(crate) fn check_report(&mut self) -> Rc<Report> {
         let footprints = self.footprints_loaded();
         let filled = self.fills_made();
-        if let Some(checked) = &self.checked {
+        if let Some(checked) = &self.design_check.checked {
             let same = checked
                 .drawing
                 .upgrade()
                 .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
                 && checked.footprints == footprints
                 && checked.filled == filled;
-            let dragging = !matches!(self.drag, Drag::Idle) || self.pcb.is_dragging();
+            let dragging = self.schematic.is_dragging() || self.pcb.is_dragging();
             if same || dragging {
                 return checked.report.clone();
             }
@@ -53,7 +100,7 @@ impl SheetView {
             &derived.footprints,
             fills.as_deref().map(Vec::as_slice),
         ));
-        self.checked = Some(Checked {
+        self.design_check.checked = Some(Checked {
             drawing: Arc::downgrade(&self.drawing),
             footprints,
             filled,
@@ -130,16 +177,13 @@ impl SheetView {
         fix: Option<&Fix>,
         cx: &mut Context<Self>,
     ) {
-        self.offered_fix = match fix {
-            Some(fix @ Fix::AddParts { .. }) => Some((key.to_string(), fix.clone())),
-            _ => None,
-        };
+        self.design_check.offer_fix(key, fix);
         self.reveal_issue(place, cx);
     }
 
     /// Add the ghosted fix. Returns whether there was one.
     pub(crate) fn accept_offered_fix(&mut self, cx: &mut Context<Self>) -> bool {
-        let Some((_, fix)) = self.offered_fix.take() else {
+        let Some((_, fix)) = self.design_check.offered.take() else {
             return false;
         };
         self.apply_fix(&fix, cx);
@@ -148,7 +192,8 @@ impl SheetView {
 
     /// The ghosted fix's parts, on the sheet shown.
     pub(crate) fn fix_ghosts(&self) -> Option<Vec<crate::render::Ghost>> {
-        let Some((_, Fix::AddParts { page, parts, .. })) = self.offered_fix.as_ref() else {
+        let Some((_, Fix::AddParts { page, parts, .. })) = self.design_check.offered.as_ref()
+        else {
             return None;
         };
         if *page != self.page_index {
@@ -189,11 +234,8 @@ impl SheetView {
             .waiver(&key)
             .map(|w| w.reason.clone())
             .unwrap_or_default();
-        self.waiving = Some(key);
-        self.editing = Some(EditState {
-            target: EditTarget::Waiver,
-            buffer: TextEdit::new(reason),
-        });
+        self.design_check.waiving = Some(key);
+        self.typing.begin(EditTarget::Waiver, TextEdit::new(reason));
         cx.notify();
     }
 
@@ -201,7 +243,7 @@ impl SheetView {
     /// reason, so an empty one waives nothing. Returns whether anything
     /// changed.
     pub(crate) fn commit_waiver(&mut self, text: &str) -> bool {
-        let Some(key) = self.waiving.take() else {
+        let Some(key) = self.design_check.waiving.take() else {
             return false;
         };
         if text.trim().is_empty() {

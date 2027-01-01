@@ -54,7 +54,7 @@ impl SheetView {
             "layers-view",
             open,
             "View",
-            Some(summary(self.layer_look.theme.name())),
+            Some(summary(self.looks.copper().theme.name())),
             None,
             cx,
             |this| this.open.view = !this.open.view,
@@ -130,9 +130,9 @@ impl SheetView {
             Choice::shown(choice_icon(Icon::ShadeSolid), true)
                 .tip("Opaque: the nearest copper hides what's under it, as on a real board"),
         ];
-        let opaque = self.layer_look.opaque;
+        let opaque = self.looks.copper().opaque;
         let pick = chooser(cx, "layer-opaque", choices, opaque, |this, on, cx| {
-            if on != this.layer_look.opaque {
+            if on != this.looks.copper().opaque {
                 this.toggle_opaque_layers(cx);
             }
         });
@@ -145,7 +145,7 @@ impl SheetView {
         let below = |flipped| {
             let look = CopperLook {
                 flipped,
-                ..CopperLook::in_theme(self.layer_look.theme)
+                ..CopperLook::in_theme(self.looks.copper().theme)
             };
             let near = look.layer_color(CopperLayer::Bottom, 2);
             pair(near, Far::Filled(look.layer_color(CopperLayer::Top, 2)))
@@ -157,9 +157,9 @@ impl SheetView {
                 "Turn over: seen from below, the bottom copper takes the top's colour, so the face you're looking at is always the same",
             ),
         ];
-        let turn = self.layer_look.turn_colours;
+        let turn = self.looks.copper().turn_colours;
         let pick = chooser(cx, "layer-turn-colours", choices, turn, |this, on, cx| {
-            if on != this.layer_look.turn_colours {
+            if on != this.looks.copper().turn_colours {
                 this.toggle_keep_colours(cx);
             }
         });

@@ -22,30 +22,23 @@ enum Kind {
     Unsaved,
 }
 
-impl SheetView {
-    /// Say how something went, for a few seconds.
-    pub(crate) fn notice(&mut self, text: impl Into<String>) {
-        self.say(text.into(), Kind::Notice);
-    }
+/// What the bar says, and whether its time has begun.
+#[derive(Default)]
+pub(crate) struct MessageBar {
+    message: Option<Message>,
+    /// A notice's time has begun.
+    timed: bool,
+}
 
-    /// Say that something went wrong, until it's read.
-    pub(crate) fn problem(&mut self, text: impl Into<String>) {
-        self.say(text.into(), Kind::Problem);
-    }
-
-    /// Say that the drawing couldn't be saved, until it is.
-    pub(crate) fn not_saved(&mut self, path: &Path, error: &anyhow::Error) {
-        let text = format!("Could not save {}: {error:#}", path.display());
-        self.say(text, Kind::Unsaved);
+impl MessageBar {
+    /// What it says, if anything.
+    pub(super) fn message(&self) -> Option<&Message> {
+        self.message.as_ref()
     }
 
     /// The drawing was saved after all.
-    pub(crate) fn now_saved(&mut self) {
-        if self
-            .message
-            .as_ref()
-            .is_some_and(|m| m.kind == Kind::Unsaved)
-        {
+    pub(super) fn now_saved(&mut self) {
+        if self.message().is_some_and(|m| m.kind == Kind::Unsaved) {
             self.message = None;
         }
     }
@@ -60,39 +53,76 @@ impl SheetView {
             eprintln!("{}", message.text);
         }
         self.message = message;
-        self.message_timed = false;
+        self.timed = false;
+    }
+
+    /// Take what was said where there was no window.
+    fn take_waiting(&mut self) {
+        let waiting = crate::problems::take();
+        if !waiting.is_empty() {
+            let (text, kind) = (waiting.join(". "), Kind::Problem);
+            self.message = Some(Message { text, kind });
+        }
+        // After any problem's been read.
+        if self.message.is_none() {
+            let notes = crate::problems::take_notes();
+            if !notes.is_empty() {
+                self.say(notes.join(" "), Kind::Notice);
+            }
+        }
+    }
+
+    /// The notice whose time is to begin, if there's one and it hasn't.
+    fn begin_time(&mut self) -> Option<Message> {
+        let message = self.message.as_ref()?;
+        if message.kind != Kind::Notice || self.timed {
+            return None;
+        }
+        self.timed = true;
+        Some(message.clone())
+    }
+
+    /// `message`'s time is up, if it's still what's said. Whether it was.
+    fn time_up(&mut self, message: &Message) -> bool {
+        let still = self.message() == Some(message);
+        if still {
+            self.message = None;
+        }
+        still
+    }
+}
+
+impl SheetView {
+    /// Say how something went, for a few seconds.
+    pub(crate) fn notice(&mut self, text: impl Into<String>) {
+        self.message_bar.say(text.into(), Kind::Notice);
+    }
+
+    /// Say that something went wrong, until it's read.
+    pub(crate) fn problem(&mut self, text: impl Into<String>) {
+        self.message_bar.say(text.into(), Kind::Problem);
+    }
+
+    /// Say that the drawing couldn't be saved, until it is.
+    pub(crate) fn not_saved(&mut self, path: &Path, error: &anyhow::Error) {
+        let text = format!("Could not save {}: {error:#}", path.display());
+        self.message_bar.say(text, Kind::Unsaved);
     }
 
     /// Take what was said where there was no window, and start a notice's
     /// time. Called as the view is drawn.
     pub(super) fn time_message(&mut self, window: &Window, cx: &mut Context<Self>) {
         if window.is_window_active() || cx.windows().len() == 1 {
-            let waiting = crate::problems::take();
-            if !waiting.is_empty() {
-                let (text, kind) = (waiting.join(". "), Kind::Problem);
-                self.message = Some(Message { text, kind });
-            }
-            // After any problem's been read.
-            if self.message.is_none() {
-                let notes = crate::problems::take_notes();
-                if !notes.is_empty() {
-                    self.notice(notes.join(" "));
-                }
-            }
+            self.message_bar.take_waiting();
         }
-        let Some(message) = &self.message else {
+        let Some(shown) = self.message_bar.begin_time() else {
             return;
         };
-        if message.kind != Kind::Notice || self.message_timed {
-            return;
-        }
-        self.message_timed = true;
-        let (shown, stays) = (message.clone(), note_fade::stays_for(&message.text));
+        let stays = note_fade::stays_for(&shown.text);
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(stays).await;
             this.update(cx, |view, cx| {
-                if view.message.as_ref() == Some(&shown) {
-                    view.message = None;
+                if view.message_bar.time_up(&shown) {
                     cx.notify();
                 }
             })
@@ -104,7 +134,7 @@ impl SheetView {
     /// The bar, over the sheet tabs, and over the bar that asks about a file
     /// changed outside when that's there (`lifted`).
     pub(super) fn message_bar(&self, lifted: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let message = self.message.as_ref()?;
+        let message = self.message_bar.message()?;
         let (back, border) = match message.kind {
             Kind::Notice => (palette::WHITE, palette::WARNING_BORDER),
             _ => (palette::ERROR_BG, palette::ERROR),
@@ -133,7 +163,7 @@ impl SheetView {
                     .child(message.text.clone()),
             )
             .child(action_button(cx, "message-ok", "OK", false, |this, cx| {
-                this.message = None;
+                this.message_bar.message = None;
                 cx.notify();
             }));
         Some(bar.into_any_element())
@@ -192,18 +222,18 @@ mod tests {
             view.push_undo();
             view.autosave();
             assert!(view.file.is_dirty());
-            let said = view.message.clone().unwrap();
+            let said = view.message_bar.message().cloned().unwrap();
             assert!(said.text.contains("board.ecad"), "{}", said.text);
             assert!(view.message_bar(false, cx).is_some());
             std::fs::create_dir_all(&dir).unwrap();
             view.autosave();
-            assert!(!view.file.is_dirty() && view.message.is_none());
+            assert!(!view.file.is_dirty() && view.message_bar.message().is_none());
 
             // Another problem isn't taken away by a save.
             view.load_path(&dir.join("gone.ecad"), cx);
             view.push_undo();
             view.autosave();
-            assert!(view.message.is_some());
+            assert!(view.message_bar.message().is_some());
         });
     }
 }

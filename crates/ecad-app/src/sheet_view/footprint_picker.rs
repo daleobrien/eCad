@@ -157,7 +157,7 @@ impl SheetView {
             ))
             .child(footprint_card(
                 drawing,
-                self.layer_look.theme,
+                self.looks.copper().theme,
                 CARD_W,
                 CARD_H,
             ))
@@ -440,7 +440,7 @@ impl SheetView {
         let row = library_row(("library-footprint", index), depth)
             .child(footprint_thumb(
                 self.library.thumbs.footprint(name),
-                self.layer_look.theme,
+                self.looks.copper().theme,
             ))
             .child(row_name(name.clone(), self.library_query()))
             .children(current.then(|| div().text_xs().text_color(rgb(QUIET)).child("current")));
@@ -521,7 +521,7 @@ impl SheetView {
         }
         let description = footprint.description.clone();
         let shown = footprint.clone();
-        let theme = self.layer_look.theme;
+        let theme = self.looks.copper().theme;
         let mut column = column
             .child(
                 canvas(

@@ -29,10 +29,9 @@ type Cx = VisualTestContext;
 fn window(drawing: Drawing, cx: &mut TestAppContext) -> (Entity<SheetView>, &mut Cx) {
     let (view, cx) = cx.add_window_view(|_, cx| SheetView::new(drawing, "input".into(), None, cx));
     view.update(cx, |view, _| {
-        view.show_left = false;
-        view.show_right = false;
-        view.palettes = Default::default();
-        view.mini_toolbar_on = false;
+        view.panels.show_as_saved(false, Activity::Library, false);
+        view.panels.dock_all();
+        view.mini_toolbar.hide();
         // A library already read, so nothing goes looking for one.
         view.library.entries = Some(Vec::new());
         view.routing.test_engine("topo");
@@ -199,7 +198,7 @@ fn improved(view: &Entity<SheetView>, cx: &mut Cx) {
 fn editing(view: &Entity<SheetView>, cx: &mut Cx) {
     view.update(cx, |view, cx| {
         view.start_title_edit(TitleField::Title, cx);
-        view.editing.as_mut().unwrap().buffer = TextEdit::new("typed");
+        *view.typing.text_mut().unwrap() = TextEdit::new("typed");
     });
 }
 
@@ -215,7 +214,8 @@ fn a_part(view: &SheetView) -> Uuid {
 }
 
 fn widen(view: &mut SheetView, track: Uuid) {
-    view.offered_fix = Some(("widen".into(), Fix::WidenTrack { track, width: 0.7 }));
+    let fix = Fix::WidenTrack { track, width: 0.7 };
+    view.design_check.test_offer("widen", fix);
 }
 
 fn track_width(view: &SheetView) -> f64 {
@@ -229,11 +229,11 @@ fn escape_puts_the_menu_away_before_the_command_palette(cx: &mut TestAppContext)
     let (view, cx) = window(crossed(), cx);
     view.update_in(cx, |view, window, cx| {
         view.toggle_command_palette(window, cx);
-        view.open_menu = Some(Vec::new());
+        view.menus.open_button();
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.open_menu.is_none() && view.command_palette.is_some());
+        assert!(view.menus.button_rows().is_none() && view.command_palette.is_some());
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| assert!(view.command_palette.is_none()));
@@ -251,12 +251,12 @@ fn the_command_palette_takes_keys_before_the_examples_and_typing(cx: &mut TestAp
     });
     key(&view, cx, "enter");
     view.update(cx, |view, _| {
-        assert!(view.editing.is_some() && view.examples.is_some());
+        assert!(view.typing.is_on() && view.examples.is_some());
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
         assert!(view.command_palette.is_none());
-        assert!(view.editing.is_some() && view.examples.is_some());
+        assert!(view.typing.is_on() && view.examples.is_some());
     });
 }
 
@@ -271,11 +271,11 @@ fn the_examples_take_keys_before_typing(cx: &mut TestAppContext) {
     });
     key(&view, cx, "enter");
     view.update(cx, |view, _| {
-        assert!(view.editing.is_some() && view.examples.is_some());
+        assert!(view.typing.is_on() && view.examples.is_some());
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.examples.is_none() && view.editing.is_some());
+        assert!(view.examples.is_none() && view.typing.is_on());
     });
 }
 
@@ -290,10 +290,10 @@ fn a_footprint_or_part_choice_takes_keys_before_placing_and_typing(cx: &mut Test
             } else {
                 view.start_footprint_choice(vec![part], None, window, cx);
             }
-            view.tool = Tool::Place {
+            view.hand.take_up(Tool::Place {
                 kind: PrimitiveKind::Rectangle,
                 shown: false,
-            };
+            });
         });
         let chosen = |view: &SheetView| {
             view.library.footprint_choice.is_some() || view.library.part_choice.is_some()
@@ -301,24 +301,24 @@ fn a_footprint_or_part_choice_takes_keys_before_placing_and_typing(cx: &mut Test
         view.update(cx, |view, _| assert!(chosen(view)));
         key(&view, cx, "escape");
         view.update(cx, |view, _| {
-            assert!(!chosen(view) && view.placing().is_some());
+            assert!(!chosen(view) && view.hand.tool().placing().is_some());
         });
         // Return saves a choice ahead of the typing.
         editing(&view, cx);
         view.update_in(cx, |view, window, cx| {
-            let typed = view.editing.take();
+            let typed = view.typing.take_edit().unwrap();
             let part = a_part(view);
             if part_choice {
                 view.start_part_choice(part, cx);
             } else {
                 view.start_footprint_choice(vec![part], None, window, cx);
             }
-            view.editing = typed;
+            view.typing.begin(typed.target, typed.buffer);
         });
         key_then(&view, cx, "enter", |view| {
             if part_choice {
                 // With nothing picked Return saves nothing, and goes no further.
-                assert!(chosen(view) && view.editing.is_some());
+                assert!(chosen(view) && view.typing.is_on());
                 assert_eq!(title(view), "");
             } else {
                 assert!(!chosen(view));
@@ -335,23 +335,23 @@ fn the_library_search_takes_keys_before_a_choice_placing_and_typing(cx: &mut Tes
         view.start_footprint_choice(vec![part], None, window, cx);
         view.library.search = None;
         view.toggle_library_search(window, cx);
-        view.tool = Tool::Place {
+        view.hand.take_up(Tool::Place {
             kind: PrimitiveKind::Rectangle,
             shown: false,
-        };
+        });
     });
     view.update(cx, |view, _| assert!(view.library_search_focused()));
     // Return leaves the box, and nothing else.
     key(&view, cx, "enter");
     view.update(cx, |view, _| {
         assert!(!view.library_search_focused() && view.library.search.is_some());
-        assert!(view.library.footprint_choice.is_some() && view.placing().is_some());
+        assert!(view.library.footprint_choice.is_some() && view.hand.tool().placing().is_some());
         view.library.search.as_mut().unwrap().focused = true;
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
         assert!(view.library.search.is_none());
-        assert!(view.library.footprint_choice.is_some() && view.placing().is_some());
+        assert!(view.library.footprint_choice.is_some() && view.hand.tool().placing().is_some());
     });
 }
 
@@ -360,14 +360,14 @@ fn escape_puts_away_the_shape_being_placed_before_the_typing(cx: &mut TestAppCon
     let (view, cx) = window(crossed(), cx);
     editing(&view, cx);
     view.update(cx, |view, _| {
-        view.tool = Tool::Place {
+        view.hand.take_up(Tool::Place {
             kind: PrimitiveKind::Rectangle,
             shown: false,
-        };
+        });
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.placing().is_none() && view.editing.is_some());
+        assert!(view.hand.tool().placing().is_none() && view.typing.is_on());
     });
 }
 
@@ -379,9 +379,9 @@ fn typing_takes_escape_and_return_before_a_fix_offered(cx: &mut TestAppContext) 
         editing(&view, cx);
         view.update(cx, |view, _| widen(view, track));
         key_then(&view, cx, name, |view| {
-            assert!(view.editing.is_none());
+            assert!(!view.typing.is_on());
             // Return's own edit is a change, which drops the fix unmade.
-            assert_eq!(view.offered_fix.is_some(), name == "escape");
+            assert_eq!(view.design_check.offers_fix(), name == "escape");
             assert_eq!(track_width(view), 0.25);
             assert_eq!(title(view), if name == "enter" { "typed" } else { "" });
         });
@@ -393,19 +393,19 @@ fn a_fix_offered_takes_escape_and_return_before_a_tool(cx: &mut TestAppContext) 
     let (drawing, track) = with_track(&across_body());
     let (view, cx) = board(drawing, cx);
     view.update(cx, |view, _| {
-        view.take_up(Tool::BoardText { cursor: None });
+        view.hand.take_up(Tool::BoardText { cursor: None });
         view.pcb.select(only(track));
         widen(view, track);
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.offered_fix.is_none() && view.tool.is_board_text());
+        assert!(!view.design_check.offers_fix() && view.hand.tool().is_board_text());
         assert_eq!(*view.pcb.selection(), only(track));
         widen(view, track);
     });
     key(&view, cx, "enter");
     view.update(cx, |view, _| {
-        assert!(view.offered_fix.is_none());
+        assert!(!view.design_check.offers_fix());
         assert_eq!(track_width(view), 0.7);
     });
 }
@@ -422,7 +422,7 @@ fn escape_leaves_the_text_tool_before_the_selection(cx: &mut TestAppContext) {
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(!view.tool.is_board_text() && view.routing.sketch().is_some());
+        assert!(!view.hand.tool().is_board_text() && view.routing.sketch().is_some());
         assert_eq!(*view.pcb.selection(), only(id));
     });
 }
@@ -433,35 +433,35 @@ fn escape_works_a_drawing_tool_before_a_stroke_armed(cx: &mut TestAppContext) {
     // An outline: first its corners, then the tool.
     view.update(cx, |view, cx| {
         view.toggle_keepout_tool(cx);
-        view.tool.outline_mut().unwrap().points = vec![BODY, G1];
+        view.hand.outline_mut().unwrap().points = vec![BODY, G1];
         view.routing.arm_sketch();
     });
     key(&view, cx, "backspace");
     view.update(cx, |view, _| {
-        assert_eq!(view.tool.outline_mut().unwrap().points, [BODY]);
+        assert_eq!(view.hand.outline_mut().unwrap().points, [BODY]);
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.tool.outline_mut().unwrap().points.is_empty());
+        assert!(view.hand.outline_mut().unwrap().points.is_empty());
         assert!(view.routing.sketch().is_some());
     });
     key(&view, cx, "escape");
     view.update(cx, |view, cx| {
-        assert_eq!(view.tool, Tool::Select);
+        assert_eq!(*view.hand.tool(), Tool::Select);
         assert!(view.routing.sketch().is_some());
         view.set_draft_tool(Some(DraftTool::Shape(PrimitiveKind::Line)), cx);
-        view.tool.draft_mut().unwrap().points = vec![BODY];
+        view.hand.draft_mut().unwrap().points = vec![BODY];
         view.routing.arm_sketch();
     });
     // A footprint's shape: the same.
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.tool.draft().is_some() && view.routing.sketch().is_some());
-        assert!(view.tool.draft_mut().unwrap().points.is_empty());
+        assert!(view.hand.tool().draft().is_some() && view.routing.sketch().is_some());
+        assert!(view.hand.draft_mut().unwrap().points.is_empty());
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.tool.draft().is_none() && view.routing.sketch().is_some());
+        assert!(view.hand.tool().draft().is_none() && view.routing.sketch().is_some());
     });
 }
 
@@ -537,11 +537,11 @@ fn escape_lets_go_of_connections_before_the_route_tool(cx: &mut TestAppContext) 
         let first = view.derived().connections.list[0].clone();
         view.routing
             .pick_connections(&[connections_panel::picked(&first)], false);
-        view.take_up(Tool::Route(Stroke::default()));
+        view.hand.take_up(Tool::Route(Stroke::default()));
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.routing.picked_connections().is_empty() && view.tool.is_route());
+        assert!(view.routing.picked_connections().is_empty() && view.hand.tool().is_route());
     });
 }
 
@@ -552,10 +552,10 @@ fn the_route_tool_takes_escape_and_return_before_routing_cards_and_selection(
     let (view, cx) = board(crossed(), cx);
     suggest(&view, cx);
     let id = view.update(cx, |view, _| {
-        view.take_up(Tool::Route(Stroke::default()));
+        view.hand.take_up(Tool::Route(Stroke::default()));
         view.routing.route_on(CopperLayer::Top);
         view.begin_route(G1);
-        view.tool.route_mut().unwrap().points = vec![G1, Pt::new(5.0, 8.0)];
+        view.hand.route_mut().unwrap().points = vec![G1, Pt::new(5.0, 8.0)];
         let id = placement(view, R2);
         view.pcb.select(only(id));
         id
@@ -566,16 +566,16 @@ fn the_route_tool_takes_escape_and_return_before_routing_cards_and_selection(
     // The board changed, so ask for suggestions again.
     suggest(&view, cx);
     view.update(cx, |view, _| {
-        view.take_up(Tool::Route(Stroke::default()));
-        view.tool.route_mut().unwrap().points = vec![G1];
+        view.hand.take_up(Tool::Route(Stroke::default()));
+        view.hand.route_mut().unwrap().points = vec![G1];
         view.pcb.select(only(id));
     });
     key_then(&view, cx, "escape", |view| {
-        assert!(view.tool.is_route() && view.tool.route_points().is_empty());
+        assert!(view.hand.tool().is_route() && view.hand.tool().route_points().is_empty());
         assert!(view.routing.suggesting().is_some());
     });
     key_then(&view, cx, "escape", |view| {
-        assert_eq!(view.tool, Tool::Select);
+        assert_eq!(*view.hand.tool(), Tool::Select);
         assert!(view.routing.suggesting().is_some());
         assert_eq!(*view.pcb.selection(), only(id));
     });
@@ -592,7 +592,7 @@ fn escape_puts_the_via_tool_away_before_the_selection(cx: &mut TestAppContext) {
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert_eq!(view.tool, Tool::Select);
+        assert_eq!(*view.hand.tool(), Tool::Select);
         assert_eq!(*view.pcb.selection(), only(id));
     });
 }
@@ -602,20 +602,20 @@ fn escape_lets_go_of_the_board_before_the_sheet(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
     let part = view.update(cx, |view, cx| {
         view.set_wire_mode(true, cx);
-        view.tool.wire_mut().unwrap().points = vec![Pt::ORIGIN];
+        view.hand.wire_mut().unwrap().points = vec![Pt::ORIGIN];
         view.pcb.select(only(placement(view, R1)));
         let part = view.drawing.pages[view.page_index]
             .parts
             .first()
             .map(|p| p.id);
-        view.selection = part.into_iter().collect();
-        view.selection.clone()
+        view.schematic.select(part.into_iter().collect());
+        view.schematic.selection().clone()
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.pcb.selection().is_empty() && view.tool.is_wire());
-        assert_eq!(view.selection, part);
-        assert_eq!(view.tool.wire_mut().unwrap().points.len(), 1);
+        assert!(view.pcb.selection().is_empty() && view.hand.tool().is_wire());
+        assert_eq!(*view.schematic.selection(), part);
+        assert_eq!(view.hand.wire_mut().unwrap().points.len(), 1);
     });
 }
 
@@ -625,28 +625,28 @@ fn escape_unwinds_the_wire_tool_before_the_sheets_selection(cx: &mut TestAppCont
     let (view, cx) = window(drawing, cx);
     view.update(cx, |view, cx| {
         view.set_wire_mode(true, cx);
-        view.tool.wire_mut().unwrap().points = vec![Pt::ORIGIN];
-        view.selection = only(ids[0]);
+        view.hand.wire_mut().unwrap().points = vec![Pt::ORIGIN];
+        view.schematic.select(only(ids[0]));
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.tool.is_wire() && view.tool.wire_mut().unwrap().points.is_empty());
-        assert_eq!(view.selection, only(ids[0]));
+        assert!(view.hand.tool().is_wire() && view.hand.wire_mut().unwrap().points.is_empty());
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert_eq!(view.tool, Tool::Select);
-        assert_eq!(view.selection, only(ids[0]));
-        view.take_up(Tool::NoConnect);
+        assert_eq!(*view.hand.tool(), Tool::Select);
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
+        view.hand.take_up(Tool::NoConnect);
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert_eq!(view.tool, Tool::Select);
-        assert_eq!(view.selection, only(ids[0]));
+        assert_eq!(*view.hand.tool(), Tool::Select);
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.selection.is_empty() && view.viewport.fits);
+        assert!(view.schematic.selection().is_empty() && view.viewport.fits);
     });
 }
 
@@ -654,12 +654,15 @@ fn escape_unwinds_the_wire_tool_before_the_sheets_selection(cx: &mut TestAppCont
 fn return_finishes_a_wire_and_otherwise_does_nothing(cx: &mut TestAppContext) {
     let (drawing, ids) = sheet(vec![boxed(Pt::new(50.0, 50.0))]);
     let (view, cx) = window(drawing, cx);
-    view.update(cx, |view, _| view.selection = only(ids[0]));
+    view.update(cx, |view, _| view.schematic.select(only(ids[0])));
     key(&view, cx, "enter");
     view.update(cx, |view, cx| {
-        assert_eq!((view.selection.len(), view.history.undo.len()), (1, 0));
+        assert_eq!(
+            (view.schematic.selection().len(), view.history.undo.len()),
+            (1, 0)
+        );
         view.set_wire_mode(true, cx);
-        view.tool.wire_mut().unwrap().points = vec![Pt::new(0.0, 0.0), Pt::new(20.0, 0.0)];
+        view.hand.wire_mut().unwrap().points = vec![Pt::new(0.0, 0.0), Pt::new(20.0, 0.0)];
     });
     key(&view, cx, "enter");
     view.update(cx, |view, _| {
@@ -1019,15 +1022,15 @@ fn a_pin_end_starts_a_wire_before_a_label_or_part_is_moved(cx: &mut TestAppConte
     let (view, cx) = window(drawing, cx);
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::PinWire { .. }));
-        assert!(view.selection.is_empty());
-        view.drag = Drag::Idle;
+        assert!(matches!(view.schematic.drag(), Drag::PinWire { .. }));
+        assert!(view.schematic.selection().is_empty());
+        view.schematic.end_drag();
     });
     // Shift toggles the part instead.
     press(&view, cx, HERE, |e| e.modifiers = Modifiers::shift());
     view.update(cx, |view, _| {
-        assert_eq!(view.selection, only(ids[0]));
-        assert!(matches!(view.drag, Drag::Idle));
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
+        assert!(!view.schematic.is_dragging());
     });
 }
 
@@ -1036,10 +1039,10 @@ fn a_selected_shapes_handle_is_over_its_pin_end(cx: &mut TestAppContext) {
     let pin = line(PrimitiveKind::Pin, &[(HERE.x, HERE.y)]);
     let (drawing, ids) = sheet(vec![Part::new(vec![pin], None)]);
     let (view, cx) = window(drawing, cx);
-    view.update(cx, |view, _| view.selection = only(ids[0]));
+    view.update(cx, |view, _| view.schematic.select(only(ids[0])));
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::Control { .. }));
+        assert!(matches!(view.schematic.drag(), Drag::Control { .. }));
     });
 }
 
@@ -1050,8 +1053,8 @@ fn a_label_is_dragged_before_its_part(cx: &mut TestAppContext) {
     let (view, cx) = window(drawing, cx);
     left(&view, cx, label);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::Label { item: 2, .. }));
-        assert_eq!(view.selection, only(ids[0]));
+        assert!(matches!(view.schematic.drag(), Drag::Label { item: 2, .. }));
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
     });
 }
 
@@ -1062,14 +1065,14 @@ fn a_part_is_moved_and_a_lone_wire_dragged_by_the_segment(cx: &mut TestAppContex
     let (view, cx) = window(drawing, cx);
     left(&view, cx, AWAY);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::Move { .. }));
-        assert_eq!(view.selection, only(ids[1]));
+        assert!(matches!(view.schematic.drag(), Drag::Move { .. }));
+        assert_eq!(*view.schematic.selection(), only(ids[1]));
     });
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::Segment { .. }));
-        assert_eq!(view.selection, only(ids[0]));
-        assert!(view.net_pick.is_some());
+        assert!(matches!(view.schematic.drag(), Drag::Segment { .. }));
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
+        assert!(view.schematic.net_pick().is_some());
     });
 }
 
@@ -1088,12 +1091,12 @@ fn a_part_is_over_the_title_block_and_the_bare_sheet_starts_a_box(cx: &mut TestA
     });
     left(&view, cx, cell);
     view.update(cx, |view, _| {
-        assert!(view.editing.is_some() && matches!(view.drag, Drag::Idle));
-        view.editing = None;
+        assert!(view.typing.is_on() && !view.schematic.is_dragging());
+        view.typing.drop_edit();
     });
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::Band { .. }));
+        assert!(matches!(view.schematic.drag(), Drag::Band { .. }));
     });
     let part = boxed(cell);
     let id = part.id;
@@ -1101,8 +1104,8 @@ fn a_part_is_over_the_title_block_and_the_bare_sheet_starts_a_box(cx: &mut TestA
     let (view, cx) = window(drawing, &mut cx.cx);
     left(&view, cx, cell);
     view.update(cx, |view, _| {
-        assert_eq!(view.selection, only(id));
-        assert!(view.editing.is_none());
+        assert_eq!(*view.schematic.selection(), only(id));
+        assert!(!view.typing.is_on());
     });
 }
 
@@ -1112,9 +1115,9 @@ fn a_double_click_names_a_free_pins_net_before_any_drag(cx: &mut TestAppContext)
     let (view, cx) = window(drawing, cx);
     press(&view, cx, HERE, |e| e.click_count = 2);
     view.update(cx, |view, _| {
-        assert!(view.editing.is_some() && matches!(view.drag, Drag::Idle));
-        assert_eq!(view.selection, only(ids[0]));
-        assert!(view.show_right);
+        assert!(view.typing.is_on() && !view.schematic.is_dragging());
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
+        assert!(view.panels.properties_shown());
     });
 }
 
@@ -1125,8 +1128,8 @@ fn a_double_click_on_a_label_types_in_it_before_dragging_it(cx: &mut TestAppCont
     let (view, cx) = window(drawing, cx);
     press(&view, cx, label, |e| e.click_count = 2);
     view.update(cx, |view, _| {
-        assert!(view.editing.is_some() && matches!(view.drag, Drag::Idle));
-        assert_eq!(view.selection, only(ids[0]));
+        assert!(view.typing.is_on() && !view.schematic.is_dragging());
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
     });
 }
 
@@ -1140,7 +1143,7 @@ fn a_folded_blocks_box_is_taken_before_what_is_in_it(cx: &mut TestAppContext) {
     let (view, cx) = window(drawing, cx);
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert_eq!(view.selection.len(), 2, "the whole copy");
+        assert_eq!(view.schematic.selection().len(), 2, "the whole copy");
     });
 }
 
@@ -1148,16 +1151,22 @@ fn a_folded_blocks_box_is_taken_before_what_is_in_it(cx: &mut TestAppContext) {
 fn pan_mode_and_the_middle_button_move_the_view_over_a_part(cx: &mut TestAppContext) {
     let (drawing, _) = sheet(vec![pinned(HERE)]);
     let (view, cx) = window(drawing, cx);
-    view.update(cx, |view, _| view.pan_mode = true);
+    view.update(cx, |view, _| view.hand.toggle_pan());
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::Pan { .. }) && view.selection.is_empty());
-        view.pan_mode = false;
-        view.drag = Drag::Idle;
+        assert!(
+            matches!(view.schematic.drag(), Drag::Pan { .. })
+                && view.schematic.selection().is_empty()
+        );
+        view.hand.toggle_pan();
+        view.schematic.end_drag();
     });
     press(&view, cx, HERE, |e| e.button = MouseButton::Middle);
     view.update(cx, |view, _| {
-        assert!(matches!(view.drag, Drag::Pan { .. }) && view.selection.is_empty());
+        assert!(
+            matches!(view.schematic.drag(), Drag::Pan { .. })
+                && view.schematic.selection().is_empty()
+        );
     });
 }
 
@@ -1168,9 +1177,9 @@ fn the_tool_in_hand_takes_a_press_on_a_part(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| view.set_wire_mode(true, cx));
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert_eq!(view.tool.wire_mut().unwrap().points.len(), 1);
-        assert!(view.selection.is_empty() && matches!(view.drag, Drag::Idle));
-        view.take_up(Tool::NoConnect);
+        assert_eq!(view.hand.wire_mut().unwrap().points.len(), 1);
+        assert!(view.schematic.selection().is_empty() && !view.schematic.is_dragging());
+        view.hand.take_up(Tool::NoConnect);
     });
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
@@ -1178,18 +1187,18 @@ fn the_tool_in_hand_takes_a_press_on_a_part(cx: &mut TestAppContext) {
             view.drawing.pages[0].parts[0].items[1].no_connect,
             Some(true)
         );
-        assert!(view.selection.is_empty() && matches!(view.drag, Drag::Idle));
-        view.take_up(Tool::Place {
+        assert!(view.schematic.selection().is_empty() && !view.schematic.is_dragging());
+        view.hand.take_up(Tool::Place {
             kind: PrimitiveKind::Rectangle,
             shown: true,
         });
         // Even ahead of Pan.
-        view.pan_mode = true;
+        view.hand.pan_with_tool();
     });
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
         assert_eq!(view.drawing.pages[0].parts.len(), 2);
-        assert!(matches!(view.drag, Drag::Idle));
+        assert!(!view.schematic.is_dragging());
     });
 }
 
@@ -1204,7 +1213,7 @@ fn a_board_tool_takes_a_press_on_a_footprint(cx: &mut TestAppContext) {
     view.update(cx, |view, _| {
         assert_eq!(view.board_ref().unwrap().vias.len(), 1);
         assert!(view.pcb.selection().is_empty());
-        view.take_up(Tool::Select);
+        view.hand.take_up(Tool::Select);
         view.pcb.deselect();
         view.board_mut().unwrap().vias.clear();
     });
@@ -1237,15 +1246,15 @@ fn the_typing_box_takes_a_press_before_the_part_under_it(cx: &mut TestAppContext
         view.page_mut().unwrap().parts.push(part);
         let inside = down(point(px(overlay.x + 2.0), px(overlay.y + 2.0)));
         view.on_mouse_down(&inside, window, cx);
-        assert!(view.editing.is_some() && view.text_drag);
-        assert!(view.selection.is_empty() && matches!(view.drag, Drag::Idle));
+        assert!(view.typing.is_on() && view.typing.is_selecting());
+        assert!(view.schematic.selection().is_empty() && !view.schematic.is_dragging());
     });
     // A press elsewhere keeps what was typed, then does its own work.
     left(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert!(view.editing.is_none());
+        assert!(!view.typing.is_on());
         assert_eq!(title(view), "typed");
-        assert!(matches!(view.drag, Drag::Band { .. }));
+        assert!(matches!(view.schematic.drag(), Drag::Band { .. }));
     });
 }
 
@@ -1256,17 +1265,17 @@ fn a_press_on_the_chrome_does_nothing_to_the_canvas(cx: &mut TestAppContext) {
     editing(&view, cx);
     view.update_in(cx, |view, window, cx| {
         screen(view, HERE);
-        view.selection = only(ids[0]);
-        view.toolbar_popup = Some(ToolbarPopup::Colour);
+        view.schematic.select(only(ids[0]));
+        view.menus.open_popup(ToolbarPopup::Colour);
         view.library.search = Some(library_search::LibrarySearch {
             edit: TextEdit::default(),
             focused: true,
         });
         view.on_mouse_down(&down(point(px(600.0), px(2.0))), window, cx);
         // Menus close and the search box lets go all the same.
-        assert!(view.toolbar_popup.is_none() && !view.library_search_focused());
-        assert!(view.editing.is_some());
-        assert_eq!(view.selection, only(ids[0]));
+        assert!(view.menus.popup().is_none() && !view.library_search_focused());
+        assert!(view.typing.is_on());
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
     });
 }
 
@@ -1292,14 +1301,14 @@ fn a_move_goes_to_the_board_tool_before_the_hover(cx: &mut TestAppContext) {
     });
     moved(&view, cx, at);
     view.update(cx, |view, _| {
-        assert!(matches!(view.tool, Tool::Via { cursor: Some(_) }));
-        assert!(view.pcb.hover().is_none() && view.hover.is_none());
-        view.take_up(Tool::Select);
+        assert!(matches!(view.hand.tool(), Tool::Via { cursor: Some(_) }));
+        assert!(view.pcb.hover().is_none() && view.schematic.hover().is_none());
+        view.hand.take_up(Tool::Select);
     });
     moved(&view, cx, at);
     view.update(cx, |view, _| {
         assert_eq!(view.pcb.hover(), Some(placement(view, R1)));
-        assert!(view.hover.is_none());
+        assert!(view.schematic.hover().is_none());
     });
 }
 
@@ -1309,14 +1318,14 @@ fn a_move_over_the_sheet_lights_what_is_there_or_carries_a_wire(cx: &mut TestApp
     let (view, cx) = window(drawing, cx);
     moved(&view, cx, HERE);
     view.update(cx, |view, cx| {
-        assert_eq!(view.hover, Some(ids[0]));
+        assert_eq!(view.schematic.hover(), Some(ids[0]));
         view.set_wire_mode(true, cx);
-        view.hover = None;
+        view.schematic.point_at(None);
     });
     moved(&view, cx, HERE);
     view.update(cx, |view, _| {
-        assert!(view.hover.is_none());
-        assert!(view.tool.wire_mut().unwrap().cursor.is_some());
+        assert!(view.schematic.hover().is_none());
+        assert!(view.hand.wire_mut().unwrap().cursor.is_some());
     });
 }
 
@@ -1326,19 +1335,19 @@ fn a_move_over_the_chrome_drops_the_hover_unless_dragging(cx: &mut TestAppContex
     let (view, cx) = window(drawing, cx);
     view.update_in(cx, |view, window, cx| {
         screen(view, HERE);
-        view.hover = Some(ids[0]);
+        view.schematic.point_at(Some(ids[0]));
         let event = MouseMoveEvent {
             position: point(px(600.0), px(2.0)),
             ..Default::default()
         };
         view.on_mouse_move(&event, window, cx);
-        assert!(view.hover.is_none());
+        assert!(view.schematic.hover().is_none());
         let (ox, oy) = (view.viewport.ox, view.viewport.oy);
-        view.drag = Drag::Pan {
+        view.schematic.begin_drag(Drag::Pan {
             start: (600.0, 400.0),
             ox,
             oy,
-        };
+        });
         view.on_mouse_move(&event, window, cx);
         assert_eq!(view.viewport.oy, oy - 398.0);
     });
@@ -1355,6 +1364,6 @@ fn a_drag_on_the_board_carries_on_off_it(cx: &mut TestAppContext) {
             view.pcb.drag(),
             BoardDrag::Move { recorded: true, .. }
         ));
-        assert!(view.hover.is_none());
+        assert!(view.schematic.hover().is_none());
     });
 }

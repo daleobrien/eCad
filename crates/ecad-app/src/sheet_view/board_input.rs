@@ -49,10 +49,7 @@ impl SheetView {
         // of it to drag.
         let outline_was_selected = self.pcb.press(bp, next);
         self.routing.unpick_connections();
-        self.net_pick = None;
-        self.selection.clear();
-        self.hover = None;
-        self.drag = Drag::Idle;
+        self.schematic.clear();
         // Pressing a track the new router laid gets ready to drag the
         // route somewhere new.
         if !toggling && !held && self.press_route(bp) {
@@ -99,7 +96,7 @@ impl SheetView {
                 self.pcb.end_drag();
             } else {
                 self.pcb.select_held(id);
-                self.show_properties();
+                self.panels.show_properties();
                 let reference = self
                     .board_ref()
                     .and_then(|board| board.drafts.iter().find(|d| d.id == id))
@@ -119,7 +116,7 @@ impl SheetView {
         if let Some(id) = self.board_text_at(bp).filter(|_| !held) {
             if ev.click_count >= 2 && !toggling {
                 self.pcb.select_only(id);
-                self.show_properties();
+                self.panels.show_properties();
                 self.start_board_text_edit(id, BoardTextField::Words, cx);
                 return;
             }
@@ -128,7 +125,7 @@ impl SheetView {
                 self.pcb.end_drag();
             } else {
                 self.pcb.select_held(id);
-                self.show_properties();
+                self.panels.show_properties();
                 let texts = self.board_ref().map(|board| &board.texts);
                 self.pcb.begin_drag(BoardDrag::Move {
                     start: bp,
@@ -173,7 +170,7 @@ impl SheetView {
             } else {
                 self.pcb.select_held(id);
                 // Clicking a footprint shows its placement's details.
-                self.show_properties();
+                self.panels.show_properties();
             }
             let reference = self
                 .board_ref()
@@ -201,7 +198,7 @@ impl SheetView {
             } else {
                 self.pcb.select_only(id);
                 // Its details: its net, and ways to route it.
-                self.show_properties();
+                self.panels.show_properties();
             }
             self.pcb.end_drag();
             // A via can be dragged, the tracks ending on it following.
@@ -417,7 +414,7 @@ impl SheetView {
                     match self.keepouts_at(origin).first() {
                         Some(&id) => {
                             self.pcb.pick_keepout(id);
-                            self.show_properties();
+                            self.panels.show_properties();
                         }
                         None => self.pcb.unpick_keepout(),
                     }

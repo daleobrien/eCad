@@ -134,12 +134,9 @@ impl SheetView {
     /// Start typing a value of the Rules card.
     pub(super) fn start_rule_edit(&mut self, target: EditTarget, cx: &mut Context<Self>) {
         let text = self.rule_value_text(target);
-        self.drag = Drag::Idle;
-        self.put_down_wire();
-        self.editing = Some(EditState {
-            target,
-            buffer: TextEdit::new(text),
-        });
+        self.schematic.end_drag();
+        self.hand.put_down_wire();
+        self.typing.begin(target, TextEdit::new(text));
         cx.notify();
     }
 

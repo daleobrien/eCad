@@ -65,6 +65,53 @@ enum Row {
     Loose(usize),
 }
 
+/// What the card shows: which of its lists, and how far they're scrolled.
+pub(crate) struct ConnectionsCard {
+    tab: Tab,
+    /// Its connections, and the other lists.
+    rows: gpui::UniformListScrollHandle,
+    scroll: gpui::ScrollHandle,
+}
+
+impl ConnectionsCard {
+    pub(crate) fn new() -> Self {
+        Self {
+            tab: Default::default(),
+            rows: gpui::UniformListScrollHandle::new(),
+            scroll: Default::default(),
+        }
+    }
+
+    /// Show list `tab`, from its top. Whether another showed.
+    fn show(&mut self, tab: Tab) -> bool {
+        let changed = self.tab != tab;
+        if changed {
+            self.tab = tab;
+            self.scroll.set_offset(gpui::Point::default());
+        }
+        changed
+    }
+
+    /// `rows` in the room the list of connections has, scrolling past it.
+    /// `over` when they're known to, before they've first been drawn.
+    fn scrolled(&self, rows: Div, over: bool) -> Div {
+        let handle = &self.scroll;
+        let over = over || handle.max_offset().y > px(0.0);
+        let list = div()
+            .id("connections-scroll")
+            .max_h(px(ROW_H * ROWS_SHOWN as f32))
+            .overflow_y_scroll()
+            .track_scroll(handle)
+            .child(rows.when(over, |d| d.pr(px(BAR_ROOM))));
+        scroll_box(list, handle)
+    }
+
+    #[cfg(test)]
+    pub(super) fn tab(&self) -> Tab {
+        self.tab
+    }
+}
+
 impl SheetView {
     /// How routable the board is now.
     pub(crate) fn routability(&self) -> Routability {
@@ -155,7 +202,7 @@ impl SheetView {
         let swaps = !improving || self.job_going(super::swap_card::SWAPPING);
         let waits = || quiet("Waits until what Route found is kept or put away.".into());
         let lengths = self.lengths_section(cx);
-        let tab = match self.connections_tab {
+        let tab = match self.connections_card.tab {
             Tab::Lengths if lengths.is_none() => Tab::Open,
             tab => tab,
         };
@@ -196,11 +243,13 @@ impl SheetView {
         );
         let body = match tab {
             Tab::Open => self.connection_rows(connections, cx),
-            Tab::Lengths => self.scrolled(lengths.unwrap_or_else(div), false),
-            Tab::Swaps if swaps => self.scrolled(self.swaps_list(cx), false),
-            Tab::Nudges if !improving => {
-                self.scrolled(self.nudges_list(cx), nudge_count > NUDGES_FIT)
-            }
+            Tab::Lengths => self
+                .connections_card
+                .scrolled(lengths.unwrap_or_else(div), false),
+            Tab::Swaps if swaps => self.connections_card.scrolled(self.swaps_list(cx), false),
+            Tab::Nudges if !improving => self
+                .connections_card
+                .scrolled(self.nudges_list(cx), nudge_count > NUDGES_FIT),
             Tab::Swaps | Tab::Nudges => waits(),
         };
         card.child(strip).child(body)
@@ -208,27 +257,11 @@ impl SheetView {
 
     /// Show the Connections card's list `tab`, from its top.
     pub(super) fn show_connections_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
-        if self.connections_tab != tab {
-            self.connections_tab = tab;
-            self.connections_scroll.set_offset(gpui::Point::default());
+        if self.connections_card.show(tab) {
             // Its ghost would be left on the board with no row to put it away.
             self.pcb.hide_nudge();
         }
         cx.notify();
-    }
-
-    /// `rows` in the room the list of connections has, scrolling past it.
-    /// `over` when they're known to, before they've first been drawn.
-    fn scrolled(&self, rows: Div, over: bool) -> Div {
-        let handle = &self.connections_scroll;
-        let over = over || handle.max_offset().y > px(0.0);
-        let list = div()
-            .id("connections-scroll")
-            .max_h(px(ROW_H * ROWS_SHOWN as f32))
-            .overflow_y_scroll()
-            .track_scroll(handle)
-            .child(rows.when(over, |d| d.pr(px(BAR_ROOM))));
-        scroll_box(list, handle)
     }
 
     /// "0 crossed · 33 mm" for the card's heading, each with how the last
@@ -307,9 +340,9 @@ impl SheetView {
             range.filter_map(row).collect::<Vec<_>>()
         });
         let list = gpui::uniform_list("connections-list", count, rows)
-            .track_scroll(&self.connections_list)
+            .track_scroll(&self.connections_card.rows)
             .h(px(ROW_H * count.min(ROWS_SHOWN) as f32));
-        let handle = self.connections_list.0.borrow().base_handle.clone();
+        let handle = self.connections_card.rows.0.borrow().base_handle.clone();
         scroll_box(list, &handle)
     }
 
@@ -507,12 +540,12 @@ impl SheetView {
                 self.page_index = page;
             }
         }
-        if !self.tool.is_route() {
+        if !self.hand.tool().is_route() {
             self.toggle_routing(cx);
         }
         self.ensure_board_footprints();
         self.begin_route(at);
-        self.tool.route_from(at);
+        self.hand.route_from(at);
         cx.notify();
     }
 

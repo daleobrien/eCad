@@ -48,7 +48,7 @@ impl SheetView {
             "pours-view",
             open,
             "View",
-            Some(summary(self.pour_shade.name())),
+            Some(summary(self.looks.pours().name())),
             None,
             cx,
             |this| this.open.pours_view = !this.open.pours_view,
@@ -63,9 +63,9 @@ impl SheetView {
                 .into_iter()
                 .map(|shade| Choice::shown(choice_icon(shade.icon()), shade).tip(shade.tip()))
                 .collect(),
-            self.pour_shade,
+            self.looks.pours(),
             |this, shade, cx| {
-                this.pour_shade = shade;
+                this.looks.shade_pours(shade);
                 cx.notify();
             },
         );
@@ -75,7 +75,7 @@ impl SheetView {
     /// The Actions card: adding pours, and what's done to the picked one,
     /// faint with none picked and not there with no pours.
     fn pour_actions_card(&self, board: &Board, cx: &mut Context<Self>) -> Div {
-        let drawing = matches!(self.tool, Tool::Outline { keepout: false, .. });
+        let drawing = matches!(self.hand.tool(), Tool::Outline { keepout: false, .. });
         let add = action_icon(
             "pour-add",
             Icon::Plus,

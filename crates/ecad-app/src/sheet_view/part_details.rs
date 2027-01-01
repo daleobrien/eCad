@@ -223,7 +223,7 @@ impl SheetView {
             .child(small_icon(Icon::Sidebar, 14.0, rgb(QUIET)))
             .child(div().min_w(px(0.0)).truncate().child(info.name.clone()));
         // Not for a library part being edited, which is on no sheet.
-        let change = self.selection.contains(&id).then(|| {
+        let change = self.schematic.selection().contains(&id).then(|| {
             let button = action_button(
                 cx,
                 "change-part",
@@ -252,7 +252,7 @@ impl SheetView {
             cx,
         ));
         // A library part being edited has no place on a sheet.
-        if self.selection.contains(&id) {
+        if self.schematic.selection().contains(&id) {
             details = details.child(self.placement_card(part, cx));
         }
         details = details.child(self.parameters_card(id, info, cx));
@@ -273,14 +273,9 @@ impl SheetView {
         start: impl Fn(&mut Self, &mut Context<Self>) + Copy + 'static,
     ) -> Stateful<Div> {
         self.tab_stop(target, start);
-        let editing = self.editing.as_ref().filter(|state| state.target == target);
+        let editing = self.typing.text_of(target);
         let spot = FieldSpot::with_inset(BOX_INSET);
-        let shown = edit_text(
-            editing.map(|state| &state.buffer),
-            text,
-            self.caret_on,
-            &spot,
-        );
+        let shown = edit_text(editing, text, self.typing.caret_on(), &spot);
         let mut field = div()
             .id(id)
             .relative()
@@ -520,11 +515,11 @@ impl SheetView {
         else {
             return;
         };
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::PartLocation { part, y },
-            buffer: TextEdit::new(format_width(if y { at.y } else { at.x })),
-        });
+        self.schematic.end_drag();
+        self.typing.begin(
+            EditTarget::PartLocation { part, y },
+            TextEdit::new(format_width(if y { at.y } else { at.x })),
+        );
         cx.notify();
     }
 
@@ -551,7 +546,7 @@ impl SheetView {
         if d.x.abs() < 1e-9 && d.y.abs() < 1e-9 {
             return false;
         }
-        let (width, color) = (self.ink_width, self.ink_color);
+        let (width, color) = self.ink.wire();
         let Some(page) = self.page_mut() else {
             return false;
         };

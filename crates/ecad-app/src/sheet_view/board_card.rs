@@ -78,22 +78,14 @@ impl SheetView {
 
     /// A number of the board's to type in.
     fn board_field(&self, field: BoardField, value: f64, cx: &mut Context<Self>) -> Stateful<Div> {
-        let editing_buffer = self.editing.as_ref().and_then(|state| match &state.target {
-            EditTarget::BoardField(f) if *f == field => Some(state.buffer.clone()),
-            _ => None,
-        });
-        let bg = if editing_buffer.is_some() {
+        let editing = self.typing.text_of(EditTarget::BoardField(field));
+        let bg = if editing.is_some() {
             palette::EDITING_BG
         } else {
             palette::WHITE
         };
         let spot = FieldSpot::default();
-        let shown = edit_text(
-            editing_buffer.as_ref(),
-            value.to_string(),
-            self.caret_on,
-            &spot,
-        );
+        let shown = edit_text(editing, value.to_string(), self.typing.caret_on(), &spot);
         self.tab_stop(EditTarget::BoardField(field), move |this, cx| {
             this.start_board_field_edit(field, cx)
         });

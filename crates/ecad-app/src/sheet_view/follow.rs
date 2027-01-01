@@ -10,32 +10,33 @@ impl SheetView {
     /// Note the wiring attached to the selection. Called once a drag has
     /// recorded its undo step, since it may add corners to wires.
     pub(crate) fn begin_follow(&mut self) {
-        let selection = self.selection.clone();
-        self.follow = self.page_mut().map(|page| Follow::begin(page, &selection));
+        let selection = self.schematic.selection().clone();
+        let follow = self.page_mut().map(|page| Follow::begin(page, &selection));
+        self.schematic.follow_with(follow);
     }
 
     /// Move the selection by `d`, stretching the attached wiring.
     pub(crate) fn drag_selection(&mut self, d: Pt) {
-        let Some(mut follow) = self.follow.take() else {
+        let Some(mut follow) = self.schematic.take_follow() else {
             self.move_selection(d);
             return;
         };
-        let selection = self.selection.clone();
-        let (width, color) = (self.ink_width, self.ink_color);
+        let selection = self.schematic.selection().clone();
+        let (width, color) = self.ink.wire();
         if let Some(page) = self.page_mut() {
             follow.move_by(page, &selection, d, width, color);
         }
-        self.follow = Some(follow);
+        self.schematic.follow_with(Some(follow));
     }
 
     /// End a drag: snap a pin dropped just short of a connection onto it and
     /// tidy the wiring, keeping merged wires selected.
     pub(crate) fn finish_follow(&mut self) {
-        let Some(mut follow) = self.follow.take() else {
+        let Some(mut follow) = self.schematic.take_follow() else {
             return;
         };
-        let selection = self.selection.clone();
-        let (width, color) = (self.ink_width, self.ink_color);
+        let selection = self.schematic.selection().clone();
+        let (width, color) = self.ink.wire();
         let reach = f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001));
         let merged = self
             .page_mut()
@@ -48,11 +49,7 @@ impl SheetView {
                 merged
             })
             .unwrap_or_default();
-        self.selection = self
-            .selection
-            .iter()
-            .map(|id| merged.get(id).copied().unwrap_or(*id))
-            .collect();
+        self.schematic.merged(&merged);
     }
 
     /// Wire drawing snaps to a nearby pin end, net label or wire corner
@@ -102,7 +99,7 @@ impl SheetView {
             segment,
             recorded: true,
             ..
-        } = &self.drag
+        } = self.schematic.drag()
         else {
             return;
         };
@@ -111,10 +108,6 @@ impl SheetView {
             .page_mut()
             .map(|page| segment.finish(page))
             .unwrap_or_default();
-        self.selection = self
-            .selection
-            .iter()
-            .map(|id| merged.get(id).copied().unwrap_or(*id))
-            .collect();
+        self.schematic.merged(&merged);
     }
 }

@@ -9,7 +9,7 @@ impl SheetView {
     pub(crate) fn edit_overlay(&self) -> Option<EditOverlay> {
         let view = self.view();
         let sheet = self.drawing.sheet_size;
-        self.editing.as_ref().and_then(|state| match &state.target {
+        self.typing.edit().and_then(|state| match &state.target {
             EditTarget::Item { part, item } | EditTarget::PinNumber { part, item } => {
                 let page = self.drawing.pages.get(self.page_index)?;
                 let part = page.parts.iter().find(|p| p.id == *part)?;
@@ -38,7 +38,7 @@ impl SheetView {
                     text: state.buffer.text().to_string(),
                     caret: state.buffer.caret(),
                     selection: state.buffer.selection(),
-                    caret_on: self.caret_on,
+                    caret_on: self.typing.caret_on(),
                     size_px: (5.0 * view.zoom).max(10.0),
                     boxed: false,
                 })
@@ -91,7 +91,7 @@ impl SheetView {
                     text: state.buffer.text().to_string(),
                     caret: state.buffer.caret(),
                     selection: state.buffer.selection(),
-                    caret_on: self.caret_on,
+                    caret_on: self.typing.caret_on(),
                     size_px: (6.0 * view.zoom).max(11.0),
                     boxed: false,
                 })
@@ -106,7 +106,7 @@ impl SheetView {
                     text: state.buffer.text().to_string(),
                     caret: state.buffer.caret(),
                     selection: state.buffer.selection(),
-                    caret_on: self.caret_on,
+                    caret_on: self.typing.caret_on(),
                     size_px: 14.0,
                     boxed: true,
                 })

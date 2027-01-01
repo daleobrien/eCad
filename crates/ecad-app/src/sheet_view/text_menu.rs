@@ -17,36 +17,31 @@ impl SheetView {
     /// the menu if it's still down in a moment.
     pub(crate) fn press_text_button(&mut self, item: ToolbarItem, cx: &mut Context<Self>) {
         self.perform(item, cx);
-        self.text_hold = Some(cx.spawn(async move |this, cx| {
+        let opens = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HOLD).await;
             this.update(cx, |this, cx| this.open_text_menu(cx)).ok();
-        }));
-    }
-
-    /// The button was let go.
-    pub(crate) fn release_text_button(&mut self) {
-        self.text_hold = None;
+        });
+        self.menus.hold_text(opens);
     }
 
     pub(crate) fn open_text_menu(&mut self, cx: &mut Context<Self>) {
-        self.cancel_placing();
-        if self.tool.is_board_text() {
-            self.tool = Tool::Select;
+        self.hand.stop_placing();
+        if self.hand.tool().is_board_text() {
+            self.hand.put_down();
         }
-        self.toolbar_popup = Some(ToolbarPopup::TextShape);
+        self.menus.open_popup(ToolbarPopup::TextShape);
         cx.notify();
     }
 
     /// Pick the kind of text the button places, and start placing one.
     pub(crate) fn choose_text_shape(&mut self, shape: TextShape, cx: &mut Context<Self>) {
-        self.toolbar_popup = None;
-        self.text_hold = None;
-        self.text_shape = shape;
-        shape.remember();
+        self.menus.close_popup();
+        self.menus.let_go_text();
+        self.ink.write_in(shape);
         if self.toolbar_context() == ToolbarContext::Pcb {
             self.take_board_text_tool(cx);
         } else {
-            self.take_up(Tool::Place {
+            self.hand.take_up(Tool::Place {
                 kind: PrimitiveKind::Text,
                 shown: false,
             });
@@ -57,7 +52,7 @@ impl SheetView {
     /// The menu, while it's open. A row is picked by a click, or by letting
     /// go over it after holding the button.
     pub(crate) fn text_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.toolbar_popup != Some(ToolbarPopup::TextShape) {
+        if !self.menus.shows(ToolbarPopup::TextShape) {
             return None;
         }
         let mut list = popup_panel().flex_col().w(px(110.0)).py(px(4.0));
@@ -81,7 +76,7 @@ impl SheetView {
                         this.choose_text_shape(shape, cx)
                     }),
                 );
-            if shape == self.text_shape {
+            if shape == self.ink.text_shape() {
                 row = row.bg(rgb(palette::ACTIVE_BG));
             }
             list = list.child(row);
@@ -131,21 +126,21 @@ mod tests {
         let view = view(cx);
         view.update(cx, |view, cx| {
             view.press_text_button(ToolbarItem::Place(PrimitiveKind::Text), cx);
-            view.release_text_button();
+            view.menus.let_go_text();
         });
         cx.executor().advance_clock(HOLD * 2);
         cx.run_until_parked();
         view.update(cx, |view, cx| {
-            assert_eq!(view.toolbar_popup, None);
-            assert_eq!(view.placing(), Some(PrimitiveKind::Text));
-            view.cancel_placing();
+            assert_eq!(view.menus.popup(), None);
+            assert_eq!(view.hand.tool().placing(), Some(PrimitiveKind::Text));
+            view.hand.stop_placing();
             view.press_text_button(ToolbarItem::Place(PrimitiveKind::Text), cx);
         });
         cx.executor().advance_clock(HOLD * 2);
         cx.run_until_parked();
         view.update(cx, |view, _| {
-            assert_eq!(view.toolbar_popup, Some(ToolbarPopup::TextShape));
-            assert_eq!(view.placing(), None);
+            assert_eq!(view.menus.popup(), Some(ToolbarPopup::TextShape));
+            assert_eq!(view.hand.tool().placing(), None);
         });
     }
 
@@ -155,13 +150,13 @@ mod tests {
         view.update(cx, |view, cx| {
             for shape in TextShape::ALL {
                 view.choose_text_shape(shape, cx);
-                assert_eq!(view.placing(), Some(PrimitiveKind::Text));
+                assert_eq!(view.hand.tool().placing(), Some(PrimitiveKind::Text));
                 view.place_at(PrimitiveKind::Text, Pt::new(50.0, 50.0), cx);
                 let part = view.drawing.pages[view.page_index].parts.last().unwrap();
                 assert_eq!(part.items[0].is_straight_text(), shape.is_straight());
             }
             // And the last, curved, can be straightened, as one undo step.
-            let id = *view.selection.iter().next().unwrap();
+            let id = *view.schematic.selection().iter().next().unwrap();
             let steps = view.history.undo.len();
             view.set_text_shape(id, TextShape::Straight, cx);
             view.set_text_shape(id, TextShape::Straight, cx);

@@ -16,20 +16,14 @@ impl SheetView {
         content = content.child(div().text_sm().child(Icon::for_kind(item.kind).label()));
 
         for field in ShapeField::for_item(item) {
-            let editing = match &self.editing {
-                Some(EditState {
-                    target: EditTarget::Shape { part, field: f },
-                    buffer,
-                }) if *part == id && *f == field => Some(buffer.clone()),
-                _ => None,
-            };
+            let editing = self.typing.text_of(EditTarget::Shape { part: id, field });
             let bg = if editing.is_some() {
                 rgb(palette::EDITING_BG)
             } else {
                 rgb(palette::WHITE)
             };
             let spot = FieldSpot::default();
-            let shown = edit_text(editing.as_ref(), field.value(item), self.caret_on, &spot);
+            let shown = edit_text(editing, field.value(item), self.typing.caret_on(), &spot);
             self.tab_stop(EditTarget::Shape { part: id, field }, move |this, cx| {
                 this.start_shape_edit(id, field, cx)
             });
@@ -224,12 +218,10 @@ impl SheetView {
         else {
             return;
         };
-        self.selection = HashSet::from([part]);
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::Shape { part, field },
-            buffer: TextEdit::new(buffer),
-        });
+        self.schematic.select_only(part);
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::Shape { part, field }, TextEdit::new(buffer));
         cx.notify();
     }
 }

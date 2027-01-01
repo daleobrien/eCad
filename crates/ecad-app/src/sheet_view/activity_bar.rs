@@ -17,23 +17,9 @@ impl SheetView {
     /// floats, raise its palette (rolled down) instead.
     pub(crate) fn open_activity(&mut self, a: Activity) {
         if a == Activity::History {
-            self.forget_versions();
+            self.timeline.forget_versions();
         }
-        if self.palettes.is_floating(a) {
-            self.palettes.show(a);
-            return;
-        }
-        if self.palettes.is_parked(a) {
-            self.palettes.unpark(a);
-            return;
-        }
-        self.activity = a;
-        self.show_left = true;
-    }
-
-    /// Show the Properties panel (the right one), if it's put away.
-    pub(crate) fn show_properties(&mut self) {
-        self.show_right = true;
+        self.panels.open(a);
     }
 
     /// Open `a`, handing the focus to the side it suits first.
@@ -51,13 +37,13 @@ impl SheetView {
     fn choose_activity(&mut self, a: Activity, cx: &mut Context<Self>) {
         let has_board = self.board_ref().is_some();
         // A floating one is raised, handing the focus over if need be.
-        if self.palettes.is_floating(a) || self.palettes.is_parked(a) {
+        if !self.panels.palettes().is_docked(a) {
             self.show_activity(a, cx);
             cx.notify();
             return;
         }
-        match bar_click(a, self.activity, self.focus(), has_board) {
-            BarClick::TogglePanel => self.show_left = !self.show_left,
+        match bar_click(a, self.panels.activity(), self.focus(), has_board) {
+            BarClick::TogglePanel => self.panels.toggle_left(),
             BarClick::Open => self.open_activity(a),
             BarClick::OpenOn(_) => self.show_activity(a, cx),
         }
@@ -90,9 +76,9 @@ impl SheetView {
         for &a in ALL {
             // A board's activities with no board still open, to say so.
             let live = a.suits(focus) || (a.suits(Focus::Board) && !has_board);
-            let lit = self.left_shown() && self.activity == a;
+            let lit = self.panels.left_shows(a);
             // A floating one is outlined: open, but not in the panel.
-            let floating = self.palettes.is_floating(a);
+            let floating = self.panels.palettes().is_floating(a);
             let badge = match a {
                 Activity::Check => report.errors(),
                 Activity::Route => report.unrouted,
@@ -138,7 +124,7 @@ impl SheetView {
                 );
             if floating {
                 button = button.border_1().border_color(rgb(palette::ACCENT));
-            } else if self.palettes.is_parked(a) {
+            } else if self.panels.palettes().is_parked(a) {
                 // Parked: a dashed outline, dim.
                 button = button
                     .border_1()
@@ -160,10 +146,10 @@ impl SheetView {
 
     /// The left panel: the chosen activity's title row, and its body.
     pub(crate) fn left_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.left_shown() {
+        if !self.panels.left_shown() {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
-        let a = self.activity;
+        let a = self.panels.activity();
         // The library keeps its own header and scrolling rows; the rest
         // scroll as one.
         let body = if a == Activity::Library {

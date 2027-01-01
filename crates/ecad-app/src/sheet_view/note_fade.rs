@@ -18,7 +18,7 @@ impl SheetView {
         if self.routing.note_is_timed() {
             return;
         }
-        let seen = self.activity_open(Activity::Route) || !self.pcb.selection().is_empty();
+        let seen = self.panels.is_open(Activity::Route) || !self.pcb.selection().is_empty();
         if self.routing.note().is_some() && !seen {
             return;
         }

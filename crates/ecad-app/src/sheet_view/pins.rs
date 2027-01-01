@@ -74,6 +74,10 @@ pub(super) fn drop_list(cx: &Context<SheetView>, close: impl Fn(&mut SheetView) 
         }))
 }
 
+/// The pin whose type drop-down is open, if one is: its part and item.
+#[derive(Default)]
+pub(crate) struct PinMenu(Option<(Uuid, usize)>);
+
 impl SheetView {
     /// The drop-down for the type of `pin`, item `item` of part `part`: a
     /// button showing the type's icon (and its name, when `named`), which
@@ -88,7 +92,7 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) -> Div {
         let current = pin.pin_type.unwrap_or(PinType::Passive);
-        let open = self.pin_menu == Some((part, item));
+        let open = self.pin_menu.0 == Some((part, item));
         let mut button = div()
             .id(("pin-type", item))
             .flex()
@@ -112,12 +116,12 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     cx.stop_propagation();
-                    this.pin_menu = if open { None } else { Some((part, item)) };
+                    this.pin_menu.0 = if open { None } else { Some((part, item)) };
                     cx.notify();
                 }),
             );
         let menu = open.then(|| {
-            let mut list = drop_list(cx, |this| this.pin_menu = None);
+            let mut list = drop_list(cx, |this| this.pin_menu.0 = None);
             for ty in PinType::ALL {
                 let mut row = div()
                     .id(("pin-type-choice", ty as usize))
@@ -135,7 +139,7 @@ impl SheetView {
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                             cx.stop_propagation();
-                            this.pin_menu = None;
+                            this.pin_menu.0 = None;
                             this.set_pin_type(part, item, ty, cx);
                             cx.notify();
                         }),

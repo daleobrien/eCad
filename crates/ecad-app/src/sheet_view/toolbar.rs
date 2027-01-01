@@ -8,7 +8,7 @@ use crate::focus::chip_text;
 use crate::settings::ui::{
     TOOLBAR_BUTTON_H, TOOLBAR_BUTTON_W, TOOLBAR_ICON_SIZE, TOOLBAR_PILL_HEIGHT, TOOLBAR_WIDTHS,
 };
-use crate::toolbar::{format_width, Segment, ToolbarContext, ToolbarItem};
+use crate::toolbar::{format_width, Layout, Segment, ToolbarContext, ToolbarItem};
 
 const INK: u32 = palette::INK;
 const DISABLED: u32 = palette::DISABLED;
@@ -88,12 +88,31 @@ fn pill(children: Vec<AnyElement>) -> Div {
         .children(children)
 }
 
+/// The toolbar's layouts, for the schematic and for the PCB.
+pub(crate) struct Toolbars {
+    schematic: Layout,
+    pcb: Layout,
+}
+
+impl Toolbars {
+    pub(crate) fn load() -> Self {
+        Self {
+            schematic: Layout::load(ToolbarContext::Schematic),
+            pcb: Layout::load(ToolbarContext::Pcb),
+        }
+    }
+
+    fn of(&self, context: ToolbarContext) -> &Layout {
+        match context {
+            ToolbarContext::Schematic => &self.schematic,
+            ToolbarContext::Pcb => &self.pcb,
+        }
+    }
+}
+
 impl SheetView {
     pub(crate) fn toolbar(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let segments = match self.toolbar_context() {
-            ToolbarContext::Schematic => self.schematic_toolbar.segments(),
-            ToolbarContext::Pcb => self.pcb_toolbar.segments(),
-        };
+        let segments = self.toolbars.of(self.toolbar_context()).segments();
         let mut row = div()
             .absolute()
             .top(px(0.0))
@@ -172,7 +191,7 @@ impl SheetView {
             (true, true) => ACTIVE,
             (true, false) => INK,
         };
-        let menu_open = is_text(item) && self.toolbar_popup == Some(ToolbarPopup::TextShape);
+        let menu_open = is_text(item) && self.menus.shows(ToolbarPopup::TextShape);
         let mut button = div()
             .id(item.id())
             .w(px(TOOLBAR_BUTTON_W))
@@ -231,11 +250,11 @@ impl SheetView {
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.release_text_button()),
+                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.menus.let_go_text()),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.release_text_button()),
+                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.menus.let_go_text()),
             )
             .on_mouse_down(
                 MouseButton::Right,
@@ -294,11 +313,11 @@ impl SheetView {
         let face = div()
             .text_size(px(15.0))
             .text_color(rgb(INK))
-            .child(format_width(self.ink_width));
-        let popup = (self.toolbar_popup == Some(ToolbarPopup::LineWidth)).then(|| {
+            .child(format_width(self.ink.width()));
+        let popup = (self.menus.shows(ToolbarPopup::LineWidth)).then(|| {
             let mut list = popup_panel().flex_col().w(px(80.0)).py(px(4.0));
             for width in TOOLBAR_WIDTHS {
-                let current = (self.ink_width - width).abs() < 1e-9;
+                let current = (self.ink.width() - width).abs() < 1e-9;
                 let mut row = div()
                     .px(px(12.0))
                     .py(px(3.0))
@@ -308,7 +327,7 @@ impl SheetView {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                            this.toolbar_popup = None;
+                            this.menus.close_popup();
                             this.set_ink_width(width, cx);
                         }),
                     );
@@ -323,8 +342,8 @@ impl SheetView {
     }
 
     fn style_control(&self, cx: &mut Context<Self>) -> AnyElement {
-        let face = style_sample(self.ink_style, 34.0);
-        let popup = (self.toolbar_popup == Some(ToolbarPopup::LineStyle)).then(|| {
+        let face = style_sample(self.ink.style(), 34.0);
+        let popup = (self.menus.shows(ToolbarPopup::LineStyle)).then(|| {
             let mut list = popup_panel().flex_col().w(px(132.0)).py(px(4.0));
             for style in LineStyle::ALL {
                 let mut row = div()
@@ -341,11 +360,11 @@ impl SheetView {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                            this.toolbar_popup = None;
+                            this.menus.close_popup();
                             this.set_ink_style(style, cx);
                         }),
                     );
-                if style == self.ink_style {
+                if style == self.ink.style() {
                     row = row.bg(rgb(ACTIVE_BG));
                 }
                 list = list.child(row);
@@ -360,17 +379,17 @@ impl SheetView {
             .w(px(46.0))
             .h(px(22.0))
             .rounded(px(11.0))
-            .bg(to_rgba(self.ink_color))
+            .bg(to_rgba(self.ink.color()))
             .border_1()
             .border_color(rgb(palette::BORDER_SWATCH));
-        let popup = (self.toolbar_popup == Some(ToolbarPopup::Colour)).then(|| {
+        let popup = (self.menus.shows(ToolbarPopup::Colour)).then(|| {
             let mut grid = popup_panel()
                 .flex_wrap()
                 .w(px(132.0))
                 .gap(px(6.0))
                 .p(px(8.0));
             for color in palette() {
-                let current = self.ink_color == color;
+                let current = self.ink.color() == color;
                 grid = grid.child(
                     div()
                         .w(px(24.0))
@@ -386,7 +405,7 @@ impl SheetView {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                                this.toolbar_popup = None;
+                                this.menus.close_popup();
                                 this.set_ink_color(color, cx);
                             }),
                         ),

@@ -226,11 +226,9 @@ impl SheetView {
         let Some(value) = self.board_ref().and_then(|board| field.value(board, id)) else {
             return;
         };
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::CopperField { id, field },
-            buffer: TextEdit::new(value),
-        });
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::CopperField { id, field }, TextEdit::new(value));
         cx.notify();
     }
 

@@ -44,7 +44,7 @@ impl SheetView {
     /// Let go of a pin-to-pin wire: put it in if it ends on something to
     /// join, as one undo.
     pub(crate) fn finish_pin_wire(&mut self) {
-        let Drag::PinWire { way, .. } = &self.drag else {
+        let Drag::PinWire { way, .. } = self.schematic.drag() else {
             return;
         };
         let way = way.clone();
@@ -56,8 +56,8 @@ impl SheetView {
         }
         self.push_undo();
         let mut item = Primitive::new(PrimitiveKind::Wire, way);
-        item.color = self.ink_color;
-        item.line_width = self.ink_width;
+        item.color = self.ink.color();
+        item.line_width = self.ink.width();
         item.laid = true;
         if let Some(page) = self.page_mut() {
             page.parts.push(Part::new(vec![item], None));

@@ -57,7 +57,7 @@ impl SheetView {
             return false;
         };
         self.pcb.select_only(track);
-        self.show_properties();
+        self.panels.show_properties();
         *self.routing.nudge_mut() = NudgeState::default();
         self.pcb.begin_drag(BoardDrag::Nudge {
             route,

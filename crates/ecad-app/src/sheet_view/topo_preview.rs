@@ -65,11 +65,11 @@ impl SheetView {
     /// The new router's ghost for the route going, when it's switched on
     /// and the route is heading for a pad of its net.
     pub(crate) fn topo_ghost(&self, cx: &mut Context<Self>) -> Option<Rc<TopoGhost>> {
-        if !self.routing.shows_topo() || !self.tool.is_route() {
+        if !self.routing.shows_topo() || !self.hand.tool().is_route() {
             return None;
         }
-        let from = *self.tool.route_points().last()?;
-        let cursor = self.tool.route_cursor()?;
+        let from = *self.hand.tool().route_points().last()?;
+        let cursor = self.hand.tool().route_cursor()?;
         let session = self.routing.session()?;
         let router = &session.router;
         let to = router.guide(session.start, cursor)?;

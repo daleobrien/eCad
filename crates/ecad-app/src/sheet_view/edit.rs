@@ -6,7 +6,7 @@ use super::*;
 
 impl SheetView {
     pub(crate) fn move_selection(&mut self, d: Pt) {
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         if let Some(page) = self.page_mut() {
             for part in page.parts.iter_mut() {
                 if selection.contains(&part.id) {
@@ -17,7 +17,7 @@ impl SheetView {
     }
 
     pub(crate) fn rotate_selection(&mut self, angle: f64) {
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         let Some(center) = self.selection_center(&selection) else {
             return;
         };
@@ -38,7 +38,7 @@ impl SheetView {
     }
 
     pub(crate) fn flip_selection(&mut self) {
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         let Some(center) = self.selection_center(&selection) else {
             return;
         };
@@ -58,10 +58,10 @@ impl SheetView {
     }
 
     pub(crate) fn toggle_fill(&mut self) {
-        if self.selection.is_empty() {
+        if self.schematic.selection().is_empty() {
             return;
         }
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         self.push_undo();
         if let Some(page) = self.page_mut() {
             for part in page.parts.iter_mut() {
@@ -77,16 +77,16 @@ impl SheetView {
     }
 
     pub(crate) fn delete_selection(&mut self) {
-        if self.selection.is_empty() {
+        if self.schematic.selection().is_empty() {
             return;
         }
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         self.push_undo();
         if let Some(page) = self.page_mut() {
             page.parts.retain(|part| !selection.contains(&part.id));
         }
-        self.selection.clear();
-        self.editing = None;
+        self.schematic.deselect();
+        self.typing.drop_edit();
     }
 
     /// The title-block field under `p`, if any.
@@ -224,9 +224,8 @@ impl SheetView {
             // Its labels where they're clear of what's round it.
             ecad_core::label_place::place(page, id);
         }
-        self.selection.clear();
-        self.selection.insert(id);
-        self.put_down_wire();
+        self.schematic.select_only(id);
+        self.hand.put_down_wire();
         cx.notify();
     }
 
@@ -300,8 +299,8 @@ impl SheetView {
     /// Set the line style for new lines and shapes, and restyle the selected
     /// ones (wires, pins and text stay solid).
     pub(crate) fn set_ink_style(&mut self, style: LineStyle, cx: &mut Context<Self>) {
-        self.ink_style = style;
-        let selection = self.selection.clone();
+        self.ink.draw_styled(style);
+        let selection = self.schematic.selection().clone();
         let styleable = self.drawing.pages.get(self.page_index).is_some_and(|page| {
             page.parts
                 .iter()
@@ -324,9 +323,9 @@ impl SheetView {
     }
 
     pub(crate) fn set_ink_width(&mut self, width: f64, cx: &mut Context<Self>) {
-        self.ink_width = width;
-        if !self.selection.is_empty() {
-            let selection = self.selection.clone();
+        self.ink.draw_wide(width);
+        if !self.schematic.selection().is_empty() {
+            let selection = self.schematic.selection().clone();
             self.push_undo();
             if let Some(page) = self.page_mut() {
                 for part in page.parts.iter_mut() {
@@ -342,9 +341,9 @@ impl SheetView {
     }
 
     pub(crate) fn set_ink_color(&mut self, color: RGBA, cx: &mut Context<Self>) {
-        self.ink_color = color;
-        if !self.selection.is_empty() {
-            let selection = self.selection.clone();
+        self.ink.draw_in(color);
+        if !self.schematic.selection().is_empty() {
+            let selection = self.schematic.selection().clone();
             self.push_undo();
             if let Some(page) = self.page_mut() {
                 for part in page.parts.iter_mut() {
@@ -371,26 +370,21 @@ impl SheetView {
     fn set_laying(&mut self, kind: PrimitiveKind, on: bool, cx: &mut Context<Self>) {
         if on {
             let line = Stroke::default();
-            self.take_up(Tool::Wire { kind, line });
+            self.hand.take_up(Tool::Wire { kind, line });
         } else {
-            self.put_down_wire();
+            self.hand.put_down_wire();
         }
         cx.notify();
-    }
-
-    /// Whether the wire tool is on laying `kind`.
-    pub(crate) fn laying(&self, kind: PrimitiveKind) -> bool {
-        matches!(self.tool, Tool::Wire { kind: laid, .. } if laid == kind)
     }
 
     /// A click in wire mode adds a corner. Clicking a pin, net label or wire
     /// (or the last corner again, or double-clicking) finishes the wire.
     pub(crate) fn wire_click(&mut self, p: Pt, click_count: usize, cx: &mut Context<Self>) {
         let p = self.snap_for_wire(p);
-        let Tool::Wire { kind, line } = &mut self.tool else {
+        let wire = self.hand.tool().lays(PrimitiveKind::Wire);
+        let Some(line) = self.hand.wire_mut() else {
             return;
         };
-        let kind = *kind;
         line.cursor = Some(p);
         let Some(last) = line.points.last().copied() else {
             line.points.push(p);
@@ -403,7 +397,7 @@ impl SheetView {
         }
         append_route(&mut line.points, last, p);
         // A bus ends where it's finished, not on what it meets.
-        if kind == PrimitiveKind::Wire && self.is_connection_point(p) {
+        if wire && self.is_connection_point(p) {
             self.finish_wire(cx);
         } else {
             cx.notify();
@@ -411,19 +405,18 @@ impl SheetView {
     }
 
     pub(crate) fn finish_wire(&mut self, cx: &mut Context<Self>) {
-        let Tool::Wire { kind, line } = &mut self.tool else {
+        let Some((kind, points)) = self.hand.take_wire() else {
             return;
         };
-        let (kind, points) = (*kind, std::mem::take(line).points);
         if points.len() >= 2 {
             self.push_undo();
             let bus = kind == PrimitiveKind::Bus;
             let mut item = Primitive::new(kind, points);
-            item.color = self.ink_color;
+            item.color = self.ink.color();
             item.line_width = if bus {
                 ecad_core::bus::WIDTH
             } else {
-                self.ink_width
+                self.ink.width()
             };
             item.simplify_wire();
             let part = Part::new(vec![item], None);

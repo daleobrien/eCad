@@ -67,18 +67,9 @@ impl SheetView {
             Activity::Changes => self.compare_card(cx)?,
             Activity::History => self.timeline_card(cx),
             // The calculators are the selected part's circuits'.
-            Activity::Calculators => self.calculator_card(self.lone_selected()?)?,
+            Activity::Calculators => self.calculator_card(self.schematic.lone_selected()?)?,
         };
         Some(card.into_any_element())
-    }
-
-    /// The one schematic item selected, if just one is.
-    fn lone_selected(&self) -> Option<Uuid> {
-        let mut ids = self.selection.iter();
-        match (ids.next(), ids.next()) {
-            (Some(id), None) => Some(*id),
-            _ => None,
-        }
     }
 }
 

@@ -19,18 +19,17 @@ impl SheetView {
     /// Open the card for a new part from the pin table on the clipboard.
     pub(crate) fn start_pin_table(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.annotating = None;
-        self.replacing = None;
+        self.previews.clear_for_pin_table();
         with_clipboard_table(cx, |this, found, cx| {
-            this.pin_table = Some(found);
-            this.show_properties();
+            this.previews.open_pin_table(found);
+            this.panels.show_properties();
             cx.notify();
         });
     }
 
     /// Put the new part in the middle of the view, numbered and selected.
     fn place_pin_table(&mut self, cx: &mut Context<Self>) {
-        let Some(found) = self.pin_table.take() else {
+        let Some(found) = self.previews.close_pin_table() else {
             return;
         };
         if found.rows.is_empty() {
@@ -55,7 +54,7 @@ impl SheetView {
         if let Some(page) = self.page_mut() {
             page.parts.push(part);
         }
-        self.selection = HashSet::from([id]);
+        self.schematic.select_only(id);
         cx.notify();
     }
 
@@ -101,7 +100,7 @@ impl SheetView {
 
     /// The card for a new part from a pin table, while it's open.
     pub(crate) fn pin_table_card(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let found = self.pin_table.as_ref()?;
+        let found = self.previews.pin_table()?;
         let summary = match found.rows.len() {
             0 => "No pins found. Copy a table of pin numbers, names and types \
                   from a datasheet or spreadsheet, then Paste."
@@ -172,7 +171,7 @@ impl SheetView {
                 false,
                 |_this, cx| {
                     with_clipboard_table(cx, |this, found, cx| {
-                        this.pin_table = Some(found);
+                        this.previews.open_pin_table(found);
                         cx.notify();
                     });
                 },
@@ -183,7 +182,7 @@ impl SheetView {
                 "Cancel",
                 false,
                 |this, cx| {
-                    this.pin_table = None;
+                    this.previews.close_pin_table();
                     cx.notify();
                 },
             ));

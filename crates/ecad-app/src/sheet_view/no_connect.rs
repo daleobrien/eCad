@@ -10,9 +10,9 @@ impl SheetView {
     /// Turn the Not Connected tool on or off.
     pub(crate) fn set_no_connect_mode(&mut self, on: bool, cx: &mut Context<Self>) {
         if on {
-            self.take_up(Tool::NoConnect);
-        } else if self.tool == Tool::NoConnect {
-            self.tool = Tool::Select;
+            self.hand.take_up(Tool::NoConnect);
+        } else if *self.hand.tool() == Tool::NoConnect {
+            self.hand.put_down();
         }
         cx.notify();
     }

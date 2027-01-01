@@ -15,11 +15,9 @@ impl SheetView {
                 BoardField::Height => format!("{}", board.outline_bounds().h),
             })
             .unwrap_or_default();
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::BoardField(field),
-            buffer: TextEdit::new(buffer),
-        });
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::BoardField(field), TextEdit::new(buffer));
         cx.notify();
     }
 
@@ -38,11 +36,11 @@ impl SheetView {
                 PlacementField::Y => super::net_edit::number(placement.offset.y),
             })
             .unwrap_or_default();
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::PlacementField { id, field },
-            buffer: TextEdit::new(buffer),
-        });
+        self.schematic.end_drag();
+        self.typing.begin(
+            EditTarget::PlacementField { id, field },
+            TextEdit::new(buffer),
+        );
         cx.notify();
     }
 

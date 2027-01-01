@@ -117,18 +117,25 @@ fn run_for(id: &str) -> Option<Run> {
 }
 
 /// The ids of the commands run last, latest first.
-pub(crate) fn load_recent() -> Vec<String> {
-    crate::paths::state_dir()
-        .and_then(|dir| disk::read_to_string(dir.join(RECENT_FILE)).ok())
-        .map(|text| index::recent_from_text(&text, RECENT))
-        .unwrap_or_default()
-}
+pub(crate) struct RecentCommands(Vec<String>);
 
-/// Keep the list for next time. Not being able to is no matter.
-fn save_recent(recent: &[String]) {
-    if let Some(dir) = crate::paths::state_dir() {
-        if disk::create_dir_all(&dir).is_ok() {
-            let _ = disk::write(dir.join(RECENT_FILE), index::recent_to_text(recent));
+impl RecentCommands {
+    /// As kept last time.
+    pub(crate) fn load() -> Self {
+        let kept = crate::paths::state_dir()
+            .and_then(|dir| disk::read_to_string(dir.join(RECENT_FILE)).ok())
+            .map(|text| index::recent_from_text(&text, RECENT));
+        Self(kept.unwrap_or_default())
+    }
+
+    /// Command `id` was run: put it first, and keep the list for next time.
+    /// Not being able to is no matter.
+    fn ran(&mut self, id: &str) {
+        index::remember(&mut self.0, id, RECENT);
+        if let Some(dir) = crate::paths::state_dir() {
+            if disk::create_dir_all(&dir).is_ok() {
+                let _ = disk::write(dir.join(RECENT_FILE), index::recent_to_text(&self.0));
+            }
         }
     }
 }
@@ -146,7 +153,7 @@ impl SheetView {
             });
             window.focus(&self.focus, cx);
         }
-        self.caret_on = true;
+        self.typing.show_caret();
         self.update_caret_blink(cx);
         cx.notify();
     }
@@ -156,7 +163,7 @@ impl SheetView {
         let Some(palette) = self.command_palette.as_ref() else {
             return Vec::new();
         };
-        let recent: Vec<&str> = self.recent_commands.iter().map(String::as_str).collect();
+        let recent: Vec<&str> = self.recent_commands.0.iter().map(String::as_str).collect();
         let mut list = index::matches(palette.edit.text(), self.focus(), &recent);
         list.truncate(ROWS);
         list
@@ -199,7 +206,7 @@ impl SheetView {
                 }
             }
         }
-        self.caret_on = true;
+        self.typing.show_caret();
         self.update_caret_blink(cx);
         cx.notify();
     }
@@ -212,8 +219,7 @@ impl SheetView {
         self.command_palette = None;
         self.update_caret_blink(cx);
         self.run_command(command, window, cx);
-        index::remember(&mut self.recent_commands, command.id, RECENT);
-        save_recent(&self.recent_commands);
+        self.recent_commands.ran(command.id);
         cx.notify();
     }
 

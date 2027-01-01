@@ -67,7 +67,7 @@ impl SheetView {
     /// a later one found is made ready to follow it. None while a track is
     /// being routed, which goes round the drawing's own copper.
     pub(crate) fn better_shown(&mut self, cx: &mut Context<Self>) -> Option<Arc<Better>> {
-        if self.tool.is_route() || self.board_ref().is_none() {
+        if self.hand.tool().is_route() || self.board_ref().is_none() {
             return None;
         }
         let improving = self.routing.improving_mut()?;

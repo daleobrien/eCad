@@ -30,8 +30,8 @@ impl SheetView {
     /// The footprint the handle would turn: selected on its own, not
     /// locked, with no tool in the way.
     fn turnable(&self) -> Option<&ecad_core::BoardPlacement> {
-        let busy = self.tool != Tool::Select
-            || self.pan_mode
+        let busy = *self.hand.tool() != Tool::Select
+            || self.hand.pans()
             || self.routing.sketch().is_some()
             || self.library_edit.is_some();
         let id = self.lone_placement().filter(|_| !busy)?;

@@ -67,7 +67,7 @@ impl SheetView {
     /// Open the Tidy activity on Tidy Sheet's card.
     pub(crate) fn start_tidy(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        self.annotating = None;
+        self.previews.close_annotate();
         self.open_activity(Activity::Tidy);
         cx.notify();
     }
@@ -81,7 +81,7 @@ impl SheetView {
                 .drawing
                 .upgrade()
                 .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
-            if same || !matches!(self.drag, Drag::Idle) {
+            if same || self.schematic.is_dragging() {
                 return (found.plan.clone(), found.unnumbered);
             }
         }
@@ -102,7 +102,7 @@ impl SheetView {
         self.commit_edit(cx);
         let which = self.tidy.which;
         let (tidy, _) = self.tidy_found();
-        let (width, color) = (self.ink_width, self.ink_color);
+        let (width, color) = self.ink.wire();
         self.edit(|this| {
             this.page_mut()
                 .is_some_and(|page| apply(page, &tidy, which, width, color))
@@ -240,9 +240,9 @@ impl SheetView {
     /// as they'd be, parts where they'd go. Only while the card is showing,
     /// and not during a drag.
     pub(crate) fn tidy_ghosts(&self) -> Option<Vec<Ghost>> {
-        let showing = self.activity_open(Activity::Tidy)
-            && self.annotating.is_none()
-            && matches!(self.drag, Drag::Idle);
+        let showing = self.panels.is_open(Activity::Tidy)
+            && self.previews.annotating().is_none()
+            && !self.schematic.is_dragging();
         if !showing {
             return None;
         }

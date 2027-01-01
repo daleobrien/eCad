@@ -19,12 +19,12 @@ impl SheetView {
             .and_then(|it| Some((it.number, it.pin_label_boxes()?)));
         if let Some((number, (number_box, name_box))) = pin {
             if number_box.center().distance(p) < name_box.center().distance(p) {
-                self.selection = HashSet::from([part]);
-                self.drag = Drag::Idle;
-                self.editing = Some(EditState {
-                    target: EditTarget::PinNumber { part, item },
-                    buffer: TextEdit::new(number.to_string()),
-                });
+                self.schematic.select_only(part);
+                self.schematic.end_drag();
+                self.typing.begin(
+                    EditTarget::PinNumber { part, item },
+                    TextEdit::new(number.to_string()),
+                );
                 cx.notify();
                 return;
             }
@@ -48,20 +48,17 @@ impl SheetView {
                 }
             });
         if let Some(buffer) = buffer {
-            self.selection.clear();
-            self.selection.insert(part);
-            self.drag = Drag::Idle;
-            self.put_down_wire();
-            self.editing = Some(EditState {
-                target: EditTarget::Item { part, item },
-                buffer: TextEdit::new(buffer),
-            });
+            self.schematic.select_only(part);
+            self.schematic.end_drag();
+            self.hand.put_down_wire();
+            self.typing
+                .begin(EditTarget::Item { part, item }, TextEdit::new(buffer));
             cx.notify();
         }
     }
 
     pub(crate) fn commit_edit(&mut self, cx: &mut Context<Self>) {
-        let Some(edit) = self.editing.take() else {
+        let Some(edit) = self.typing.take_edit() else {
             return;
         };
         if matches!(&edit.target, EditTarget::Find) {
@@ -348,14 +345,11 @@ impl SheetView {
             .and_then(|p| p.info.as_ref())
             .map(|info| field.get(info));
         if let Some(buffer) = buffer {
-            self.selection.clear();
-            self.selection.insert(part);
-            self.drag = Drag::Idle;
-            self.put_down_wire();
-            self.editing = Some(EditState {
-                target: EditTarget::Field { part, field },
-                buffer: TextEdit::new(buffer),
-            });
+            self.schematic.select_only(part);
+            self.schematic.end_drag();
+            self.hand.put_down_wire();
+            self.typing
+                .begin(EditTarget::Field { part, field }, TextEdit::new(buffer));
             cx.notify();
         }
     }
@@ -367,12 +361,10 @@ impl SheetView {
             .as_ref()
             .map(|block| field.value(block).to_string())
             .unwrap_or_default();
-        self.drag = Drag::Idle;
-        self.put_down_wire();
-        self.editing = Some(EditState {
-            target: EditTarget::TitleField(field),
-            buffer: TextEdit::new(buffer),
-        });
+        self.schematic.end_drag();
+        self.hand.put_down_wire();
+        self.typing
+            .begin(EditTarget::TitleField(field), TextEdit::new(buffer));
         cx.notify();
     }
 }

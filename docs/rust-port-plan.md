@@ -2250,3 +2250,22 @@ Entries up to 2026-12-19 are in
   the ghosts of a nudge and a reflow, Arrange's settings) is handed out whole.
 - No saved field. Tests: no new ones; they use the same methods, and a few
   kept for tests (`test_engine`, `forget_press`).
+
+### 2027-01-01 — F3, second half: the rest of the editor's fields in groups
+
+- `SheetView` has 46 fields, from 91. New in `sheet_view/state/`, their fields
+  private: `Schematic` (what's picked, pointed at and dragged, and the wiring that
+  follows), `Typing` (the field typed into, and the caret), `Ink`, `Panels` (with the
+  palettes), `Menus`, `Looks` (colour themes and shades), `PageViews` and `Previews`
+  (Annotate, Find and Replace, a pin table). `Hand` in `tool.rs` is the tool and Pan.
+- What one card or bar alone keeps is a struct in its own file, private to it:
+  `DesignCheck`, `ConnectionsCard`, `Stitching`, `PinMenu`, `SwapMenu`, `ThemeMenus`,
+  `MessageBar`, `MiniToolbar`, `Copying`, `RecentCommands`, `Toolbars`, `WindowState`
+  and three notes. `Timeline` has the branches, and `LibraryEdit` whether closing it asks.
+- Fields that change together do so in one method, such as `schematic.look_at`,
+  `schematic.clear`, `hand.step_back`, `panels.open` and `panels.drag_to`.
+  `DraftSettings` is gone, into `Ink`.
+- Text a browser is composing is only kept in the web app and tests, so its lint
+  `allow` is gone.
+- No saved field. Tests: no new ones; they use the same methods, and a few kept for
+  tests (`pan_with_tool`, `dock_all`, `test_offer`).

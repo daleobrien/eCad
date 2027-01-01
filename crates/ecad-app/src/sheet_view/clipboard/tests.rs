@@ -29,7 +29,8 @@ fn view(at: Pt, cx: &mut TestAppContext) -> Entity<SheetView> {
 
 fn copy_all(view: &Entity<SheetView>, cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
-        view.selection = view.drawing.pages[0].parts.iter().map(|p| p.id).collect();
+        view.schematic
+            .select(view.drawing.pages[0].parts.iter().map(|p| p.id).collect());
         assert!(view.copy(cx));
     });
 }
@@ -68,8 +69,8 @@ fn parts_copied_in_one_drawing_paste_in_another(cx: &mut TestAppContext) {
         assert!(p.distance(near(n as f64)) < 1e-6);
     }
     to.update(cx, |view, _| {
-        assert_eq!(view.selection.len(), 1);
-        assert!(view.file.is_dirty() && view.message.is_some());
+        assert_eq!(view.schematic.selection().len(), 1);
+        assert!(view.file.is_dirty() && view.message_bar.message().is_some());
         view.undo();
         view.undo();
     });
@@ -107,7 +108,7 @@ fn the_clipboard_is_left_alone_unless_parts_are_copied(cx: &mut TestAppContext) 
     paste(&own, cx);
     own.update(cx, |view, cx| {
         assert!(view.history.undo.is_empty());
-        view.selection.clear();
+        view.schematic.deselect();
         assert!(!view.copy(cx));
     });
     let text = cx.read_from_clipboard().and_then(|item| item.text());

@@ -116,7 +116,7 @@ impl SheetView {
         };
         self.library.thumbs.load_part(&entry.path);
         let definition = self.library.thumbs.part(&entry.path);
-        let ink = (self.ink_width, self.ink_color);
+        let ink = self.ink.wire();
         let Some(choice) = self.library.part_choice.as_mut() else {
             return;
         };
@@ -201,7 +201,7 @@ impl SheetView {
             return;
         };
         self.end_part_choice();
-        let ink = (self.ink_width, self.ink_color);
+        let ink = self.ink.wire();
         // The drawing may have changed since it was picked.
         let mut said = Err(Refused::NoPart);
         self.edit(|this| {

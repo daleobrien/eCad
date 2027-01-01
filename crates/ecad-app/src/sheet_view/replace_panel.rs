@@ -32,29 +32,25 @@ impl SheetView {
     pub(crate) fn start_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.take_typing(window, cx);
         self.commit_edit(cx);
-        self.annotating = None;
-        self.pin_table = None;
-        self.replacing = Some(ReplaceSettings::default());
-        self.show_properties();
+        self.previews.open_replace();
+        self.panels.show_properties();
         self.start_replace_edit(ReplaceText::Find, cx);
-        self.caret_on = true;
+        self.typing.show_caret();
         self.update_caret_blink(cx);
     }
 
     fn start_replace_edit(&mut self, which: ReplaceText, cx: &mut Context<Self>) {
         let text = self.replace_text(which);
-        self.drag = Drag::Idle;
-        self.put_down_wire();
-        self.editing = Some(EditState {
-            target: EditTarget::Replace(which),
-            buffer: TextEdit::new(text),
-        });
+        self.schematic.end_drag();
+        self.hand.put_down_wire();
+        self.typing
+            .begin(EditTarget::Replace(which), TextEdit::new(text));
         cx.notify();
     }
 
     /// Keep what was typed for `which` (a setting: no undo).
     pub(crate) fn commit_replace_text(&mut self, which: ReplaceText, text: String) {
-        if let Some(settings) = self.replacing.as_mut() {
+        if let Some(settings) = self.previews.replacing_mut() {
             match which {
                 ReplaceText::Find => settings.find = text,
                 ReplaceText::With => settings.with = text,
@@ -64,14 +60,10 @@ impl SheetView {
 
     /// The text to find or to put in its place, as it is being typed.
     fn replace_text(&self, which: ReplaceText) -> String {
-        if let Some(edit) = self
-            .editing
-            .as_ref()
-            .filter(|e| e.target == EditTarget::Replace(which))
-        {
-            return edit.buffer.text().to_string();
+        if let Some(text) = self.typing.text_of(EditTarget::Replace(which)) {
+            return text.text().to_string();
         }
-        let Some(settings) = self.replacing.as_ref() else {
+        let Some(settings) = self.previews.replacing() else {
             return String::new();
         };
         match which {
@@ -81,7 +73,7 @@ impl SheetView {
     }
 
     fn flip_switch(&mut self, switch: Switch) {
-        let Some(settings) = self.replacing.as_mut() else {
+        let Some(settings) = self.previews.replacing_mut() else {
             return;
         };
         let o = &mut settings.options;
@@ -98,7 +90,7 @@ impl SheetView {
     /// Make the listed changes, as one undo, and close the card.
     fn apply_replace(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
-        let Some(settings) = self.replacing.take() else {
+        let Some(settings) = self.previews.close_replace() else {
             return;
         };
         let changes = plan(
@@ -141,7 +133,7 @@ impl SheetView {
 
     /// The Find and Replace card, while it's open.
     pub(crate) fn replace_card(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let options = self.replacing.as_ref()?.options;
+        let options = self.previews.replacing()?.options;
         let find = self.replace_text(ReplaceText::Find);
         let with = self.replace_text(ReplaceText::With);
         let changes = plan(&self.drawing, &find, &with, options);
@@ -273,8 +265,8 @@ impl SheetView {
                 "Cancel",
                 false,
                 |this, cx| {
-                    this.editing = None;
-                    this.replacing = None;
+                    this.typing.drop_edit();
+                    this.previews.close_replace();
                     cx.notify();
                 },
             ));

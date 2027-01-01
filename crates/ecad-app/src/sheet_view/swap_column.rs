@@ -114,6 +114,15 @@ fn joins_a_run(pin: &Primitive) -> bool {
     )
 }
 
+/// The pins the swap boxes have to do with, each its part and item.
+#[derive(Default)]
+pub(crate) struct SwapMenu {
+    /// The one whose list of sets is open.
+    open: Option<(Uuid, usize)>,
+    /// The one whose set was chosen last, which a shift-click fills from.
+    from: Option<(Uuid, usize)>,
+}
+
 impl SheetView {
     /// What the Swap column shows for `part`: none for a library part being
     /// edited, or one whose two ends trade anyway.
@@ -155,7 +164,7 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) -> Div {
         let current = swaps::set_of(&column.sets, pin.number);
-        let open = self.swap_menu == Some((part, item));
+        let open = self.swap_menu.open == Some((part, item));
         let (title, more) = column.tip(pin.number);
         // Its set's colour, as the pin has on the sheet; grey if it can't.
         let color = match column.can.get(&pin.number) {
@@ -192,7 +201,7 @@ impl SheetView {
                 let _ = view.update(cx, |this, cx| this.click_swap_box(part, item, false, cx));
             });
         let menu = open.then(|| {
-            let mut list = drop_list(cx, |this| this.swap_menu = None);
+            let mut list = drop_list(cx, |this| this.swap_menu.open = None);
             let sets = column.sets.iter().enumerate().map(|(i, set)| {
                 let count = match set.len() {
                     1 => "1 pin".to_string(),
@@ -266,11 +275,11 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) {
         self.commit_edit(cx);
-        match self.swap_from.filter(|&(of, _)| shift && of == part) {
+        match self.swap_menu.from.filter(|&(of, _)| shift && of == part) {
             Some((_, from)) => self.fill_swap_set(part, from, item, cx),
             None => {
-                let pin = Some((part, item));
-                self.swap_menu = if self.swap_menu == pin { None } else { pin };
+                let (menu, pin) = (&mut self.swap_menu, Some((part, item)));
+                menu.open = if menu.open == pin { None } else { pin };
             }
         }
         cx.notify();
@@ -284,9 +293,9 @@ impl SheetView {
         to: Option<usize>,
         cx: &mut Context<Self>,
     ) {
-        self.swap_menu = None;
+        self.swap_menu.open = None;
         self.put_pins_in_set(part, &[item], to, cx);
-        self.swap_from = Some((part, item));
+        self.swap_menu.from = Some((part, item));
         cx.notify();
     }
 
@@ -416,9 +425,9 @@ impl SheetView {
                 })
             })
             .collect();
-        self.swap_menu = None;
+        self.swap_menu.open = None;
         self.put_pins_in_set(part, &items, set, cx);
-        self.swap_from = Some((part, to));
+        self.swap_menu.from = Some((part, to));
     }
 
     /// Put the pins `items` of `part` in set `to` (see
@@ -508,9 +517,9 @@ mod tests {
         view.update(cx, |view, cx| {
             // With no set chosen yet, a shift-click opens the list too.
             view.click_swap_box(part, 0, true, cx);
-            assert_eq!(view.swap_menu, Some((part, 0)));
+            assert_eq!(view.swap_menu.open, Some((part, 0)));
             view.choose_swap_set(part, 0, Some(0), cx);
-            assert_eq!(view.swap_menu, None);
+            assert_eq!(view.swap_menu.open, None);
             assert_eq!(sets(view), vec![vec![1]]);
             // Up to pin 4, passing over the ground.
             view.click_swap_box(part, 3, true, cx);

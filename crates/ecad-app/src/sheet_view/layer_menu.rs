@@ -54,10 +54,10 @@ impl SheetView {
     /// The button clicked: to the other of two layers, or else its menu
     /// opened, or closed again.
     pub(crate) fn click_layer_button(&mut self, cx: &mut Context<Self>) {
-        self.layer_hold = None;
+        self.menus.let_go_layer();
         let layers = self.layers_from_here();
-        if self.toolbar_popup == Some(ToolbarPopup::Layer) {
-            self.toolbar_popup = None;
+        if self.menus.shows(ToolbarPopup::Layer) {
+            self.menus.close_popup();
         } else if layers.len() == 2 {
             let other = layers.into_iter().find(|&l| l != self.routing.layer());
             if let Some(layer) = other {
@@ -71,35 +71,36 @@ impl SheetView {
 
     /// The button went down: open the menu if it's still down in a moment.
     pub(crate) fn press_layer_button(&mut self, cx: &mut Context<Self>) {
-        self.layer_hold = Some(cx.spawn(async move |this, cx| {
+        let opens = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(HOLD).await;
             this.update(cx, |this, cx| this.open_layer_menu(cx)).ok();
-        }));
+        });
+        self.menus.hold_layer(opens);
     }
 
     /// The button was let go over itself: a click, unless it was held till
     /// its menu opened.
     pub(crate) fn release_layer_button(&mut self, cx: &mut Context<Self>) {
-        if self.layer_hold.is_some() {
+        if self.menus.holds_layer() {
             self.click_layer_button(cx);
         }
     }
 
     /// Open the menu, scrolled to the layer worked on.
     pub(crate) fn open_layer_menu(&mut self, cx: &mut Context<Self>) {
-        self.layer_hold = None;
+        self.menus.let_go_layer();
         let layers = self.layers_from_here();
         if let Some(row) = layers.iter().position(|&l| l == self.routing.layer()) {
-            self.layer_scroll.scroll_to_item(row);
+            self.menus.layer_scroll().scroll_to_item(row);
         }
-        self.toolbar_popup = Some(ToolbarPopup::Layer);
+        self.menus.open_popup(ToolbarPopup::Layer);
         cx.notify();
     }
 
     /// Work on `layer`, picked in the menu.
     pub(crate) fn choose_layer(&mut self, layer: CopperLayer, cx: &mut Context<Self>) {
-        self.toolbar_popup = None;
-        self.layer_hold = None;
+        self.menus.close_popup();
+        self.menus.let_go_layer();
         self.pick_layer(BoardLayer::Copper(layer), cx);
     }
 
@@ -127,7 +128,7 @@ impl SheetView {
                         ..colour
                     })
             }));
-        let open = self.toolbar_popup == Some(ToolbarPopup::Layer);
+        let open = self.menus.shows(ToolbarPopup::Layer);
         let view = cx.entity().downgrade();
         let button = div()
             .id(item.id())
@@ -161,7 +162,7 @@ impl SheetView {
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.layer_hold = None),
+                cx.listener(|this, _ev: &MouseUpEvent, _window, _cx| this.menus.let_go_layer()),
             )
             .on_mouse_down(
                 MouseButton::Right,
@@ -188,7 +189,7 @@ impl SheetView {
             .w_full()
             .max_h(px(MENU_H))
             .overflow_y_scroll()
-            .track_scroll(&self.layer_scroll)
+            .track_scroll(self.menus.layer_scroll())
             .py(px(4.0));
         for (index, &layer) in layers.iter().enumerate() {
             let key = match layer {

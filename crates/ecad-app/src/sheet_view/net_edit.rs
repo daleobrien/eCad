@@ -197,12 +197,9 @@ impl SheetView {
                 value_text(&props, field),
             ),
         };
-        self.drag = Drag::Idle;
-        self.put_down_wire();
-        self.editing = Some(EditState {
-            target,
-            buffer: TextEdit::new(text),
-        });
+        self.schematic.end_drag();
+        self.hand.put_down_wire();
+        self.typing.begin(target, TextEdit::new(text));
         cx.notify();
     }
 

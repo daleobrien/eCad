@@ -444,7 +444,7 @@ impl SheetView {
         let about = definition.as_ref().and_then(|part| part.info.as_ref());
         let about = about.map(|info| info.description.clone());
         let sheet = self.view();
-        let colours = self.sheet_theme.colours();
+        let colours = self.looks.sheet().colours();
         // The pencil and Update are for the library's part, as it is.
         let as_it_is = self.library_edit.is_none() && value.is_none();
         let edit = as_it_is.then(|| {

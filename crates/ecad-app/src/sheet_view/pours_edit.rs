@@ -101,11 +101,8 @@ impl SheetView {
             PourField::Spoke => zone.spoke.map(super::net_edit::number).unwrap_or_default(),
             PourField::Neck => zone.neck.map(super::net_edit::number).unwrap_or_default(),
         };
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target,
-            buffer: TextEdit::new(text),
-        });
+        self.schematic.end_drag();
+        self.typing.begin(target, TextEdit::new(text));
         cx.notify();
     }
 

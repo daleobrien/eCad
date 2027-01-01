@@ -13,7 +13,7 @@ use super::cards::card;
 use super::draft::DraftTool;
 use super::help::help_tip;
 use super::*;
-use crate::layer_look::{self, LayerLook};
+use crate::layer_look::LayerLook;
 use crate::render::{paint_icon, CopperLook};
 use ecad_core::layer_view::layer_groups;
 use ecad_core::{BoardLayer, CopperLayer, FootprintLayer, LayerGroup, LayerView};
@@ -135,12 +135,12 @@ impl SheetView {
     /// last picked (copper or drawing) as the toolbar and tools now have it.
     pub(crate) fn active_layer(&self) -> BoardLayer {
         let copper = BoardLayer::Copper(self.routing.layer());
-        let drawing = BoardLayer::of_drawing(self.draft.layer, self.draft.back);
-        if self.tool.is_route() {
+        let drawing = self.ink.board_layer();
+        if self.hand.tool().is_route() {
             return copper;
         }
-        let draws = matches!(self.tool.draft(), Some(DraftTool::Shape(_)));
-        if draws || self.tool.is_board_text() {
+        let draws = matches!(self.hand.tool().draft(), Some(DraftTool::Shape(_)));
+        if draws || self.hand.tool().is_board_text() {
             return drawing;
         }
         match self.pcb.layers().active {
@@ -164,8 +164,8 @@ impl SheetView {
         match layer {
             BoardLayer::Copper(copper) => self.routing.route_on(copper),
             BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => {
-                self.draft.layer = drawing;
-                self.draft.back = matches!(layer, BoardLayer::Back(_));
+                let back = matches!(layer, BoardLayer::Back(_));
+                self.ink.draw_on(drawing, back);
             }
             _ => return,
         }
@@ -189,9 +189,9 @@ impl SheetView {
     /// does everything with a route, a pour or a shape half drawn.
     pub(super) fn work_on_near_face(&mut self) {
         let begun = |line: Option<&Stroke>| line.is_some_and(|line| !line.points.is_empty());
-        if !self.tool.route_points().is_empty()
-            || begun(self.tool.outline())
-            || begun(self.tool.draft_mut().as_deref())
+        if !self.hand.tool().route_points().is_empty()
+            || begun(self.hand.tool().outline())
+            || begun(self.hand.draft_mut().as_deref())
         {
             return;
         }
@@ -208,7 +208,7 @@ impl SheetView {
         if there && outer(self.routing.layer()) {
             self.routing.route_on(face);
         }
-        self.draft.back = back;
+        self.ink.draw_on_face(back);
         let picked = match self.pcb.layers().active {
             BoardLayer::Copper(layer) if there && outer(layer) => BoardLayer::Copper(face),
             BoardLayer::Front(drawing) | BoardLayer::Back(drawing) => {
@@ -491,37 +491,28 @@ impl SheetView {
     /// is turned over, unless they're to turn over with it.
     pub(crate) fn copper_look(&self) -> CopperLook {
         CopperLook {
-            flipped: self.pcb.seen_from_below() && self.layer_look.turn_colours,
-            opaque: self.layer_look.opaque,
-            theme: self.layer_look.theme,
+            flipped: self.pcb.seen_from_below() && self.looks.copper().turn_colours,
+            opaque: self.looks.copper().opaque,
+            theme: self.looks.copper().theme,
         }
     }
 
     /// Have the copper look as `look` says, and remember it.
     pub(super) fn set_layer_look(&mut self, look: LayerLook, cx: &mut Context<Self>) {
-        self.layer_look = look;
-        layer_look::remember(look);
+        self.looks.choose_copper(look);
         cx.notify();
     }
 
     /// Switch the copper layers between opaque and see-through.
     pub(crate) fn toggle_opaque_layers(&mut self, cx: &mut Context<Self>) {
-        let look = self.layer_look;
-        let opaque = !look.opaque;
-        self.set_layer_look(LayerLook { opaque, ..look }, cx);
+        self.looks.toggle_opaque();
+        cx.notify();
     }
 
     /// Switch between each layer keeping its colour when the board is turned
     /// over and the colours turning over with it.
     pub(crate) fn toggle_keep_colours(&mut self, cx: &mut Context<Self>) {
-        let look = self.layer_look;
-        let turn_colours = !look.turn_colours;
-        self.set_layer_look(
-            LayerLook {
-                turn_colours,
-                ..look
-            },
-            cx,
-        );
+        self.looks.toggle_turn_colours();
+        cx.notify();
     }
 }

@@ -3,16 +3,32 @@
 //! looks as it was left, but with each sheet fitted to the window.
 //!
 //! The parts of the editor's state that go together are in `state/`, a file
-//! each, their fields private to it: [`DrawingFile`], [`Routing`] and
-//! [`BoardView`].
+//! each, their fields private to it, such as [`Schematic`], [`BoardView`] and
+//! [`Typing`]. What one card alone keeps is in that card's file instead.
 
 mod board_view;
 mod file;
+mod ink;
+mod looks;
+mod menus;
+mod page_views;
+mod panels;
+mod previews;
 mod routing;
+mod schematic;
+mod typing;
 
 pub(crate) use self::board_view::BoardView;
 pub(crate) use self::file::DrawingFile;
+pub(crate) use self::ink::Ink;
+pub(crate) use self::looks::Looks;
+pub(crate) use self::menus::Menus;
+pub(crate) use self::page_views::PageViews;
+pub(crate) use self::panels::Panels;
+pub(crate) use self::previews::Previews;
 pub(crate) use self::routing::Routing;
+pub(crate) use self::schematic::Schematic;
+pub(crate) use self::typing::Typing;
 
 use super::*;
 use crate::focus::Focus;
@@ -31,96 +47,46 @@ impl SheetView {
             drawing: Arc::new(drawing),
             page_index: 0,
             display_name,
-            message: None,
-            message_timed: false,
             focus: cx.focus_handle(),
-            tab_stops: Default::default(),
-            selection: HashSet::new(),
-            hover: None,
-            pin_lit: Vec::new(),
-            drag: Drag::Idle,
+            in_pcb: false,
             history: Default::default(),
-            drawing_id: Uuid::new_v4(),
-            pasted: None,
-            editing: None,
-            ink_color: RGBA::INK,
-            ink_width: 0.5,
-            ink_style: LineStyle::Solid,
-            show_left: false,
-            show_right: true,
-            activity: Activity::Library,
-            palettes: crate::palettes::Palettes::default(),
-            workspace_focus: None,
-            workspace_kept: crate::palettes::Palettes::default(),
-            palette_drag: None,
-            library: LibraryPanel::new(saved.is_none()),
-            open_menu: None,
-            composed: None,
-            command_palette: None,
-            examples: None,
-            recent_commands: command_palette::load_recent(),
             footprint_cache: HashMap::new(),
-            library_edit: None,
-            edit_close_confirm: false,
-            draft: Default::default(),
-            net_pick: None,
-            page_menu: None,
-            parts_field_original: None,
-            open: OpenCards::default(),
             derived_cache: Default::default(),
-            checked: None,
-            waiving: None,
             pours: Default::default(),
-            pour_shade: Default::default(),
-            notch_note: None,
-            stitch_pitch: 5.0,
-            stitch_preview: None,
-            connections_tab: Default::default(),
-            connections_scroll: Default::default(),
-            connections_list: gpui::UniformListScrollHandle::new(),
+            viewport: Viewport::default(),
+            page_views: PageViews::default(),
+            window_state: Default::default(),
+            schematic: Schematic::new(),
+            typing: Typing::new(),
+            hand: Hand::default(),
+            ink: Ink::new(),
+            copying: clipboard::Copying::new(),
+            panels: Panels::new(),
+            toolbars: toolbar::Toolbars::load(),
+            menus: Menus::new(),
+            theme_menus: Default::default(),
+            looks: Looks::new(),
+            mini_toolbar: mini_toolbar_view::MiniToolbar::new(),
+            message_bar: Default::default(),
+            command_palette: None,
+            recent_commands: command_palette::RecentCommands::load(),
+            examples: None,
+            library: LibraryPanel::new(saved.is_none()),
+            library_edit: None,
+            open: OpenCards::default(),
+            tab_stops: Default::default(),
+            design_check: Default::default(),
+            previews: Previews::default(),
+            tidy: Default::default(),
             compare: None,
             timeline: Default::default(),
-            branches: Default::default(),
-            interface_note: None,
-            offered_fix: None,
-            knows_note: None,
-            annotating: None,
-            tidy: Default::default(),
-            replacing: None,
-            pin_table: None,
-            arrange: arrange_panel::ArrangeSettings::schematic(),
-            text_drag: false,
-            tool: Tool::Select,
-            mini_toolbar_on: crate::mini_toolbar::chosen(),
-            mini_click: None,
-            layer_look: crate::layer_look::chosen(),
-            sheet_theme: crate::sheet_theme::chosen(),
-            theme_menu: None,
-            sheet_theme_menu: None,
-            pan_mode: false,
-            viewport: Viewport::default(),
-            last_bounds: None,
-            page_views: Vec::new(),
-            view_synced: None,
-            schematic_toolbar: crate::toolbar::Layout::load(
-                crate::toolbar::ToolbarContext::Schematic,
-            ),
-            pcb_toolbar: crate::toolbar::Layout::load(crate::toolbar::ToolbarContext::Pcb),
-            toolbar_popup: None,
-            text_shape: match cfg!(test) {
-                true => Default::default(),
-                false => crate::text_shape::TextShape::chosen(),
-            },
-            text_hold: None,
-            layer_hold: None,
-            layer_scroll: gpui::ScrollHandle::new(),
-            pin_menu: None,
-            swap_menu: None,
-            swap_from: None,
-            in_pcb: false,
-            follow: None,
-            caret_on: true,
-            caret_blink: None,
+            connections_card: connections_panel::ConnectionsCard::new(),
+            stitching: pour_stitch::Stitching::new(),
+            pin_menu: Default::default(),
+            swap_menu: Default::default(),
+            notch_note: Default::default(),
+            interface_note: Default::default(),
+            facts_note: Default::default(),
             file: DrawingFile::new(path),
             pcb: BoardView::new(),
             routing: Routing::new(),
@@ -129,23 +95,6 @@ impl SheetView {
             this.open_view_state(&state);
         }
         this
-    }
-
-    /// The margins (left, top, right, bottom) in window pixels between the
-    /// window's edges and the area the sheet is drawn in, allowing for the
-    /// toolbar, the page tabs and any open panels.
-    pub(crate) fn sheet_insets(&self) -> (f32, f32, f32, f32) {
-        let left = if self.left_shown() {
-            ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH
-        } else {
-            ACTIVITY_BAR_WIDTH + 24.0
-        };
-        let right = if self.show_right {
-            INSPECTOR_WIDTH
-        } else {
-            24.0
-        };
-        (left, TOOLBAR_HEIGHT + 8.0, right, BOTTOM_CHROME + 10.0)
     }
 
     /// Zoom to fit: the selection if there is one (on the PCB, the board),
@@ -179,7 +128,7 @@ impl SheetView {
         }
         self.viewport.before_fit = Some(FitUndo {
             before,
-            selection: self.selection.clone(),
+            selection: self.schematic.selection().clone(),
             board_selection: self.pcb.selection().clone(),
         });
     }
@@ -188,7 +137,8 @@ impl SheetView {
     /// again would go back.
     pub(crate) fn is_fitted(&self) -> bool {
         self.viewport.before_fit.as_ref().is_some_and(|undo| {
-            undo.selection == self.selection && undo.board_selection == *self.pcb.selection()
+            undo.selection == *self.schematic.selection()
+                && undo.board_selection == *self.pcb.selection()
         })
     }
 
@@ -232,7 +182,7 @@ impl SheetView {
             .get(self.page_index)?
             .parts
             .iter()
-            .filter(|part| self.selection.contains(&part.id))
+            .filter(|part| self.schematic.selection().contains(&part.id))
             .map(|part| part.bounds())
             .reduce(|a, b| a.union(b))
     }
@@ -269,7 +219,7 @@ impl SheetView {
 
     /// Show `r` (sheet millimetres) as large as it fits, centred.
     pub(crate) fn zoom_to_rect(&mut self, r: Rect) {
-        let (left, top, right, bottom) = self.sheet_insets();
+        let (left, top, right, bottom) = self.panels.insets();
         let avail_w = (self.viewport.width - left - right).max(1.0);
         let avail_h = (self.viewport.height - top - bottom).max(1.0);
         let zoom = fit_zoom(avail_w, avail_h, r.w as f32, r.h as f32);
@@ -285,7 +235,7 @@ impl SheetView {
     /// with a little room round it: unlike [`zoom_to_rect`](Self::zoom_to_rect),
     /// small things fill the view too.
     pub(crate) fn fill_view_with(&mut self, r: Rect) {
-        let (left, top, right, bottom) = self.sheet_insets();
+        let (left, top, right, bottom) = self.panels.insets();
         let avail_w = (self.viewport.width - left - right).max(1.0);
         let avail_h = (self.viewport.height - top - bottom).max(1.0);
         let w = (r.w as f32 * 1.15).max(1.0);
@@ -325,7 +275,7 @@ impl SheetView {
 
     /// The centre of the area the sheet is drawn in, in window pixels.
     pub(crate) fn sheet_area_centre(&self) -> (f32, f32) {
-        let (left, top, right, bottom) = self.sheet_insets();
+        let (left, top, right, bottom) = self.panels.insets();
         (
             left + (self.viewport.width - left - right) / 2.0,
             top + (self.viewport.height - top - bottom) / 2.0,
@@ -347,16 +297,14 @@ impl SheetView {
     pub(crate) fn capture_view(&self) -> ViewState {
         let mut library_collapsed: Vec<String> = self.collapsed_to_save().iter().cloned().collect();
         library_collapsed.sort();
-        let mut selection: Vec<Uuid> = self.selection.iter().copied().collect();
+        let mut selection: Vec<Uuid> = self.schematic.selection().iter().copied().collect();
         selection.sort();
         let mut hidden_layers: Vec<BoardLayer> = self.pcb.layers().hidden.iter().copied().collect();
         hidden_layers.sort_by_key(|layer| layer.order());
         let shown = self.current_page_view();
-        let mut pages = self.page_views.clone();
-        pages.resize(self.drawing.pages.len(), PageView::default());
-        if let Some(slot) = pages.get_mut(self.page_index) {
-            *slot = shown;
-        }
+        let pages = self
+            .page_views
+            .with_shown(self.drawing.pages.len(), self.page_index, shown);
         let (show_library, library_tab, activity) = self.library_to_save();
         ViewState {
             page: self.page_index,
@@ -364,7 +312,7 @@ impl SheetView {
             zoom: shown.zoom,
             pages,
             show_library,
-            show_inspector: self.show_right,
+            show_inspector: self.panels.properties_shown(),
             inspector_tab: activity.saved_tab(),
             activity: Some(activity.id().to_string()),
             library_list: library_tab.into(),
@@ -378,11 +326,11 @@ impl SheetView {
                 bundle: self.routing.bundles_ratsnest(),
                 congestion: self.routing.shows_congestion(),
                 router_ghost: self.routing.shows_topo(),
-                pour_shade: self.pour_shade.to_saved().0,
-                pour_hatched: self.pour_shade.to_saved().1,
+                pour_shade: self.looks.pours().to_saved().0,
+                pour_hatched: self.looks.pours().to_saved().1,
                 from_below: self.pcb.seen_from_below(),
                 active_layer: Some(self.pcb.layers().active),
-                stitch_pitch: self.stitch_pitch,
+                stitch_pitch: self.stitching.pitch(),
             },
             cards: self.capture_cards(),
         }
@@ -447,11 +395,8 @@ impl SheetView {
     /// Keep the shown sheet's zoom and pan, before showing another sheet.
     pub(crate) fn remember_page_view(&mut self) {
         let view = self.current_page_view();
-        let count = self.drawing.pages.len().max(self.page_index + 1);
-        if self.page_views.len() < count {
-            self.page_views.resize(count, PageView::default());
-        }
-        self.page_views[self.page_index] = view;
+        self.page_views
+            .keep(self.drawing.pages.len(), self.page_index, view);
     }
 
     /// Show the shown sheet as it was last left: its own zoom and pan, or
@@ -459,11 +404,7 @@ impl SheetView {
     /// render.
     pub(crate) fn recall_page_view(&mut self) {
         self.viewport.fitted = None;
-        let view = self
-            .page_views
-            .get(self.page_index)
-            .copied()
-            .unwrap_or_default();
+        let view = self.page_views.of(self.page_index);
         if view.zoom > 0.0 {
             self.viewport.zoom = view.zoom.clamp(MIN_ZOOM, MAX_ZOOM);
             self.viewport.fits = false;
@@ -479,7 +420,7 @@ impl SheetView {
     /// fitted to the window rather than at its saved zoom and pan.
     pub(crate) fn open_view_state(&mut self, state: &ViewState) {
         self.apply_view_state(state);
-        self.page_views.clear();
+        self.page_views.fit_all();
         self.recall_page_view();
     }
 
@@ -488,33 +429,31 @@ impl SheetView {
     pub(crate) fn apply_view_state(&mut self, state: &ViewState) {
         let last_page = self.drawing.pages.len().saturating_sub(1);
         self.page_index = state.page.min(last_page);
-        self.page_views = (0..self.drawing.pages.len())
-            .map(|index| state.page_view(index))
-            .collect();
+        let pages = 0..self.drawing.pages.len();
+        self.page_views
+            .show_as_saved(pages.map(|index| state.page_view(index)).collect());
         self.library.footprint_choice = None;
         self.library.part_choice = None;
-        self.show_left = state.show_library;
         self.library.tab = state.library_list.into();
-        self.show_right = state.show_inspector;
-        self.activity = Activity::opened(state.activity.as_deref(), state.inspector_tab);
+        let activity = Activity::opened(state.activity.as_deref(), state.inspector_tab);
+        self.panels
+            .show_as_saved(state.show_library, activity, state.show_inspector);
         // A board's activity comes back with the board's focus, so it isn't
         // open greyed out.
-        self.in_pcb = !self.activity.suits(Focus::Schematic) && self.board_ref().is_some();
+        self.in_pcb = !self.panels.activity().suits(Focus::Schematic) && self.board_ref().is_some();
         self.library.collapsed = state.library_collapsed.iter().cloned().collect();
         // Saved before footprints had folders, or with every one open.
         let mut folded = state.library_collapsed.iter();
         self.library.fold_footprints = !folded.any(|rel| rel.starts_with("Footprints/"));
         self.pcb.show_as_saved(state);
         self.routing.show_as_saved(&state.board);
-        self.pour_shade =
-            pours::PourShade::from_saved(state.board.pour_shade, state.board.pour_hatched);
+        let shade = pours::PourShade::from_saved(state.board.pour_shade, state.board.pour_hatched);
+        self.looks.shade_pours(shade);
         if let Some(active) = state.board.active_layer {
             // The tools too, for copper or drawing.
             self.set_active_layer(active);
         }
-        if state.board.stitch_pitch > 0.0 {
-            self.stitch_pitch = state.board.stitch_pitch;
-        }
+        self.stitching.pitch_as_saved(state.board.stitch_pitch);
         self.apply_cards(&state.cards);
         self.library.default_collapsed = false;
 
@@ -524,15 +463,17 @@ impl SheetView {
             .get(self.page_index)
             .map(|page| page.parts.iter().map(|part| part.id).collect())
             .unwrap_or_default();
-        self.selection = state
-            .selection
-            .iter()
-            .copied()
-            .filter(|id| on_page.contains(id))
-            .collect();
+        self.schematic.select(
+            state
+                .selection
+                .iter()
+                .copied()
+                .filter(|id| on_page.contains(id))
+                .collect(),
+        );
 
         self.recall_page_view();
-        self.view_synced = None;
+        self.page_views.forget_seen();
         self.file.forget_view();
     }
 
@@ -569,16 +510,13 @@ impl SheetView {
         }
 
         let state = self.capture_view();
-        let moved = match &self.view_synced {
-            Some(previous) => !previous.similar(&state),
-            None => false,
-        };
+        let moved = self.page_views.changed_to(&state);
         let stored = self.file.view_saved().or(self.drawing.view.as_ref());
         let stored_matches = stored.is_some_and(|stored| stored.similar(&state));
         if moved && !stored_matches {
             self.file.mark_dirty();
         }
-        self.view_synced = Some(state);
+        self.page_views.saw(state);
     }
 
     /// The drawing as it's saved: with the live view in it.

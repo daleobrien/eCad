@@ -114,7 +114,7 @@ impl SheetView {
         self.command_palette = None;
         self.examples = Some(ExamplesPicker::new());
         window.focus(&self.focus, cx);
-        self.caret_on = true;
+        self.typing.show_caret();
         self.update_caret_blink(cx);
         cx.notify();
 
@@ -212,7 +212,7 @@ impl SheetView {
                 picker.selected = 0;
             }
         }
-        self.caret_on = true;
+        self.typing.show_caret();
         self.update_caret_blink(cx);
         cx.notify();
     }

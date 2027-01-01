@@ -48,9 +48,8 @@ impl SheetView {
     ) -> (Vec<Worthy>, Option<usize>) {
         let derived = self.derived();
         let mut trial = derived.swap_trial.borrow_mut();
-        let busy = self.routing.job().is_some()
-            || !matches!(self.drag, Drag::Idle)
-            || self.pcb.is_dragging();
+        let busy =
+            self.routing.job().is_some() || self.schematic.is_dragging() || self.pcb.is_dragging();
         if trial.is_none() && !busy {
             *trial = Some(self.start_swap_trial(Arc::new(list.to_vec()), cx));
         }

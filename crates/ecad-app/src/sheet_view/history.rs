@@ -33,7 +33,7 @@ impl SheetView {
         // Editing from an earlier step: the later ones are kept as a
         // branch to return to (the History card).
         if let Some(tip) = self.history.redo.first() {
-            self.branches.keep(super::timeline_card::Branch {
+            self.timeline.keep_branch(super::timeline_card::Branch {
                 from: self.history.undo.len(),
                 steps: self.history.redo.len(),
                 tip: Arc::new(tip.clone()),
@@ -43,7 +43,7 @@ impl SheetView {
         self.history.push(before);
         self.file.mark_dirty();
         self.routing.forget_move();
-        self.offered_fix = None;
+        self.design_check.withdraw_fix();
     }
 
     pub(crate) fn undo(&mut self) {
@@ -67,26 +67,31 @@ impl SheetView {
         self.page_index = self
             .page_index
             .min(self.drawing.pages.len().saturating_sub(1));
-        self.page_menu = None;
+        self.menus.close_page();
         let ids: HashSet<Uuid> = self
             .drawing
             .pages
             .get(self.page_index)
             .map(|p| p.parts.iter().map(|x| x.id).collect())
             .unwrap_or_default();
-        self.selection.retain(|id| ids.contains(id));
-        self.hover = None;
-        self.drag = Drag::Idle;
-        self.editing = None;
-        if let Some(line) = self.tool.wire_mut() {
+        self.schematic.now_there(&ids);
+        self.typing.drop_edit();
+        if let Some(line) = self.hand.wire_mut() {
             line.cursor = None;
         }
-        self.offered_fix = None;
+        self.design_check.withdraw_fix();
         self.file.mark_dirty();
     }
+}
 
-    /// Write the drawing to its file without touching the window title.
-    pub(crate) fn save_window_state(&mut self, window: &Window) {
+/// The window's bounds as last kept in the state folder, to open at next
+/// time.
+#[derive(Default)]
+pub(crate) struct WindowState(Option<(f32, f32, f32, f32)>);
+
+impl WindowState {
+    /// Keep `window`'s bounds, if they've changed.
+    pub(super) fn save(&mut self, window: &Window) {
         let b = window.bounds();
         let x: f32 = b.origin.x.into();
         let y: f32 = b.origin.y.into();
@@ -94,10 +99,10 @@ impl SheetView {
         // As it's opened: without the title bar, or it'd grow each launch.
         let h: f32 = (b.size.height - crate::windows::title_bar(window)).into();
         let state = (x.round(), y.round(), w.round(), h.round());
-        if self.last_bounds == Some(state) {
+        if self.0 == Some(state) {
             return;
         }
-        self.last_bounds = Some(state);
+        self.0 = Some(state);
         if let Some(dir) = crate::paths::state_dir() {
             let _ = ecad_core::disk::create_dir_all(&dir);
             let _ = ecad_core::disk::write(

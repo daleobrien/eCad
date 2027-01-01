@@ -37,13 +37,7 @@ impl SheetView {
 
         let block = self.drawing.title_block.clone().unwrap_or_default();
         for field in TitleField::ALL {
-            let editing = match &self.editing {
-                Some(EditState {
-                    target: EditTarget::TitleField(f),
-                    buffer,
-                }) if *f == field => Some(buffer.clone()),
-                _ => None,
-            };
+            let editing = self.typing.text_of(EditTarget::TitleField(field));
             let bg = if editing.is_some() {
                 rgb(palette::EDITING_BG)
             } else {
@@ -51,9 +45,9 @@ impl SheetView {
             };
             let spot = FieldSpot::default();
             let shown = edit_text(
-                editing.as_ref(),
+                editing,
                 field.value(&block).to_string(),
-                self.caret_on,
+                self.typing.caret_on(),
                 &spot,
             );
             self.tab_stop(EditTarget::TitleField(field), move |this, cx| {
@@ -188,7 +182,7 @@ impl SheetView {
                     .collect()
             }
         };
-        let colours = self.sheet_theme.colours();
+        let colours = self.looks.sheet().colours();
         let mut key = div().flex().flex_wrap().gap(px(8.0)).text_xs();
         for (name, colour) in entries {
             key = key.child(

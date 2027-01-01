@@ -57,8 +57,8 @@ impl SheetView {
         if self.board_ref().is_none() {
             return;
         }
-        if matches!(self.tool, Tool::Outline { keepout: true, .. }) {
-            self.tool = Tool::Select;
+        if matches!(self.hand.tool(), Tool::Outline { keepout: true, .. }) {
+            self.hand.put_down();
             cx.notify();
         } else {
             self.start_outline(true, cx);
@@ -74,7 +74,7 @@ impl SheetView {
             board.keepouts.push(keepout);
         }
         self.pcb.pick_keepout(id);
-        self.show_properties();
+        self.panels.show_properties();
         cx.notify();
     }
 
@@ -137,11 +137,9 @@ impl SheetView {
         else {
             return;
         };
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::KeepoutName(id),
-            buffer: TextEdit::new(name),
-        });
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::KeepoutName(id), TextEdit::new(name));
         cx.notify();
     }
 

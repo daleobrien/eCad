@@ -245,7 +245,7 @@ fn a_drawing_opens_fitted_to_the_window(cx: &mut TestAppContext) {
             assert!(view.viewport.fits && view.viewport.restore_centre.is_none());
             assert!(view.capture_view().pages.iter().all(|p| p.zoom == 0.0));
             // The rest is as it was left.
-            assert!(view.page_index == page && view.show_right);
+            assert!(view.page_index == page && view.panels.properties_shown());
         };
         fitted(view);
         // Going back to a view, as after a library edit, keeps its zoom.
@@ -465,10 +465,7 @@ fn choosing_a_side_flips_one_part_or_several(cx: &mut TestAppContext) {
 /// Type `text` into `target` and press Enter.
 fn type_in(view: &Entity<SheetView>, cx: &mut TestAppContext, target: EditTarget, text: &str) {
     view.update(cx, |view, cx| {
-        view.editing = Some(EditState {
-            target,
-            buffer: TextEdit::new(text.to_string()),
-        });
+        view.typing.begin(target, TextEdit::new(text.to_string()));
         view.commit_edit(cx);
     });
     cx.run_until_parked();
@@ -606,10 +603,10 @@ fn a_field_of_several_parts_is_set_on_all(cx: &mut TestAppContext) {
     let set = |view: &Entity<SheetView>, cx: &mut TestAppContext, text: Option<&str>| {
         view.update(cx, |view, cx| {
             view.page_index = 1;
-            view.selection = picked.clone();
+            view.schematic.select(picked.clone());
             view.start_parts_field_edit(InspectorField::Value, cx);
-            if let (Some(text), Some(edit)) = (text, view.editing.as_mut()) {
-                edit.buffer = TextEdit::new(text.to_string());
+            if let (Some(text), Some(typed)) = (text, view.typing.text_mut()) {
+                *typed = TextEdit::new(text.to_string());
             }
             view.commit_edit(cx);
         });
@@ -910,7 +907,7 @@ fn turning_the_board_over_works_on_the_face_looked_at(cx: &mut TestAppContext) {
         view.set_active_layer(top);
         view.toggle_view_from_below();
         assert_eq!(view.active_layer(), bottom);
-        assert!(view.draft.back);
+        assert!(view.ink.on_back());
         view.toggle_view_from_below();
         assert_eq!(view.active_layer(), top);
         // Drawing goes to the same layer of the other face.
@@ -923,7 +920,7 @@ fn turning_the_board_over_works_on_the_face_looked_at(cx: &mut TestAppContext) {
         begin(view, &gnd_way()[..2]);
         view.toggle_view_from_below();
         assert_eq!(view.active_layer(), top);
-        view.tool = Tool::Select;
+        view.hand.put_down();
         view.toggle_view_from_below();
         // So does a layer inside the board.
         view.set_layer_count(4, cx);
@@ -945,24 +942,24 @@ fn the_layer_button_switches_two_layers_and_lists_more(cx: &mut TestAppContext) 
         assert_eq!(view.routing.layer(), CopperLayer::Top);
         view.release_layer_button(cx);
         assert_eq!(view.routing.layer(), CopperLayer::Bottom);
-        assert_eq!(view.toolbar_popup, None);
+        assert_eq!(view.menus.popup(), None);
         view.press_layer_button(cx);
     });
     cx.executor().advance_clock(HOLD * 2);
     cx.run_until_parked();
     view.update(cx, |view, cx| {
-        assert_eq!(view.toolbar_popup, menu);
+        assert_eq!(view.menus.popup(), menu);
         // Letting go leaves the menu up, and the layer as it was.
         view.release_layer_button(cx);
-        assert_eq!(view.toolbar_popup, menu);
+        assert_eq!(view.menus.popup(), menu);
         assert_eq!(view.routing.layer(), CopperLayer::Bottom);
         view.choose_layer(CopperLayer::Top, cx);
-        assert_eq!(view.toolbar_popup, None);
+        assert_eq!(view.menus.popup(), None);
         assert_eq!(view.routing.layer(), CopperLayer::Top);
         view.set_layer_count(4, cx);
         view.press_layer_button(cx);
         view.release_layer_button(cx);
-        assert_eq!(view.toolbar_popup, menu);
+        assert_eq!(view.menus.popup(), menu);
         assert_eq!(view.routing.layer(), CopperLayer::Top);
         view.choose_layer(CopperLayer::Inner(2), cx);
         assert_eq!(view.routing.layer(), CopperLayer::Inner(2));
@@ -992,7 +989,7 @@ fn the_layer_button_takes_the_mouse(cx: &mut TestAppContext) {
     // With more layers the menu comes up, and a row in it can be clicked.
     view.update(cx, |view, cx| view.set_layer_count(4, cx));
     cx.simulate_click(at, Modifiers::default());
-    let open = view.read_with(cx, |view, _| view.toolbar_popup.is_some());
+    let open = view.read_with(cx, |view, _| view.menus.popup().is_some());
     assert!(open);
     let second = at + gpui::point(px(0.0), px(71.0));
     cx.simulate_click(second, Modifiers::default());
@@ -1015,7 +1012,7 @@ fn a_layer_picked_while_routing_is_reached_by_one_via(cx: &mut TestAppContext) {
         begin(view, &[G1, at]);
         // The layer it's on already.
         pick(view, CopperLayer::Top, cx);
-        assert_eq!(view.tool.route_points(), [G1, at]);
+        assert_eq!(view.hand.tool().route_points(), [G1, at]);
         let before = board_of(&view.drawing).tracks.len();
         pick(view, CopperLayer::Bottom, cx);
         let board = board_of(&view.drawing);
@@ -1024,19 +1021,19 @@ fn a_layer_picked_while_routing_is_reached_by_one_via(cx: &mut TestAppContext) {
         assert_eq!(board.vias.len(), 1);
         assert_eq!(board.vias[0].at, at);
         assert_eq!(view.active_layer(), BoardLayer::Copper(CopperLayer::Bottom));
-        assert_eq!(view.tool.route_points(), [at]);
+        assert_eq!(view.hand.tool().route_points(), [at]);
         // Back again at the same corner needs no other.
         pick(view, CopperLayer::Top, cx);
         assert_eq!(board_of(&view.drawing).vias.len(), 1);
-        assert_eq!(view.tool.route_points(), [at]);
+        assert_eq!(view.hand.tool().route_points(), [at]);
     });
 }
 
 fn begin(view: &mut SheetView, points: &[Pt]) {
-    view.take_up(Tool::Route(Stroke::default()));
+    view.hand.take_up(Tool::Route(Stroke::default()));
     view.routing.route_on(CopperLayer::Top);
     view.begin_route(points[0]);
-    view.tool.route_mut().unwrap().points = points.to_vec();
+    view.hand.route_mut().unwrap().points = points.to_vec();
 }
 
 /// GND's way round the outside on the top.
@@ -1058,7 +1055,9 @@ fn a_route_drawn_is_a_track_with_its_record(cx: &mut TestAppContext) {
         let session = view.routing.session().unwrap();
         let made = (session.track, session.width);
         view.finish_route(cx);
-        assert!(view.tool.route_points().is_empty() && view.tool.route_cursor().is_none());
+        assert!(
+            view.hand.tool().route_points().is_empty() && view.hand.tool().route_cursor().is_none()
+        );
         made
     });
     let after = drawing_of(&view, cx);
@@ -1161,7 +1160,7 @@ fn a_route_that_pushed_copper_aside_moves_it_as_one_step(cx: &mut TestAppContext
         assert!(view.try_shove(Pt::new(9.0, 7.8)));
         let session = view.routing.session().unwrap();
         assert_eq!(session.pushed.len(), 1);
-        let made = (session.track, view.tool.route_points().to_vec());
+        let made = (session.track, view.hand.tool().route_points().to_vec());
         view.finish_route(cx);
         made
     });
@@ -1189,7 +1188,7 @@ fn a_via_finishes_the_route_and_starts_the_next_layer(cx: &mut TestAppContext) {
         begin(view, &[G1, at]);
         view.add_via(cx);
         assert_eq!(view.routing.layer(), CopperLayer::Bottom);
-        assert_eq!(view.tool.route_points(), [at]);
+        assert_eq!(view.hand.tool().route_points(), [at]);
         assert!(view.routing.session().is_some());
         went = Some((*view.drawing).clone());
     });
@@ -1312,19 +1311,22 @@ fn taking_up_a_tool_puts_the_last_away(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.toggle_via_tool(cx);
         view.set_wire_mode(true, cx);
-        assert!(view.tool.is_wire());
+        assert!(view.hand.tool().is_wire());
         view.toggle_keepout_tool(cx);
-        assert!(matches!(view.tool, Tool::Outline { keepout: true, .. }));
+        assert!(matches!(
+            view.hand.tool(),
+            Tool::Outline { keepout: true, .. }
+        ));
         // Pan moves the view part way through an outline.
         view.perform(crate::toolbar::ToolbarItem::Pan, cx);
-        assert!(view.pan_mode && view.tool.is_outline());
+        assert!(view.hand.pans() && view.hand.tool().is_outline());
         view.toggle_routing(cx);
-        assert!(!view.pan_mode && view.tool.is_route());
+        assert!(!view.hand.pans() && view.hand.tool().is_route());
         // Only the wire tool goes when typing starts.
-        view.put_down_wire();
-        assert!(view.tool.is_route());
+        view.hand.put_down_wire();
+        assert!(view.hand.tool().is_route());
         view.toggle_routing(cx);
-        assert_eq!(view.tool, Tool::Select);
+        assert_eq!(*view.hand.tool(), Tool::Select);
     });
 }
 
@@ -1438,7 +1440,7 @@ fn a_new_pour_is_picked_and_its_suggestion_goes_with_its_fill(cx: &mut TestAppCo
         view.add_pour(cx);
         let id = view.board_ref().unwrap().zones[0].id;
         assert_eq!(view.pcb.picked_pour(), Some(id));
-        assert!(view.activity == crate::activity::Activity::Pours && view.show_left);
+        assert!(view.panels.activity() == crate::activity::Activity::Pours && view.panels.left().0);
         id
     });
     refill(cx);
@@ -1465,7 +1467,7 @@ fn a_new_pour_is_picked_and_its_suggestion_goes_with_its_fill(cx: &mut TestAppCo
         });
         view.board_mouse_up(cx);
         assert_eq!(view.pcb.picked_pour(), Some(id));
-        assert!(view.activity == crate::activity::Activity::Pours);
+        assert!(view.panels.activity() == crate::activity::Activity::Pours);
     });
     view.update(cx, |view, cx| {
         assert!(view.stitch_shown().is_none(), "from the last fill");
@@ -1632,13 +1634,15 @@ fn the_route_panel_opens_as_it_was_left(cx: &mut TestAppContext) {
     let saved = first.update(cx, |view, _| {
         assert!(view.open.routing_options, "open to begin with");
         view.open.routing_options = false;
-        view.activity = crate::activity::Activity::Route;
+        let shown = view.panels.left().0;
+        view.panels
+            .put_left_back(shown, crate::activity::Activity::Route);
         (*view.drawing_to_save()).clone()
     });
     let again = view(saved, cx);
     again.update(cx, |view, _| {
         assert!(!view.open.routing_options);
-        assert_eq!(view.activity, crate::activity::Activity::Route);
+        assert_eq!(view.panels.activity(), crate::activity::Activity::Route);
     });
 }
 
@@ -1647,12 +1651,12 @@ fn swap_all_shows_its_list_and_a_tab_change_drops_the_nudge(cx: &mut TestAppCont
     use super::connections_panel::Tab;
     let view = view(crossed(), cx);
     view.update(cx, |view, cx| {
-        assert_eq!(view.connections_tab, Tab::Open);
+        assert_eq!(view.connections_card.tab(), Tab::Open);
         view.pcb.toggle_nudge(Uuid::new_v4());
         view.show_connections_tab(Tab::Open, cx);
         assert!(view.pcb.nudge_shown().is_some(), "the same tab");
         view.start_swap_all(cx);
-        assert_eq!(view.connections_tab, Tab::Swaps);
+        assert_eq!(view.connections_card.tab(), Tab::Swaps);
         assert_eq!(view.swaps_count(cx), "…");
         assert!(view.pcb.nudge_shown().is_none());
         view.routing.stop();
@@ -1681,7 +1685,7 @@ fn dog_leg() -> Drawing {
 fn the_tidy_activity_shows_its_changes_only_while_open(cx: &mut TestAppContext) {
     let view = cx.new(|cx| SheetView::new(dog_leg(), "tidy".into(), None, cx));
     view.update(cx, |view, cx| {
-        view.palettes = Default::default();
+        view.panels.dock_all();
         view.open_activity(Activity::Layers);
         assert!(view.tidy_ghosts().is_none());
         // Opened from the bar, with nothing else asked for.
@@ -1717,15 +1721,15 @@ fn an_import_leaves_nothing_of_the_drawing_before_it(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.file.save_as_text(true);
         view.file.pretend_changed();
-        view.tool = Tool::Via { cursor: None };
+        view.hand.take_up(Tool::Via { cursor: None });
         view.push_undo();
         view.undo();
         view.push_undo();
-        assert!(!view.branches.0.is_empty());
+        assert!(view.timeline.has_branches());
         view.show_unsaved(crossed(), "imported".into(), cx);
-        assert!(view.branches.0.is_empty());
+        assert!(!view.timeline.has_branches());
         assert!(!view.file.as_text() && !view.file.changed_outside() && view.file.is_dirty());
-        assert!(view.history.undo.is_empty() && matches!(view.tool, Tool::Select));
+        assert!(view.history.undo.is_empty() && matches!(view.hand.tool(), Tool::Select));
         assert_eq!(view.display_name, "imported");
     });
 }

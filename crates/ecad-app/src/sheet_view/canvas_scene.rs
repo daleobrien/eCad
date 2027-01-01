@@ -148,7 +148,7 @@ impl SheetView {
         let board = self.board_scene(&drawing, better.as_deref(), &unfitted, cx);
         // Design Check runs as you work; its marks show while its tab is open.
         let report = self.check_report();
-        let checking = self.activity_open(Activity::Check);
+        let checking = self.panels.is_open(Activity::Check);
         let issue_marks: Vec<(Pt, bool)> = report
             .open
             .iter()
@@ -160,7 +160,7 @@ impl SheetView {
             _ => HashMap::new(),
         };
         let netlist = &derived.netlist;
-        let theme = *self.sheet_theme.colours();
+        let theme = *self.looks.sheet().colours();
         let colours = if drawing.net_colours.is_off() {
             theme
         } else {
@@ -175,7 +175,7 @@ impl SheetView {
             .get(&page_index)
             .cloned()
             .unwrap_or_default();
-        let band = match &self.drag {
+        let band = match self.schematic.drag() {
             Drag::Band {
                 origin, current, ..
             } => Some((*origin, *current)),
@@ -187,21 +187,22 @@ impl SheetView {
             .or_else(|| self.fix_ghosts().map(|ghosts| (false, ghosts)))
             .or_else(|| self.tidy_ghosts().map(|ghosts| (false, ghosts)));
         let overlay = Overlay {
-            selection: self.selection.clone(),
-            hover: self.hover,
+            selection: self.schematic.selection().clone(),
+            hover: self.schematic.hover(),
             band,
             handles,
             wire,
             wire_cursor,
-            wire_bus: self.laying(PrimitiveKind::Bus),
+            wire_bus: self.hand.tool().lays(PrimitiveKind::Bus),
             bus_tip: self
-                .hover
+                .schematic
+                .hover()
                 .and_then(|id| self.bus_tip(id).or_else(|| self.value_tip(id))),
             edit,
             issues: issue_marks,
             net: board.lit.items.clone(),
             linked,
-            pins_lit: self.pin_lit.clone(),
+            pins_lit: self.schematic.pins_lit().to_vec(),
         };
         CanvasScene {
             page_index,
@@ -231,10 +232,10 @@ impl SheetView {
     /// The control points of selected single-primitive parts.
     fn shape_handles(&self) -> Vec<Pt> {
         let mut handles = Vec::new();
-        if !self.tool.is_wire() && self.editing.is_none() {
+        if !self.hand.tool().is_wire() && !self.typing.is_on() {
             if let Some(page) = self.drawing.pages.get(self.page_index) {
                 for part in &page.parts {
-                    if self.selection.contains(&part.id) && part.items.len() == 1 {
+                    if self.schematic.selection().contains(&part.id) && part.items.len() == 1 {
                         handles.extend(part.items[0].control_points());
                     }
                 }
@@ -245,9 +246,9 @@ impl SheetView {
 
     /// The wire being drawn, and where its next corner would go.
     fn wire_shown(&self) -> (Option<Vec<Pt>>, Option<Pt>) {
-        if let Drag::PinWire { way, .. } = &self.drag {
+        if let Drag::PinWire { way, .. } = self.schematic.drag() {
             (Some(way.clone()), way.last().copied())
-        } else if let Tool::Wire { line, .. } = &self.tool {
+        } else if let Tool::Wire { line, .. } = self.hand.tool() {
             let cursor = line.cursor;
             let mut points = line.points.clone();
             if let Some(c) = cursor {
@@ -311,7 +312,7 @@ impl SheetView {
         let placed = |on: &dyn Fn(&ecad_core::BoardPlacement) -> bool| -> HashSet<Uuid> {
             placements.iter().filter(|p| on(p)).map(|p| p.id).collect()
         };
-        let linked = placed(&|p| self.selection.contains(&p.part));
+        let linked = placed(&|p| self.schematic.selection().contains(&p.part));
         let unfitted = placed(&|p| unfitted.contains(&p.part));
         let track_edit = self
             .lone_track()
@@ -355,12 +356,12 @@ impl SheetView {
             lit: lit.unwrap_or_default(),
             picked_pad: self.pcb.pad(),
             draft_preview: self.draft_preview(),
-            draft_layer: self.draft.layer,
+            draft_layer: self.ink.layer(),
             text_preview: self.board_text_preview(),
             route,
             topo,
             fills,
-            pour_look: self.pour_shade.look(updating),
+            pour_look: self.looks.pours().look(updating),
             teardrops,
             expanded,
             expanded_look: super::pours::expanded_look(updating),
@@ -371,15 +372,15 @@ impl SheetView {
             sketch: self.sketch_shown().to_vec(),
             sketch_brush: self.brush_shown(),
             pour_outline: self.pour_outline_shown(),
-            pour_cursor: self.tool.outline().and_then(|line| line.cursor),
+            pour_cursor: self.hand.tool().outline().and_then(|line| line.cursor),
             picked_keepout: self.pcb.picked_keepout(),
             stitching: self.stitch_shown().or_else(|| self.via_shown()),
         }
     }
 
     fn route_scene(&self) -> RouteScene {
-        let cursor = self.tool.route_cursor();
-        let (points, blocked, pushes) = if self.tool.is_route() {
+        let cursor = self.hand.tool().route_cursor();
+        let (points, blocked, pushes) = if self.hand.tool().is_route() {
             let (points, blocked, pushes) = self.route_preview_points();
             (Some(points), blocked, pushes)
         } else {

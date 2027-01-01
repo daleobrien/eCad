@@ -31,7 +31,7 @@ impl SheetView {
         let page = self.drawing.pages.get(self.page_index)?;
         page.parts
             .iter()
-            .filter(|p| self.selection.contains(&p.id))
+            .filter(|p| self.schematic.selection().contains(&p.id))
             .find_map(|p| p.block)
     }
 
@@ -48,7 +48,7 @@ impl SheetView {
             let parts = page
                 .parts
                 .iter()
-                .filter(|p| self.selection.contains(&p.id) && p.info.is_some())
+                .filter(|p| self.schematic.selection().contains(&p.id) && p.info.is_some())
                 .count();
             if parts == 0 {
                 return None;
@@ -233,11 +233,8 @@ impl SheetView {
                 .unwrap_or_default(),
             _ => String::new(),
         };
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target,
-            buffer: TextEdit::new(text),
-        });
+        self.schematic.end_drag();
+        self.typing.begin(target, TextEdit::new(text));
         cx.notify();
     }
 
@@ -288,7 +285,7 @@ impl SheetView {
 
     /// Make the selected parts a block (named "Block n").
     fn make_block(&mut self, cx: &mut Context<Self>) {
-        let selection = self.selection.clone();
+        let selection = self.schematic.selection().clone();
         let name = format!("Block {}", self.drawing.blocks.len() + 1);
         self.edit(|this| {
             let page = this.page_index;
@@ -304,7 +301,7 @@ impl SheetView {
             let drawing = Arc::make_mut(&mut this.drawing);
             blocks::edit_from_copy(drawing, member.block, member.copy) > 0
         });
-        self.selection.retain(|id| {
+        self.schematic.keep_selected(|id| {
             self.drawing
                 .pages
                 .iter()
@@ -332,7 +329,7 @@ impl SheetView {
             let Some((_, ids)) = placed else {
                 return false;
             };
-            this.selection = ids.into_iter().collect();
+            this.schematic.select(ids.into_iter().collect());
             true
         });
         cx.notify();
@@ -341,12 +338,13 @@ impl SheetView {
     /// Select every part of copy `member.copy`.
     fn select_block_copy(&mut self, member: BlockMember, cx: &mut Context<Self>) {
         if let Some(page) = self.drawing.pages.get(self.page_index) {
-            self.selection = page
-                .parts
-                .iter()
-                .filter(|p| p.block.is_some_and(|m| m.copy == member.copy))
-                .map(|p| p.id)
-                .collect();
+            self.schematic.select(
+                page.parts
+                    .iter()
+                    .filter(|p| p.block.is_some_and(|m| m.copy == member.copy))
+                    .map(|p| p.id)
+                    .collect(),
+            );
         }
         cx.notify();
     }
@@ -369,21 +367,22 @@ impl SheetView {
         clicks: usize,
         cx: &mut Context<Self>,
     ) {
-        self.selection = folded.parts.iter().copied().collect();
-        self.show_properties();
+        self.schematic
+            .select(folded.parts.iter().copied().collect());
+        self.panels.show_properties();
         if clicks >= 2 {
             self.edit(|this| {
                 let drawing = Arc::make_mut(&mut this.drawing);
                 blocks::set_folded(drawing, folded.block, folded.copy, false)
             });
         } else {
-            let reference = self.selection_reference(&self.selection);
-            self.drag = Drag::Move {
+            let reference = self.selection_reference(self.schematic.selection());
+            self.schematic.begin_drag(Drag::Move {
                 start: p,
                 reference,
                 applied: Pt::ORIGIN,
                 recorded: false,
-            };
+            });
         }
         cx.notify();
     }

@@ -12,6 +12,10 @@ use ecad_core::model::Port;
 
 const QUIET: u32 = palette::TEXT_QUIET;
 
+/// What connecting two interfaces last did.
+#[derive(Default)]
+pub(crate) struct InterfaceNote(Option<String>);
+
 impl SheetView {
     /// The Interfaces card for `part` (any of its units).
     pub(crate) fn interfaces_card(
@@ -146,7 +150,7 @@ impl SheetView {
                     .into(),
             ));
         }
-        if let Some(note) = &self.interface_note {
+        if let Some(note) = &self.interface_note.0 {
             card = card.child(quiet(note.clone()));
         }
         card
@@ -183,7 +187,7 @@ impl SheetView {
                 }
             }
         }
-        self.interface_note = None;
+        self.interface_note.0 = None;
     }
 
     fn add_port(&mut self, group: Uuid, port: Port, cx: &mut Context<Self>) {
@@ -228,7 +232,7 @@ impl SheetView {
                 said
             }
         };
-        self.interface_note = Some(note);
+        self.interface_note.0 = Some(note);
         cx.notify();
     }
 }

@@ -201,7 +201,7 @@ impl SheetView {
         if board {
             self.pcb.arrange_mut()
         } else {
-            &mut self.arrange
+            self.schematic.arrange_mut()
         }
     }
 
@@ -209,7 +209,7 @@ impl SheetView {
         if board {
             self.pcb.arrange()
         } else {
-            &self.arrange
+            self.schematic.arrange()
         }
     }
 
@@ -221,11 +221,9 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) {
         let shown = self.arrange_settings(board).shown(value);
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::Arrange { board, value },
-            buffer: TextEdit::new(shown),
-        });
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::Arrange { board, value }, TextEdit::new(shown));
         cx.notify();
     }
 
@@ -401,12 +399,12 @@ impl SheetView {
         self.tab_stop(target, move |this, cx| {
             this.start_arrange_edit(board, value, cx)
         });
-        let editing = self.editing.as_ref().filter(|state| state.target == target);
+        let editing = self.typing.text_of(target);
         let spot = FieldSpot::with_inset(3.0);
         let shown = edit_text(
-            editing.map(|state| &state.buffer),
+            editing,
             self.arrange_settings(board).shown(value),
-            self.caret_on,
+            self.typing.caret_on(),
             &spot,
         );
         div()
@@ -459,7 +457,7 @@ impl SheetView {
         let x_of = |x: f64| ROOM_LEFT + (x - extent.x) as f32 * scale;
         let y_of = |y: f64| ROOM_TOP + (extent.max_y() - y) as f32 * scale;
         let height = ROOM_TOP + extent.h as f32 * scale + 4.0;
-        let theme = self.layer_look.theme;
+        let theme = self.looks.copper().theme;
         let mut sketch = div()
             .relative()
             .w(px(SKETCH_W))
@@ -575,11 +573,15 @@ impl SheetView {
     /// in the details showing: the parts on the schematic, or the footprints
     /// (`board`) on the PCB.
     pub(crate) fn arrange_ghosts(&self) -> Option<(bool, Vec<Ghost>)> {
-        if !self.show_right {
+        if !self.panels.properties_shown() {
             return None;
         }
         let board = match self.focus() {
-            Focus::Schematic if self.arrange.open && self.selected_parts().len() >= 2 => false,
+            Focus::Schematic
+                if self.schematic.arrange().open && self.selected_parts().len() >= 2 =>
+            {
+                false
+            }
             Focus::Board if self.pcb.arrange().open && self.pcb.selection().len() >= 2 => true,
             _ => return None,
         };
@@ -602,7 +604,7 @@ impl SheetView {
             self.ensure_board_footprints();
         }
         let plan = self.arrange_plan(board);
-        let (width, color) = (self.ink_width, self.ink_color);
+        let (width, color) = self.ink.wire();
         self.edit(|this| {
             let mut moved = false;
             for item in plan {

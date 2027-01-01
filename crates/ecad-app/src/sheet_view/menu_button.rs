@@ -16,7 +16,7 @@ impl SheetView {
         if cfg!(target_os = "macos") {
             return None;
         }
-        let open = self.open_menu.is_some();
+        let open = self.menus.button_rows().is_some();
         let bar = || div().w(px(16.0)).h(px(1.5)).bg(rgb(palette::INK));
         let button = div()
             .id("menu-button")
@@ -40,7 +40,7 @@ impl SheetView {
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     cx.stop_propagation();
                     this.commit_edit(cx);
-                    this.open_menu = Some(vec![0]);
+                    this.menus.open_button();
                     cx.notify();
                 }),
             );
@@ -53,7 +53,7 @@ impl SheetView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let open = self.open_menu.as_ref()?;
+        let open = self.menus.button_rows()?;
         let mut columns = div()
             .flex()
             .items_start()
@@ -72,7 +72,7 @@ impl SheetView {
         // Under the columns, a clear sheet that closes them when pressed.
         let close = cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
             cx.stop_propagation();
-            this.open_menu = None;
+            this.menus.close_button();
             cx.notify();
         });
         let sheet = div()
@@ -92,12 +92,8 @@ impl SheetView {
     /// Open what's in row `row` of column `depth`, shutting what was open
     /// beside that column.
     fn open_menu_row(&mut self, depth: usize, row: usize, cx: &mut Context<Self>) {
-        if let Some(open) = &mut self.open_menu {
-            if open.get(depth) != Some(&row) {
-                open.truncate(depth);
-                open.push(row);
-                cx.notify();
-            }
+        if self.menus.open_button_row(depth, row) {
+            cx.notify();
         }
     }
 
@@ -164,7 +160,7 @@ impl SheetView {
                         // On the click, not the press, so a browser counts it
                         // as the user's and lets a file be picked.
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.open_menu = None;
+                            this.menus.close_button();
                             window.dispatch_action(action.boxed_clone(), cx);
                             cx.notify();
                         }))

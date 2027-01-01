@@ -22,7 +22,7 @@ impl SheetView {
         match ecad_core::document::save_drawing_as(&drawing, &path, self.file.as_text()) {
             Ok(mark) => {
                 self.file.saved(mark, drawing.view.clone());
-                self.now_saved();
+                self.message_bar.now_saved();
             }
             Err(error) => self.not_saved(&path, &error),
         }
@@ -58,7 +58,7 @@ impl SheetView {
                     cx.notify();
                     return;
                 }
-                let said = this.message.clone();
+                let said = this.message_bar.message().cloned();
                 let saved = bytes.and_then(|b| ecad_core::document::save_bytes(&b, &path));
                 let saved_now = saved.is_ok();
                 match saved {
@@ -71,13 +71,15 @@ impl SheetView {
                         if moved || !Arc::ptr_eq(&this.drawing, &was) {
                             this.file.mark_dirty();
                         }
-                        this.now_saved();
+                        this.message_bar.now_saved();
                     }
                     Err(error) => this.not_saved(&path, &error),
                 }
                 // Drawing again is what starts the next autosave. One that
                 // fails as before waits for something else to change.
-                if this.message != said || (saved_now && this.file.is_dirty()) {
+                if this.message_bar.message() != said.as_ref()
+                    || (saved_now && this.file.is_dirty())
+                {
                     cx.notify();
                 }
             })
@@ -118,9 +120,9 @@ impl SheetView {
                     view.file.autosave_due();
                     // A browser saves when it can: the page may be closed.
                     if cfg!(target_family = "wasm") {
-                        let said = view.message.clone();
+                        let said = view.message_bar.message().cloned();
                         view.autosave_changes(cx);
-                        if view.message != said {
+                        if view.message_bar.message() != said.as_ref() {
                             cx.notify();
                         }
                     } else if view.file.is_dirty() {
@@ -159,7 +161,7 @@ impl SheetView {
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
-                self.now_saved();
+                self.message_bar.now_saved();
                 crate::recent::add(path);
                 true
             }
@@ -239,7 +241,7 @@ impl SheetView {
             && !self.file.is_dirty()
             && self.display_name == "Untitled"
             && self.library_edit.is_none()
-            && self.editing.is_none()
+            && !self.typing.is_on()
             && self.history.undo.is_empty()
             && self.history.redo.is_empty()
     }
@@ -591,25 +593,20 @@ impl SheetView {
     /// Forget what belonged to the drawing shown before (the selection,
     /// drags, tools in hand, each sheet's view), for showing another.
     pub(crate) fn clear_for_drawing(&mut self) {
-        self.drawing_id = Uuid::new_v4();
-        self.pasted = None;
+        self.copying.another_drawing();
         self.page_index = 0;
-        self.selection.clear();
-        self.hover = None;
-        self.drag = Drag::Idle;
-        self.editing = None;
+        self.schematic.clear();
+        self.typing.drop_edit();
         self.pcb.clear_for_drawing();
-        self.net_pick = None;
-        self.tool = Tool::Select;
+        self.hand.put_down();
         self.file.drop_autosave();
         self.viewport.restore_centre = None;
-        self.view_synced = None;
-        self.page_views.clear();
+        self.page_views.forget_seen();
+        self.page_views.fit_all();
         self.viewport.before_fit = None;
         self.viewport.fitted = None;
         self.compare = None;
         self.timeline = Default::default();
-        self.branches = Default::default();
         // Routing for the drawing that was open stops.
         self.routing.clear_for_drawing();
     }

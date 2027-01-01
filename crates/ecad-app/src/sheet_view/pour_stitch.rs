@@ -7,14 +7,14 @@ use super::cards::option_row;
 use super::rules_panel::quiet;
 use super::segmented::{action_button, chooser, Choice};
 use super::*;
-use ecad_core::pour::stitch::{suggest, Stitching};
+use ecad_core::pour::stitch::{self, suggest};
 use ecad_core::Board;
 
 /// The spacings offered, millimetres.
 const PITCHES: [f64; 3] = [2.5, 5.0, 10.0];
 
 /// Stitching vias suggested for a pour.
-pub(crate) struct Suggested {
+struct Suggested {
     zone: Uuid,
     points: Vec<Pt>,
     /// The fills they were worked out from ([`SheetView::fills_made`]): once
@@ -22,12 +22,40 @@ pub(crate) struct Suggested {
     fills: usize,
 }
 
+/// The spacing stitching vias are suggested at, and the suggestion.
+pub(crate) struct Stitching {
+    /// Millimetres.
+    pitch: f64,
+    /// Not yet added.
+    suggested: Option<Suggested>,
+}
+
+impl Stitching {
+    pub(crate) fn new() -> Self {
+        Self {
+            pitch: 5.0,
+            suggested: None,
+        }
+    }
+
+    pub(super) fn pitch(&self) -> f64 {
+        self.pitch
+    }
+
+    /// The spacing a drawing was saved with, if it says.
+    pub(super) fn pitch_as_saved(&mut self, pitch: f64) {
+        if pitch > 0.0 {
+            self.pitch = pitch;
+        }
+    }
+}
+
 impl SheetView {
     /// The suggestion for pour `zone`, while it holds.
     fn suggested(&self, zone: Uuid) -> Option<&Suggested> {
         let fills = self.fills_made();
         let holds = |s: &&Suggested| s.zone == zone && s.fills == fills && !self.pours_updating();
-        self.stitch_preview.as_ref().filter(holds)
+        self.stitching.suggested.as_ref().filter(holds)
     }
 
     /// How far apart stitching vias are suggested, for the picked pour's
@@ -43,10 +71,10 @@ impl SheetView {
                         .tip("How far apart stitching vias are suggested")
                 })
                 .collect(),
-            (self.stitch_pitch * 10.0) as i64,
+            (self.stitching.pitch * 10.0) as i64,
             |this, tenths, cx| {
-                this.stitch_pitch = tenths as f64 / 10.0;
-                this.stitch_preview = None;
+                this.stitching.pitch = tenths as f64 / 10.0;
+                this.stitching.suggested = None;
                 cx.notify();
             },
         );
@@ -87,7 +115,7 @@ impl SheetView {
                     "Clear",
                     false,
                     |this, cx| {
-                        this.stitch_preview = None;
+                        this.stitching.suggested = None;
                         cx.notify();
                     },
                 )),
@@ -118,8 +146,8 @@ impl SheetView {
                 pads.chain(copper.vias.iter().map(|via| via.at))
             })
             .collect();
-        let plan = Stitching {
-            pitch: self.stitch_pitch,
+        let plan = stitch::Stitching {
+            pitch: self.stitching.pitch,
             diameter,
             inset: edge + diameter / 2.0 + 0.2,
         };
@@ -132,7 +160,7 @@ impl SheetView {
                 .and_then(|z| copper.zone_nets.get(z).copied().flatten());
             points.retain(|&at| !copper.bars_via(net, at, diameter / 2.0));
         }
-        self.stitch_preview = Some(Suggested {
+        self.stitching.suggested = Some(Suggested {
             zone,
             points,
             fills: self.fills_made(),
@@ -144,7 +172,7 @@ impl SheetView {
 
     /// Put in the suggested vias, as one undo.
     fn add_stitching(&mut self, cx: &mut Context<Self>) {
-        let Some(Suggested { zone, points, .. }) = self.stitch_preview.take() else {
+        let Some(Suggested { zone, points, .. }) = self.stitching.suggested.take() else {
             return;
         };
         if points.is_empty() {

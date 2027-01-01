@@ -7,121 +7,16 @@
 
 use super::activity_bar::badge_dot;
 use super::*;
-use crate::activity::{Activity, ALL};
+use crate::activity::Activity;
 use crate::palettes::{self, Place};
-use crate::workspace;
 
 /// The resize corner's size.
 const GRIP: f32 = 14.0;
-/// A parked tab's height, and the gap around the row.
-const TAB_H: f32 = 22.0;
-const TAB_GAP: f32 = 6.0;
 
 impl SheetView {
-    /// Whether the left panel is showing: put out, with a docked activity.
-    pub(crate) fn left_shown(&self) -> bool {
-        self.show_left && self.palettes.is_docked(self.activity)
-    }
-
-    /// Whether activity `a` is open: in the left panel, or floating.
-    pub(crate) fn activity_open(&self, a: Activity) -> bool {
-        (self.left_shown() && self.activity == a) || self.palettes.is_floating(a)
-    }
-
-    /// Put the left panel out or away. Put out while its activity floats,
-    /// it shows the first docked one instead.
-    pub(crate) fn toggle_left(&mut self) {
-        if self.left_shown() {
-            self.show_left = false;
-        } else {
-            if !self.palettes.is_docked(self.activity) {
-                if let Some(&a) = ALL.iter().find(|&&a| self.palettes.is_docked(a)) {
-                    self.activity = a;
-                }
-            }
-            self.show_left = true;
-        }
-    }
-
-    /// Whether a window point is over a floating palette or a parked tab.
-    pub(crate) fn over_palette(&self, x: f32, y: f32) -> bool {
-        self.palettes.hit(x, y).is_some()
-            || self
-                .parked_tab_rects()
-                .iter()
-                .any(|(_, r)| r.contains(x, y))
-    }
-
-    /// The layout follows the focus: when it changes, the old focus's
-    /// layout is kept and the new one's read (if it has one; else the
-    /// palettes that don't suit park). Docked activities don't park: the
-    /// left panel's stays as it is. The first call reads the starting
-    /// focus's layout.
-    pub(crate) fn sync_workspace(&mut self) {
-        let focus = self.focus();
-        if self.workspace_focus == Some(focus) {
-            return;
-        }
-        match self.workspace_focus {
-            // A focus change: keep the side being left, then bring in what
-            // belongs only to the new side from its layout last time.
-            Some(old) => {
-                workspace::save(old, &self.palettes);
-                if let Some(layout) = workspace::load(focus) {
-                    self.palettes = self.palettes.entering(&layout, old, focus);
-                }
-            }
-            // Starting up: the starting focus's layout, as it was left.
-            None => {
-                if let Some(layout) = workspace::load(focus) {
-                    self.palettes = layout;
-                }
-            }
-        }
-        self.palettes.apply_focus(focus);
-        self.workspace_focus = Some(focus);
-        self.workspace_kept = self.palettes.clone();
-        workspace::save(focus, &self.palettes);
-    }
-
-    /// Keep the layout when it has changed, but not while a palette is
-    /// being dragged: it is written once, when the drag ends.
-    pub(crate) fn keep_workspace(&mut self) {
-        let Some(focus) = self.workspace_focus else {
-            return;
-        };
-        if self.palette_drag.is_none() && self.palettes != self.workspace_kept {
-            workspace::save(focus, &self.palettes);
-            self.workspace_kept = self.palettes.clone();
-        }
-    }
-
-    /// Where each parked palette's tab is: a row along the canvas's top
-    /// edge, after the activity bar and the left panel.
-    fn parked_tab_rects(&self) -> Vec<(Activity, palettes::Rect)> {
-        let mut x = ACTIVITY_BAR_WIDTH
-            + if self.left_shown() {
-                LEFT_PANEL_WIDTH
-            } else {
-                0.0
-            };
-        x += TAB_GAP;
-        self.palettes
-            .parked()
-            .into_iter()
-            .map(|a| {
-                // Room for the name and a count.
-                let w = a.name().chars().count() as f32 * 7.0 + 32.0;
-                let rect = palettes::Rect::new(x, TOOLBAR_HEIGHT + TAB_GAP, w, TAB_H);
-                x += w + TAB_GAP;
-                (a, rect)
-            })
-            .collect()
-    }
-
     /// The row of parked tabs: clicking one shows its palette for now.
     fn parked_tabs(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let tabs = self.parked_tab_rects();
+        let tabs = self.panels.parked_tabs();
         if tabs.is_empty() {
             return Vec::new();
         }
@@ -164,7 +59,7 @@ impl SheetView {
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                             cx.stop_propagation();
-                            this.palettes.unpark(a);
+                            this.panels.unpark(a);
                             cx.notify();
                         }),
                     )
@@ -203,7 +98,7 @@ impl SheetView {
             self.viewport.width,
             (self.viewport.height - top - BOTTOM_CHROME).max(palettes::HEADER_H),
         );
-        self.palettes.clamp(window);
+        self.panels.clamp(window);
     }
 
     /// `[↑]` in the left panel's title row: float its activity where the
@@ -212,8 +107,7 @@ impl SheetView {
     fn tear_off_docked(&mut self, cx: &mut Context<Self>) {
         let bar = palettes::Rect::new(0.0, TOOLBAR_HEIGHT + 6.0, ACTIVITY_BAR_WIDTH, 0.0);
         self.hold_view();
-        self.palettes.tear_off(self.activity, bar);
-        self.show_left = false;
+        self.panels.float_left(bar);
         cx.notify();
     }
 
@@ -229,9 +123,7 @@ impl SheetView {
     /// Back into the left panel, shown there.
     fn dock_palette(&mut self, a: Activity) {
         self.hold_view();
-        self.palettes.dock(a);
-        self.activity = a;
-        self.show_left = true;
+        self.panels.dock(a);
     }
 
     /// The left panel's title row: `:: NAME [–][↑]`. Dragging it out past
@@ -241,7 +133,7 @@ impl SheetView {
             MouseButton::Left,
             cx.listener(|this, _ev: &MouseDownEvent, _window, cx| {
                 cx.stop_propagation();
-                this.show_left = false;
+                this.panels.hide_left();
                 cx.notify();
             }),
         );
@@ -259,7 +151,7 @@ impl SheetView {
                 cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
                     let (x, y) = window_xy(ev.position);
                     let grab = (x - ACTIVITY_BAR_WIDTH, y - TOOLBAR_HEIGHT);
-                    this.palette_drag = Some(PaletteDrag::TearOff { activity: a, grab });
+                    this.panels.grab_title(a, grab);
                     cx.notify();
                 }),
             )
@@ -274,10 +166,10 @@ impl SheetView {
         for tab in self.parked_tabs(cx) {
             layer = layer.child(tab);
         }
-        for (a, place) in self.palettes.back_to_front() {
+        for (a, place) in self.panels.palettes().back_to_front() {
             layer = layer.child(self.palette(a, place, cx));
         }
-        if let Some(drag) = self.palette_drag {
+        if let Some(drag) = self.panels.drag() {
             let cursor = match drag {
                 PaletteDrag::Resize { .. } => CursorStyle::ResizeUpLeftDownRight,
                 _ => CursorStyle::ClosedHand,
@@ -312,40 +204,21 @@ impl SheetView {
         layer.into_any_element()
     }
 
-    fn palette_drag_move(&mut self, (x, y): (f32, f32), cx: &mut Context<Self>) {
-        let Some(drag) = self.palette_drag else {
+    fn palette_drag_move(&mut self, point: (f32, f32), cx: &mut Context<Self>) {
+        if self.panels.drag().is_none() {
             return;
-        };
-        match drag {
-            PaletteDrag::TearOff { activity, grab } => {
-                if x > ACTIVITY_BAR_WIDTH + LEFT_PANEL_WIDTH {
-                    self.hold_view();
-                    self.palettes.float_at(activity, (x - grab.0, y - grab.1));
-                    self.show_left = false;
-                    self.palette_drag = Some(PaletteDrag::Move { activity, grab });
-                }
-            }
-            PaletteDrag::Move { activity, grab } => {
-                self.palettes.move_to(activity, (x - grab.0, y - grab.1));
-            }
-            PaletteDrag::Resize {
-                activity,
-                start,
-                size,
-            } => {
-                let size = (size.0 + x - start.0, size.1 + y - start.1);
-                self.palettes.resize(activity, size);
-            }
         }
+        if self.panels.tears_off_at(point.0) {
+            self.hold_view();
+        }
+        self.panels.drag_to(point);
         cx.notify();
     }
 
     fn palette_drag_end(&mut self, point: (f32, f32), cx: &mut Context<Self>) {
-        if let Some(PaletteDrag::Move { activity, .. }) = self.palette_drag.take() {
-            let area = self.dock_area();
-            if self.palettes.drop_at(activity, point, area) {
-                self.dock_palette(activity);
-            }
+        let area = self.dock_area();
+        if let Some(activity) = self.panels.drop_palette(point, area) {
+            self.dock_palette(activity);
         }
         cx.notify();
     }
@@ -365,8 +238,7 @@ impl SheetView {
             MouseButton::Left,
             cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                 cx.stop_propagation();
-                this.palettes.roll(a);
-                this.palettes.raise(a);
+                this.panels.roll(a);
                 cx.notify();
             }),
         );
@@ -383,7 +255,7 @@ impl SheetView {
             MouseButton::Left,
             cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                 cx.stop_propagation();
-                this.palettes.close(a);
+                this.panels.close(a);
                 cx.notify();
             }),
         );
@@ -395,11 +267,7 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
                     let (x, y) = window_xy(ev.position);
-                    this.palettes.raise(a);
-                    this.palette_drag = Some(PaletteDrag::Move {
-                        activity: a,
-                        grab: (x - rect.x, y - rect.y),
-                    });
+                    this.panels.grab_palette(a, (x - rect.x, y - rect.y));
                     cx.notify();
                 }),
             )
@@ -429,9 +297,8 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     // As a click on the canvas would, put popups away.
-                    this.toolbar_popup = None;
-                    this.page_menu = None;
-                    this.palettes.raise(a);
+                    this.menus.put_away();
+                    this.panels.raise(a);
                     cx.notify();
                 }),
             )
@@ -489,12 +356,7 @@ impl SheetView {
                     MouseButton::Left,
                     cx.listener(move |this, ev: &MouseDownEvent, _window, cx| {
                         cx.stop_propagation();
-                        this.palettes.raise(a);
-                        this.palette_drag = Some(PaletteDrag::Resize {
-                            activity: a,
-                            start: window_xy(ev.position),
-                            size,
-                        });
+                        this.panels.grab_corner(a, window_xy(ev.position), size);
                         cx.notify();
                     }),
                 );
@@ -505,7 +367,7 @@ impl SheetView {
 
     /// Whether a drag on the canvas (sheet or board) is under way.
     fn canvas_dragging(&self) -> bool {
-        !matches!(self.drag, Drag::Idle) || self.pcb.is_dragging()
+        self.schematic.is_dragging() || self.pcb.is_dragging()
     }
 }
 

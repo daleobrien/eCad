@@ -75,19 +75,13 @@ impl SheetView {
     fn sheet_tab(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let active = index == self.page_index;
         let name = self.drawing.pages[index].name.clone();
-        let renaming = match &self.editing {
-            Some(EditState {
-                target: EditTarget::PageName(i),
-                buffer,
-            }) if *i == index => Some(buffer.clone()),
-            _ => None,
-        };
+        let renaming = self.typing.text_of(EditTarget::PageName(index));
         let is_renaming = renaming.is_some();
         let spot = FieldSpot::with_inset(0.0);
         // The name, with a tracker so a click in it can place the caret.
         let label = div()
             .relative()
-            .child(edit_text(renaming.as_ref(), name, self.caret_on, &spot))
+            .child(edit_text(renaming, name, self.typing.caret_on(), &spot))
             .child(spot.tracker());
         // One copy for the click handler, one for the drag handler.
         let click_spot = spot.clone();
@@ -112,7 +106,7 @@ impl SheetView {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    this.page_menu = None;
+                    this.menus.close_page();
                     if is_renaming {
                         // Clicks in the name being typed move the caret
                         // (shift-click selects, double-click a word).
@@ -143,7 +137,7 @@ impl SheetView {
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     this.commit_edit(cx);
                     this.set_page(index, cx);
-                    this.page_menu = Some(index);
+                    this.menus.open_page(index);
                     cx.notify();
                 }),
             );
@@ -159,7 +153,7 @@ impl SheetView {
             tab.text_color(rgb(TAB_INK))
                 .hover(|style| style.bg(rgb(HOVER_BG)))
         };
-        if self.page_menu == Some(index) {
+        if self.menus.shows_page(index) {
             tab = tab.child(self.tab_menu(index, cx));
         }
         tab.into_any_element()
@@ -205,7 +199,7 @@ impl SheetView {
                 row = row.hover(|style| style.bg(rgb(MENU_HOVER))).on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                        this.page_menu = None;
+                        this.menus.close_page();
                         this.tab_action(index, action, cx);
                     }),
                 );
@@ -234,7 +228,7 @@ impl SheetView {
         self.push_undo();
         self.remember_page_view();
         let index = Arc::make_mut(&mut self.drawing).insert_page(after);
-        self.page_views.insert(index, PageView::default());
+        self.page_views.added(index);
         self.open_page(index, cx);
     }
 
@@ -244,7 +238,7 @@ impl SheetView {
         if !self.edit(|this| Arc::make_mut(&mut this.drawing).remove_page(index)) {
             return;
         }
-        self.page_views.remove(index);
+        self.page_views.removed(index);
         let shown = self.page_index.min(self.drawing.pages.len() - 1);
         self.open_page(shown, cx);
     }
@@ -255,8 +249,7 @@ impl SheetView {
         if !self.edit(|this| Arc::make_mut(&mut this.drawing).move_page(from, to)) {
             return;
         }
-        let view = self.page_views.remove(from);
-        self.page_views.insert(to, view);
+        self.page_views.moved(from, to);
         self.open_page(to, cx);
     }
 
@@ -267,7 +260,7 @@ impl SheetView {
         if !self.edit(|this| Arc::make_mut(&mut this.drawing).move_board_to(index)) {
             return;
         }
-        self.page_views[index] = PageView::default();
+        self.page_views.fit(index);
         self.open_page(index, cx);
     }
 
@@ -280,14 +273,11 @@ impl SheetView {
         if index != self.page_index {
             self.set_page(index, cx);
         }
-        self.drag = Drag::Idle;
+        self.schematic.end_drag();
         // As in a spreadsheet, renaming starts with the whole name selected.
         let mut buffer = TextEdit::new(name);
         buffer.select_all();
-        self.editing = Some(EditState {
-            target: EditTarget::PageName(index),
-            buffer,
-        });
+        self.typing.begin(EditTarget::PageName(index), buffer);
         cx.notify();
     }
 }

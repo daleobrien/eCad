@@ -124,7 +124,7 @@ the cost of a crate.
 
 ### F3: `SheetView`
 
-`sheet_view/state/` has `file`, `pcb` and `routing`. Carry on that way;
+`sheet_view/state/` had `file`, `pcb` and `routing`. Carry on that way;
 don't make separate GPUI entities, as nearly every card reads the drawing and
 selection, and they'd have to keep each other up to date.
 
@@ -133,13 +133,14 @@ selection, and they'd have to keep each other up to date.
   methods for what's done to it: what starts, stops and puts away a run, what
   puts down a selection, a drag from start to end, a file saved or opened.
 - [x] Methods that only touch one of those three move to it.
-- [ ] Group the loose fields (most of its 91) by what uses them: **chrome** (panels,
-  palettes, toolbars, menus and their holds), **cards** (notes, scrolls and
-  previews one card uses), **ink and tool**, **schematic** (selection, hover,
-  drag, wiring that follows). `drawing`, `history`, `viewport` and `focus`
-  stay at the top.
-- [ ] Give each of those a file, private fields and methods in the same way.
-- [ ] Methods that only read one of those move to it. One that needs the whole
+- [x] Group the loose fields (most of its 91) by what uses them: **schematic**
+  (selection, hover, drag, wiring that follows), **typing**, **ink**, **hand**
+  (the tool, and Pan), **panels** (with the palettes), **menus**, **looks**,
+  **page views** and **previews**. "Chrome" and "cards" had nothing in common
+  within them, so what one card alone uses is a small struct in that card's
+  file. `drawing`, `history`, `viewport` and `focus` stay at the top.
+- [x] Give each of those a file, private fields and methods in the same way.
+- [x] Methods that only read one of those move to it. One that needs the whole
   view stays on `SheetView`; there's no target for how many.
 
 ### F4: long functions

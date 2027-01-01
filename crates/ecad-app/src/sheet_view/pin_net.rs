@@ -38,11 +38,9 @@ impl SheetView {
     pub(crate) fn start_pin_net(&mut self, part: Uuid, item: usize, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         let name = self.pin_net_name(part, item).unwrap_or_default();
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::PinNet { part, item },
-            buffer: TextEdit::new(name),
-        });
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::PinNet { part, item }, TextEdit::new(name));
         cx.notify();
     }
 
@@ -77,7 +75,7 @@ impl SheetView {
 
     /// The box over a pin's end while its net name is typed there.
     pub(crate) fn pin_net_overlay(&self, part: Uuid, item: usize) -> Option<EditOverlay> {
-        let state = self.editing.as_ref()?;
+        let state = self.typing.edit()?;
         let pin = self
             .drawing
             .pages
@@ -98,7 +96,7 @@ impl SheetView {
             text: state.buffer.text().to_string(),
             caret: state.buffer.caret(),
             selection: state.buffer.selection(),
-            caret_on: self.caret_on,
+            caret_on: self.typing.caret_on(),
             size_px: 12.0,
             boxed: true,
         })
@@ -108,7 +106,7 @@ impl SheetView {
     /// sheet.
     pub(crate) fn pin_net_suggestions(&self, cx: &mut Context<Self>) -> AnyElement {
         let none = || div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
-        let Some(state) = self.editing.as_ref() else {
+        let Some(state) = self.typing.edit() else {
             return none();
         };
         let EditTarget::PinNet { part, item } = state.target else {
@@ -160,8 +158,8 @@ impl SheetView {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
-                            if let Some(state) = this.editing.as_mut() {
-                                state.buffer = TextEdit::new(picked.clone());
+                            if let Some(text) = this.typing.text_mut() {
+                                *text = TextEdit::new(picked.clone());
                             }
                             this.commit_edit(cx);
                         }),

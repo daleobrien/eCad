@@ -27,8 +27,8 @@ fn shape_choices() -> Vec<Choice<TextShape>> {
 impl SheetView {
     /// Pick up the text tool, or put it away if it's in hand.
     pub(crate) fn toggle_board_text_tool(&mut self, cx: &mut Context<Self>) {
-        if self.tool.is_board_text() {
-            self.tool = Tool::Select;
+        if self.hand.tool().is_board_text() {
+            self.hand.put_down();
         } else {
             self.take_board_text_tool(cx);
         }
@@ -36,21 +36,12 @@ impl SheetView {
     }
 
     pub(crate) fn take_board_text_tool(&mut self, cx: &mut Context<Self>) {
-        if self.tool.is_route() {
+        if self.hand.tool().is_route() {
             self.toggle_routing(cx);
         }
-        self.take_up(Tool::BoardText { cursor: None });
+        self.hand.take_up(Tool::BoardText { cursor: None });
         // Where it goes shows in the PCB's details.
-        self.show_properties();
-    }
-
-    /// The text a click at `at` drops.
-    fn new_board_text(&self, at: Pt) -> BoardText {
-        let mut text = BoardText::new(NEW_WORDS, at);
-        text.layer = self.draft.layer;
-        text.back = self.draft.back;
-        text.set_straight(self.text_shape.is_straight());
-        text
+        self.panels.show_properties();
     }
 
     /// Follow the pointer with the text to drop.
@@ -58,18 +49,15 @@ impl SheetView {
         let to = self
             .board_point(sheet)
             .map(|bp| bp.snapped(draft_pitch(alt)));
-        if let Tool::BoardText { cursor } = &mut self.tool {
-            if *cursor != to {
-                *cursor = to;
-                cx.notify();
-            }
+        if self.hand.board_text_at(to) {
+            cx.notify();
         }
     }
 
     /// The text following the pointer.
     pub(crate) fn board_text_preview(&self) -> Option<BoardText> {
-        match self.tool {
-            Tool::BoardText { cursor } => Some(self.new_board_text(cursor?)),
+        match self.hand.tool() {
+            Tool::BoardText { cursor } => Some(self.ink.board_text(NEW_WORDS, (*cursor)?)),
             _ => None,
         }
     }
@@ -88,19 +76,19 @@ impl SheetView {
     }
 
     fn place_board_text(&mut self, at: Pt, cx: &mut Context<Self>) {
-        let text = self.new_board_text(at);
+        let text = self.ink.board_text(NEW_WORDS, at);
         let id = text.id;
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.texts.push(text);
         }
-        self.tool = Tool::Select;
+        self.hand.put_down();
         self.pcb.select_only(id);
-        self.show_properties();
+        self.panels.show_properties();
         self.start_board_text_edit(id, BoardTextField::Words, cx);
         // Typing replaces the words it starts with.
-        if let Some(edit) = &mut self.editing {
-            edit.buffer.select_all();
+        if let Some(text) = self.typing.text_mut() {
+            text.select_all();
         }
     }
 
@@ -165,7 +153,7 @@ impl SheetView {
 
     /// Where the tool in hand's text goes, and its shape.
     pub(crate) fn board_text_tool_details(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if !self.tool.is_board_text() {
+        if !self.hand.tool().is_board_text() {
             return None;
         }
         let (content, open) = self.details_card("board-text-tool-card", "New text", None, None, cx);
@@ -176,10 +164,9 @@ impl SheetView {
             cx,
             "new-text-shape",
             shape_choices(),
-            self.text_shape,
+            self.ink.text_shape(),
             |this, shape, cx| {
-                this.text_shape = shape;
-                shape.remember();
+                this.ink.write_in(shape);
                 cx.notify();
             },
         );
@@ -300,12 +287,10 @@ impl SheetView {
             return;
         };
         let value = field.value(text);
-        self.drag = Drag::Idle;
+        self.schematic.end_drag();
         self.pcb.end_drag();
-        self.editing = Some(EditState {
-            target: EditTarget::BoardText { id, field },
-            buffer: TextEdit::new(value),
-        });
+        self.typing
+            .begin(EditTarget::BoardText { id, field }, TextEdit::new(value));
         cx.notify();
     }
 }
@@ -339,15 +324,14 @@ mod tests {
     fn text_is_dropped_typed_moved_turned_and_undone(cx: &mut TestAppContext) {
         let view = view(cx);
         view.update(cx, |view, cx| {
-            view.text_shape = TextShape::Straight;
-            view.draft.back = true;
+            view.ink.write_in(TextShape::Straight);
+            view.ink.draw_on_face(true);
             view.perform(ToolbarItem::BoardText, cx);
-            assert!(view.tool.is_board_text());
+            assert!(view.hand.tool().is_board_text());
             view.place_board_text(Pt::new(10.0, 10.0), cx);
             // Its words are ready to type, and the tool is put away.
-            assert_eq!(view.tool, Tool::Select);
-            let editing = view.editing.as_mut().unwrap();
-            editing.buffer.insert("Hello");
+            assert_eq!(*view.hand.tool(), Tool::Select);
+            view.typing.text_mut().unwrap().insert("Hello");
             view.commit_edit(cx);
             let text = &texts(view)[0];
             assert_eq!((text.text.as_str(), text.back), ("Hello", true));
@@ -383,9 +367,9 @@ mod tests {
         view.update(cx, |view, cx| {
             for shape in TextShape::ALL {
                 view.open_text_menu(cx);
-                assert_eq!(view.tool, Tool::Select);
+                assert_eq!(*view.hand.tool(), Tool::Select);
                 view.choose_text_shape(shape, cx);
-                assert!(view.tool.is_board_text());
+                assert!(view.hand.tool().is_board_text());
                 view.place_board_text(Pt::new(5.0, 5.0), cx);
                 let text = texts(view).last().unwrap();
                 assert_eq!(text.is_straight(), shape.is_straight());

@@ -158,11 +158,9 @@ impl SheetView {
         )
         .filter(|_| field == PlacementField::Rotation)
         .unwrap_or_default();
-        self.drag = Drag::Idle;
-        self.editing = Some(EditState {
-            target: EditTarget::PlacementsField(field),
-            buffer: TextEdit::new(value),
-        });
+        self.schematic.end_drag();
+        self.typing
+            .begin(EditTarget::PlacementsField(field), TextEdit::new(value));
         cx.notify();
     }
 
@@ -283,7 +281,7 @@ impl SheetView {
     /// typed into to set it for all.
     fn placements_rotation(&self, value: Option<String>, cx: &mut Context<Self>) -> Stateful<Div> {
         let target = EditTarget::PlacementsField(PlacementField::Rotation);
-        let typing = self.editing.as_ref().is_some_and(|e| e.target == target);
+        let typing = self.typing.text_of(target).is_some();
         let mixed = value.is_none() && !typing;
         self.edit_box(
             "placements-turn",

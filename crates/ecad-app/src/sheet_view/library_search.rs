@@ -147,7 +147,7 @@ impl SheetView {
     /// Open the search box (showing the library if it's hidden) and type into
     /// it, or close it if it's open.
     pub(crate) fn toggle_library_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.library.search.is_some() && self.activity_open(Activity::Library) {
+        if self.library.search.is_some() && self.panels.is_open(Activity::Library) {
             self.library.search = None;
         } else {
             self.open_activity(Activity::Library);
@@ -185,7 +185,7 @@ impl SheetView {
                 }
             }
         }
-        self.caret_on = true;
+        self.typing.show_caret();
         self.update_caret_blink(cx);
         cx.notify();
     }
@@ -237,7 +237,7 @@ impl SheetView {
         let shown = edit_text(
             search.focused.then_some(&search.edit),
             search.edit.text().to_string(),
-            self.caret_on,
+            self.typing.caret_on(),
             &spot,
         );
         let field = div()
@@ -265,7 +265,7 @@ impl SheetView {
                         }
                     }
                     window.focus(&this.focus, cx);
-                    this.caret_on = true;
+                    this.typing.show_caret();
                     this.update_caret_blink(cx);
                     cx.notify();
                 }),

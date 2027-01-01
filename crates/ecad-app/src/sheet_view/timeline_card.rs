@@ -4,7 +4,7 @@
 //! Latest) to see the design as it was then, the step's change described
 //! underneath. Editing from an earlier step branches off: the later steps
 //! aren't lost but kept as a **branch** to return to (the last few, see
-//! [`Branches`]). Saved versions (the commits that changed the file) are
+//! [`Timeline`]). Saved versions (the commits that changed the file) are
 //! listed too, and **Open** brings one in as a step, to carry on from.
 
 use std::cell::RefCell;
@@ -36,22 +36,6 @@ pub(crate) struct Branch {
     pub(crate) when: Instant,
 }
 
-/// The branches kept, newest first.
-#[derive(Default)]
-pub(crate) struct Branches(pub(crate) Vec<Branch>);
-
-impl Branches {
-    /// Keep a branch, dropping the oldest past the limit.
-    pub(crate) fn keep(&mut self, branch: Branch) {
-        self.0.insert(0, branch);
-        self.0.truncate(BRANCHES);
-    }
-
-    pub(crate) fn take(&mut self, index: usize) -> Option<Branch> {
-        (index < self.0.len()).then(|| self.0.remove(index))
-    }
-}
-
 /// What a step changed, for the drawing it was told for.
 type Told = Option<(Weak<Drawing>, Rc<Vec<String>>)>;
 
@@ -62,6 +46,36 @@ pub(crate) struct Timeline {
     versions: Option<(Option<PathBuf>, Vec<Version>)>,
     /// What the step shown changed, for the drawing it was worked out on.
     told: RefCell<Told>,
+    /// The branches kept, newest first.
+    branches: Vec<Branch>,
+}
+
+impl Timeline {
+    /// Keep a branch, dropping the oldest past the limit.
+    pub(crate) fn keep_branch(&mut self, branch: Branch) {
+        self.branches.insert(0, branch);
+        self.branches.truncate(BRANCHES);
+    }
+
+    fn take_branch(&mut self, index: usize) -> Option<Branch> {
+        (index < self.branches.len()).then(|| self.branches.remove(index))
+    }
+
+    /// List the saved versions afresh next time the card is drawn: there
+    /// may have been a commit since.
+    pub(super) fn forget_versions(&mut self) {
+        self.versions = None;
+    }
+
+    /// The saved versions listed.
+    fn versions(&self) -> &[Version] {
+        self.versions.as_ref().map_or(&[], |(_, v)| v)
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_branches(&self) -> bool {
+        !self.branches.is_empty()
+    }
 }
 
 /// "just now", "4 min ago", "2 h ago".
@@ -80,12 +94,6 @@ impl SheetView {
         cx.notify();
     }
 
-    /// List the saved versions afresh next time the card is drawn: there
-    /// may have been a commit since.
-    pub(crate) fn forget_versions(&mut self) {
-        self.timeline.versions = None;
-    }
-
     /// List the file's saved versions, unless they already are. Asks git,
     /// so not on every draw.
     pub(crate) fn list_versions(&mut self) {
@@ -99,11 +107,6 @@ impl SheetView {
             .map(|p| diff::versions(p, VERSIONS))
             .unwrap_or_default();
         self.timeline.versions = Some((self.file.path().map(Path::to_path_buf), versions));
-    }
-
-    /// The saved versions listed.
-    fn versions(&self) -> &[Version] {
-        self.timeline.versions.as_ref().map_or(&[], |(_, v)| v)
     }
 
     /// The step shown (0 the oldest kept) and how many there are.
@@ -127,7 +130,7 @@ impl SheetView {
 
     /// Return to branch `index`: its last step becomes the next step here.
     fn return_to_branch(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(branch) = self.branches.take(index) else {
+        let Some(branch) = self.timeline.take_branch(index) else {
             return;
         };
         self.push_undo();
@@ -140,7 +143,7 @@ impl SheetView {
     fn open_version_as_step(&mut self, index: usize, cx: &mut Context<Self>) {
         let (Some(path), Some(version)) = (
             self.file.path().map(Path::to_path_buf),
-            self.versions().get(index).cloned(),
+            self.timeline.versions().get(index).cloned(),
         ) else {
             return;
         };
@@ -166,7 +169,7 @@ impl SheetView {
             let same = made_from
                 .upgrade()
                 .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing));
-            let dragging = !matches!(self.drag, Drag::Idle) || self.pcb.is_dragging();
+            let dragging = self.schematic.is_dragging() || self.pcb.is_dragging();
             if same || dragging {
                 return said.clone();
             }
@@ -299,7 +302,7 @@ impl SheetView {
         } else {
             out = self.scrubber(out, at, count, cx);
         }
-        if !self.branches.0.is_empty() {
+        if !self.timeline.branches.is_empty() {
             out = out.child(
                 div()
                     .pt(px(4.0))
@@ -307,7 +310,7 @@ impl SheetView {
                     .text_color(rgb(palette::TEXT_QUIET))
                     .child("Branches"),
             );
-            for (i, branch) in self.branches.0.iter().enumerate() {
+            for (i, branch) in self.timeline.branches.iter().enumerate() {
                 let steps = match branch.steps {
                     1 => "1 step".to_string(),
                     n => format!("{n} steps"),
@@ -337,7 +340,7 @@ impl SheetView {
                 );
             }
         }
-        let versions = self.versions();
+        let versions = self.timeline.versions();
         if !versions.is_empty() {
             out = out.child(
                 div()
@@ -381,7 +384,7 @@ impl SheetView {
 #[cfg(test)]
 mod tests {
     // Not a glob: gpui's own `test` attribute would stand in for std's.
-    use super::{Branch, Branches, BRANCHES};
+    use super::{Branch, Timeline, BRANCHES};
     use ecad_core::Drawing;
     use std::sync::Arc;
     use web_time::Instant;
@@ -397,14 +400,14 @@ mod tests {
 
     #[test]
     fn branches_keep_the_newest_few() {
-        let mut b = Branches::default();
+        let mut b = Timeline::default();
         for from in 0..BRANCHES + 2 {
-            b.keep(branch(from));
+            b.keep_branch(branch(from));
         }
-        let froms: Vec<usize> = b.0.iter().map(|x| x.from).collect();
+        let froms: Vec<usize> = b.branches.iter().map(|x| x.from).collect();
         assert_eq!(froms, [6, 5, 4, 3, 2]);
-        assert_eq!(b.take(1).map(|x| x.from), Some(5));
-        assert!(b.take(9).is_none());
-        assert_eq!(b.0.len(), BRANCHES - 1);
+        assert_eq!(b.take_branch(1).map(|x| x.from), Some(5));
+        assert!(b.take_branch(9).is_none());
+        assert_eq!(b.branches.len(), BRANCHES - 1);
     }
 }

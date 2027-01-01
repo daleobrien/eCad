@@ -40,7 +40,7 @@ impl SheetView {
     /// Tab (or Shift-Tab, `back`) while a card's field is being edited:
     /// keep what was typed and start on the next field. Whether it did.
     pub(super) fn tab_to_field(&mut self, back: bool, cx: &mut Context<Self>) -> bool {
-        let Some(current) = self.editing.as_ref().map(|e| e.target) else {
+        let Some(current) = self.typing.edit().map(|e| e.target) else {
             return false;
         };
         let (next, start) = {
@@ -53,10 +53,10 @@ impl SheetView {
         };
         self.commit_edit(cx);
         start(self, cx);
-        if let Some(edit) = self.editing.as_mut().filter(|e| e.target == next) {
-            edit.buffer.select_all();
+        if let Some(text) = self.typing.text_of_mut(next) {
+            text.select_all();
         }
-        self.caret_on = true;
+        self.typing.show_caret();
         cx.notify();
         true
     }

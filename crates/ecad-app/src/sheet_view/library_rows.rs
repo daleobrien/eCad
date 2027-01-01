@@ -296,7 +296,7 @@ impl SheetView {
         library_row(("library-footprint", index), depth)
             .child(footprint_thumb(
                 self.library.thumbs.footprint(name),
-                self.layer_look.theme,
+                self.looks.copper().theme,
             ))
             .child(row_name(name.clone(), self.library_query()))
             .children(behind.into_iter().flatten())

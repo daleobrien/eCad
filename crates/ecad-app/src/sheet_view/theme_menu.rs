@@ -11,7 +11,7 @@ use super::*;
 use crate::board_theme::BoardTheme;
 use crate::layer_look::LayerLook;
 use crate::render::{paint_sheet_sample, paint_theme_sample, CopperLook, SAMPLE_SHAPE};
-use crate::sheet_theme::{self, SheetTheme};
+use crate::sheet_theme::SheetTheme;
 
 /// The themes' names, and the info panel's picture, in pixels.
 const NAMES_W: f32 = 100.0;
@@ -20,8 +20,15 @@ const PICTURE_W: f32 = 320.0;
 /// A menu while it's down, with the theme pointed at (at first the one in
 /// use).
 #[derive(Copy, Clone, Debug)]
-pub(crate) struct ThemeMenu<T> {
+struct ThemeMenu<T> {
     pointed: T,
+}
+
+/// The two themes' menus, while they're down.
+#[derive(Default)]
+pub(crate) struct ThemeMenus {
+    board: Option<ThemeMenu<BoardTheme>>,
+    sheet: Option<ThemeMenu<SheetTheme>>,
 }
 
 type Picture = Box<dyn FnOnce(Bounds<Pixels>, &mut Window, &mut App)>;
@@ -61,11 +68,11 @@ impl Theme for BoardTheme {
     }
 
     fn in_use(view: &SheetView) -> Self {
-        view.layer_look.theme
+        view.looks.copper().theme
     }
 
     fn choose(self, view: &mut SheetView, cx: &mut Context<SheetView>) {
-        let look = view.layer_look;
+        let look = view.looks.copper();
         view.set_layer_look(
             LayerLook {
                 theme: self,
@@ -76,21 +83,21 @@ impl Theme for BoardTheme {
     }
 
     fn menu(view: &SheetView) -> Option<ThemeMenu<Self>> {
-        view.theme_menu
+        view.theme_menus.board
     }
 
     fn set_menu(view: &mut SheetView, menu: Option<ThemeMenu<Self>>) {
-        view.theme_menu = menu;
+        view.theme_menus.board = menu;
     }
 
     /// The board from above, with copper and pours shown as the user has them.
     fn picture(self, view: &SheetView) -> Picture {
         let look = CopperLook {
             flipped: false,
-            opaque: view.layer_look.opaque,
+            opaque: view.looks.copper().opaque,
             theme: self,
         };
-        let pours = view.pour_shade.look(false);
+        let pours = view.looks.pours().look(false);
         Box::new(move |bounds, window, cx| paint_theme_sample(look, pours, bounds, window, cx))
     }
 }
@@ -113,21 +120,20 @@ impl Theme for SheetTheme {
     }
 
     fn in_use(view: &SheetView) -> Self {
-        view.sheet_theme
+        view.looks.sheet()
     }
 
     fn choose(self, view: &mut SheetView, cx: &mut Context<SheetView>) {
-        view.sheet_theme = self;
-        sheet_theme::remember(self);
+        view.looks.choose_sheet(self);
         cx.notify();
     }
 
     fn menu(view: &SheetView) -> Option<ThemeMenu<Self>> {
-        view.sheet_theme_menu
+        view.theme_menus.sheet
     }
 
     fn set_menu(view: &mut SheetView, menu: Option<ThemeMenu<Self>>) {
-        view.sheet_theme_menu = menu;
+        view.theme_menus.sheet = menu;
     }
 
     fn picture(self, _view: &SheetView) -> Picture {

@@ -36,7 +36,7 @@ impl SheetView {
 
     /// The right panel: Properties, for the side the focus is on.
     pub(crate) fn right_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if !self.show_right {
+        if !self.panels.properties_shown() {
             return div().absolute().w(px(0.0)).h(px(0.0)).into_any_element();
         }
         let side = self.focus();
@@ -116,7 +116,7 @@ impl SheetView {
         if let Some(card) = self.replace_card(cx).or_else(|| self.pin_table_card(cx)) {
             return content.child(card);
         }
-        let mut selected: Vec<Uuid> = self.selection.iter().copied().collect();
+        let mut selected: Vec<Uuid> = self.schematic.selection().iter().copied().collect();
         // Editing a library part or footprint never shows the sheet: a part's
         // own details stand in for it, and a footprint's summary.
         if selected.is_empty() {

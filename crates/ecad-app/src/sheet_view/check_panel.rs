@@ -122,20 +122,13 @@ impl SheetView {
                     .child(quiet(issue.rule.why().to_string())),
             )
             .child(links);
-        if self
-            .offered_fix
-            .as_ref()
-            .is_some_and(|(key, _)| *key == issue.key)
-        {
+        if self.design_check.offers_fix_for(&issue.key) {
             block = block.child(div().pl(px(14.0)).child(quiet(
                 "Shown on the sheet: Return adds it, Esc leaves it.".to_string(),
             )));
         }
-        if self.waiving.as_deref() == Some(issue.key.as_str())
-            && self
-                .editing
-                .as_ref()
-                .is_some_and(|e| e.target == EditTarget::Waiver)
+        if self.design_check.is_waiving(&issue.key)
+            && self.typing.text_of(EditTarget::Waiver).is_some()
         {
             block = block.child(
                 div()

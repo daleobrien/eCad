@@ -33,17 +33,48 @@ fn read(cx: &App) -> Option<String> {
     text.filter(|text| is_clip(text))
 }
 
+/// What telling one paste from another goes by.
+pub(crate) struct Copying {
+    /// Which drawing this is, for telling what was copied from it: a new one
+    /// whenever another is shown.
+    drawing: Uuid,
+    /// What was pasted last, and how many times.
+    pasted: Option<(String, u32)>,
+}
+
+impl Copying {
+    pub(crate) fn new() -> Self {
+        Self {
+            drawing: Uuid::new_v4(),
+            pasted: None,
+        }
+    }
+
+    /// Another drawing is shown.
+    pub(super) fn another_drawing(&mut self) {
+        *self = Self::new();
+    }
+
+    /// Which paste of `text` in a row another would be, from 1.
+    fn next_paste(&mut self, text: &str) -> u32 {
+        match self.pasted.take() {
+            Some((last, times)) if last == text => times + 1,
+            _ => 1,
+        }
+    }
+}
+
 impl SheetView {
     /// Copy what's selected. With nothing selected the clipboard stays as it
     /// is. Whether anything was copied.
     pub(crate) fn copy(&mut self, cx: &mut Context<Self>) -> bool {
         let found = |name: &str| self.footprint_cache.get(name).cloned().flatten();
-        let (page, from) = (self.page_index, self.drawing_id);
-        let clip = Clip::of(&self.drawing, page, &self.selection, found, from);
+        let (page, from) = (self.page_index, self.copying.drawing);
+        let clip = Clip::of(&self.drawing, page, self.schematic.selection(), found, from);
         if clip.parts.is_empty() {
             return false;
         }
-        self.pasted = None;
+        self.copying.pasted = None;
         let copied = match clip.to_text() {
             Ok(text) => {
                 write(text, cx);
@@ -74,16 +105,13 @@ impl SheetView {
             return;
         }
         // Each paste of the same thing is a step on from the last.
-        let times = match self.pasted.take() {
-            Some((last, times)) if last == text => times + 1,
-            _ => 1,
-        };
+        let times = self.copying.next_paste(&text);
         let shift = self.paste_shift(&clip, times);
         // The drawing's own footprints are in it, to be kept over the clip's.
         self.keep_footprints();
         self.push_undo();
         self.file.mark_dirty();
-        let (page, here) = (self.page_index, self.drawing_id);
+        let (page, here) = (self.page_index, self.copying.drawing);
         let pasted = clip.paste(Arc::make_mut(&mut self.drawing), page, shift, here);
         for name in &pasted.footprints {
             self.footprint_cache.remove(name);
@@ -91,9 +119,9 @@ impl SheetView {
         if let Some(said) = said(&pasted) {
             self.notice(said);
         }
-        self.selection = pasted.ids;
-        self.editing = None;
-        self.pasted = Some((text, times));
+        self.schematic.select(pasted.ids);
+        self.typing.drop_edit();
+        self.copying.pasted = Some((text, times));
     }
 
     /// How far a paste is from where it was copied: a grid step for each
@@ -105,7 +133,7 @@ impl SheetView {
             Pt::new(step, -step)
         };
         let shift = by(times);
-        if clip.from == Some(self.drawing_id) {
+        if clip.from == Some(self.copying.drawing) {
             return shift;
         }
         let Some(middle) = clip.bounds().map(|bounds| bounds.center()) else {
@@ -113,7 +141,7 @@ impl SheetView {
         };
         let ecad_core::Size(w, h) = self.drawing.sheet_size;
         let sheet = Rect::new(0.0, 0.0, w, h);
-        let (left, top, right, bottom) = self.sheet_insets();
+        let (left, top, right, bottom) = self.panels.insets();
         let corner = |x: f32, y: f32| self.model_at(point(px(x), px(y)));
         let seen = Rect::from_corners(
             corner(left, top),

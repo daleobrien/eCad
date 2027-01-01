@@ -4,21 +4,19 @@
 //!
 //! Silkscreen text (the footprints' own, as the board view shows it, and the
 //! user's own, `board_text.rs`) is
-//! drawn with a stroke font (`font.rs`), mirrored on the bottom face. Its
+//! drawn with a stroke font ([`crate::silk`]), mirrored on the bottom face. Its
 //! curves, circles, arcs and the corners of round-cornered pads are true
 //! arcs (`path.rs`), as are a board's rounded track corners. None of it is
 //! printed where the solder mask is open, on bare copper.
 
-mod font;
-mod glyphs;
 mod lcsc;
 mod manufacturing;
 mod path;
 mod writer;
-pub use self::font::{bent_strokes, silk_strokes, text_width};
 pub use self::manufacturing::*;
 pub(crate) use self::path::*;
 pub(crate) use self::writer::*;
+pub use crate::silk::{bent_strokes, silk_strokes, styled_polylines, text_width};
 
 use std::collections::{BTreeMap, HashMap};
 use std::f64::consts::PI;
@@ -26,29 +24,16 @@ use std::f64::consts::PI;
 use crate::board::{BoardPlacement, CopperLayer, Footprint, FootprintLayer, PadShape};
 use crate::board_copper::{BoardCopper, PadSite};
 use crate::geometry::Pt;
-use crate::model::{Drawing, Primitive, PrimitiveKind};
-use crate::primitive::Arc;
+use crate::model::Drawing;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::arc_path::{ArcPath, Piece};
     use crate::board::{Board, Pad, Track};
-    use crate::model::{Page, Part, Size};
+    use crate::model::{Page, Part, Primitive, PrimitiveKind, Size};
+    use crate::silk::silk_paths;
     use uuid::Uuid;
-
-    #[test]
-    fn dashed_silk_is_split_into_dashes() {
-        let mut line = Primitive::new(
-            PrimitiveKind::Line,
-            vec![Pt::new(0.0, 0.0), Pt::new(10.0, 0.0)],
-        );
-        line.line_width = 0.5;
-        assert_eq!(styled_polylines(&line, 24).len(), 1);
-        line.line_style = crate::LineStyle::Dashed;
-        // 3 mm dashes with 1.5 mm gaps: 0-3, 4.5-7.5, 9-10.
-        assert_eq!(styled_polylines(&line, 24).len(), 3);
-    }
 
     fn sample_drawing() -> Drawing {
         let mut board = Board::default();

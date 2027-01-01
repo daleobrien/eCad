@@ -4,10 +4,10 @@
 
 use i_overlay::core::overlay_rule::OverlayRule;
 
-use super::cutout::{bounds, in_shapes, Cutter, Grid};
-use super::outlines::Contour;
 use super::rounding::wider;
+use crate::cutout::{bounds, in_shapes, Cutter, Grid};
 use crate::geometry::{segment_distance, Pt};
+use crate::outlines::Contour;
 
 /// Nearer than this they meet, millimetres: a few steps of the grid.
 const MEET: f64 = 1e-6;
@@ -169,9 +169,9 @@ fn cross(a: &Part, b: &Part) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::cutout::steady_grid;
-    use super::super::outlines::{overlay, shape_area};
     use super::*;
+    use crate::cutout::steady_grid;
+    use crate::outlines::{overlay, shape_area};
     use crate::random::Random;
 
     fn square(x: f64, y: f64, side: f64) -> Contour {

@@ -12,10 +12,10 @@ use std::sync::Arc;
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 
-use super::cutout::{bounds, kept, Cutter, Grid, Mark, What};
-use super::outlines::{shape_contains, Contour};
 use super::unite::united;
+use crate::cutout::{bounds, kept, Cutter, Grid, Mark, What};
 use crate::geometry::Pt;
+use crate::outlines::{shape_contains, Contour};
 
 /// The narrowest a pour is left, millimetres, but for necks the fab can make
 /// that join its pieces ([`super::necks`]): KiCad's least width for one.
@@ -255,9 +255,9 @@ fn moved(contour: &Contour, by: f64) -> Contour {
 
 #[cfg(test)]
 mod tests {
-    use super::super::cutout::steady_grid;
-    use super::super::outlines::shape_area;
     use super::*;
+    use crate::cutout::steady_grid;
+    use crate::outlines::shape_area;
 
     fn grown(shapes: Vec<Vec<Contour>>, by: f64) -> Vec<Vec<Contour>> {
         let boxes = shapes.iter().flatten().map(bounds);

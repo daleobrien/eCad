@@ -575,7 +575,7 @@ pub fn cut_circles(outline: &[Pt], circles: &[(Pt, f64)]) -> Vec<Vec<Vec<Pt>>> {
     use i_overlay::core::overlay_rule::OverlayRule;
     use i_overlay::float::single::SingleFloatOverlay;
 
-    use crate::pour::outlines::{circle, polygon};
+    use crate::outlines::{circle, polygon};
 
     if circles.is_empty() {
         return vec![vec![outline.to_vec()]];

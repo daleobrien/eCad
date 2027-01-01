@@ -9,9 +9,9 @@ use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::single::SingleFloatOverlay;
 
+use crate::cutout::Cut;
 use crate::geometry::{polygon_contains, Geometry, Pt, Rect};
-use crate::pour::cutout::Cut;
-use crate::pour::outlines::{edge_strips, polygon, Contour};
+use crate::outlines::{edge_strips, polygon, Contour};
 use crate::threads;
 
 /// Pieces of copper, each an outline then its holes.
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn the_room_round_a_curved_pad_is_its_strips_added_up() {
-        use crate::pour::outlines::{shape_area, signed_area};
+        use crate::outlines::{shape_area, signed_area};
         // A ring cut open: growing it leaves its hole, smaller.
         let circle = |r: f64| -> Vec<Pt> {
             let turn = |i: i32| f64::from(i) * std::f64::consts::TAU / 120.0;

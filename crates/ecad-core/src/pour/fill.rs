@@ -9,7 +9,7 @@
 //! each route). On a board of many pours nearly all stay the same, so what's
 //! too far from one is left out before its shape is made ([`Near`]). One
 //! filled again keeps the parts of it nothing new is near
-//! ([`super::cutout`]).
+//! ([`crate::cutout`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,19 +17,19 @@ use std::sync::Arc;
 use i_overlay::core::overlay_rule::OverlayRule;
 use uuid::Uuid;
 
-use super::cutout::{
+use super::dead::{anchors, Anchor};
+use super::necks::{with_necks, INTO};
+use super::smooth::{smoothed, SMOOTH};
+use super::{rounding, unite, Fill, SPOKE};
+use crate::board::{outline_of, Board, Zone};
+use crate::board_copper::{BoardCopper, PadSite};
+use crate::cutout::{
     capsule_cut, circle_cut, cut_out, edge_cuts, fine_circle_cut, less, rounded_cut, steady_grid,
     Cut, Grid,
 };
-use super::dead::{anchors, Anchor};
-use super::necks::{with_necks, INTO};
-use super::outlines::{edge_strips, overlay, polygon, spoke, Contour};
-use super::smooth::{smoothed, SMOOTH};
-use super::{cutout, outline_of, piece_area, ring_holds, rounding, unite, Fill, SPOKE};
-use crate::board::{Board, Zone};
-use crate::board_copper::{BoardCopper, PadSite};
 use crate::fast_hash::FastMap;
 use crate::geometry::Pt;
+use crate::outlines::{edge_strips, overlay, piece_area, polygon, ring_holds, spoke, Contour};
 use crate::pad_polygon::{edge_distance, room_round};
 use crate::rules::NetLimits;
 
@@ -381,7 +381,7 @@ fn fill_from(zone: &Zone, wide: &Inputs, thin: &Inputs, smooth: bool) -> Fill {
         let cuts = inputs.others.iter().chain(&inputs.rings);
         cuts.map(|cut| cut.bounds())
     });
-    let boxes = area.chain(spokes).map(cutout::bounds).chain(cuts);
+    let boxes = area.chain(spokes).map(crate::cutout::bounds).chain(cuts);
     let grid = steady_grid(boxes.map(|b| rounding::wider(b, more)));
     let blocked = blocked(wide, thin);
     let filled = |inputs: &Inputs| cut_from(grid.clone(), inputs, &blocked);

@@ -343,7 +343,7 @@ fn clusters<'a, 'b>(pieces: &'b [Piece<'a>], border: usize) -> BTreeMap<usize, V
     out
 }
 
-pub(super) struct Cutter<'a> {
+pub(crate) struct Cutter<'a> {
     area: &'a [Contour],
     grid: Grid,
     /// Names the grid.
@@ -352,7 +352,7 @@ pub(super) struct Cutter<'a> {
 
 /// What a kept shape is.
 #[derive(Clone, Copy)]
-pub(super) enum What {
+pub(crate) enum What {
     /// The holes a cluster makes, and what's free inside them.
     Inside,
     /// What a cluster on the border leaves of the area.
@@ -361,12 +361,12 @@ pub(super) enum What {
     Tile,
     /// What [`less`] leaves.
     Less,
-    /// A contour grown ([`super::rounding`]).
+    /// A contour grown ([`crate::pour`]).
     Grown,
 }
 
 impl<'a> Cutter<'a> {
-    pub(super) fn new(grid: Grid, area: &'a [Contour]) -> Self {
+    pub(crate) fn new(grid: Grid, area: &'a [Contour]) -> Self {
         let [x, y] = grid.offset();
         let key = [x, y, grid.dir_scale()];
         Self {
@@ -389,7 +389,7 @@ impl<'a> Cutter<'a> {
     }
 
     /// Names something of kind `what` on this grid.
-    pub(super) fn mark(&self, what: What) -> Mark {
+    pub(crate) fn mark(&self, what: What) -> Mark {
         self.key.and(what as u64)
     }
 
@@ -453,7 +453,7 @@ impl<'a> Cutter<'a> {
             .collect()
     }
 
-    pub(super) fn overlay<'c>(
+    pub(crate) fn overlay<'c>(
         &self,
         subject: impl Iterator<Item = &'c Contour>,
         clip: impl Iterator<Item = &'c Contour>,
@@ -462,7 +462,7 @@ impl<'a> Cutter<'a> {
         self.overlay_by(subject, clip, rule, FillRule::NonZero)
     }
 
-    pub(super) fn overlay_by<'c>(
+    pub(crate) fn overlay_by<'c>(
         &self,
         subject: impl Iterator<Item = &'c Contour>,
         clip: impl Iterator<Item = &'c Contour>,
@@ -477,7 +477,7 @@ impl<'a> Cutter<'a> {
     }
 
     /// [`Self::overlay`], as shapes: an outline then its holes.
-    pub(super) fn shapes<'c>(
+    pub(crate) fn shapes<'c>(
         &self,
         subject: impl Iterator<Item = &'c Contour>,
         clip: impl Iterator<Item = &'c Contour>,
@@ -507,7 +507,7 @@ impl<'a> Cutter<'a> {
 
 /// `contours` as the shapes `i_overlay` gives: by the leftmost point of
 /// their outlines, each with the holes in it, by theirs.
-pub(super) fn in_shapes(contours: Vec<Contour>) -> Vec<Vec<Contour>> {
+pub(crate) fn in_shapes(contours: Vec<Contour>) -> Vec<Vec<Contour>> {
     let leftmost = |c: &Contour| {
         let points = c.iter().copied();
         points
@@ -680,7 +680,7 @@ pub(crate) fn edge_cuts(points: &[Pt], radius: f64) -> Vec<Arc<Cut>> {
 }
 
 /// The shape `key` names, made if it isn't kept.
-pub(super) fn kept(key: Mark, make: impl FnOnce() -> Vec<Contour>) -> Arc<Vec<Contour>> {
+pub(crate) fn kept(key: Mark, make: impl FnOnce() -> Vec<Contour>) -> Arc<Vec<Contour>> {
     if let Some(shape) = lock(&KEPT).get(key) {
         return shape;
     }

@@ -47,12 +47,12 @@ It's NewStroke, a font of pen strokes, from
 [`newstroke.bene`](https://github.com/fontobene/fontobene-fonts) (CC0).
 
 NewStroke has only short straight pieces. `ecad-font` (`crates/ecad-font`) fits
-smooth arcs to them as it makes `crates/ecad-core/src/gerber/glyphs.rs`, and
+smooth arcs to them as it makes `crates/ecad-core/src/silk/glyphs.rs`, and
 leaves sharp corners sharp. The arcs stay within 2.5% of a capital's height of
 the font's own lines, and the spacing is the font's own. To make it again:
 
 ```bash
-cargo run -p ecad-font -- newstroke.bene crates/ecad-core/src/gerber/glyphs.rs
+cargo run -p ecad-font -- newstroke.bene crates/ecad-core/src/silk/glyphs.rs
 ```
 
 How round it is comes from the costs at the top of `fit_arcs.rs`. A font

@@ -5,13 +5,13 @@
 
 use std::collections::HashSet;
 
-use super::cutout::bounds;
-use super::outlines::{shape_contains, Contour};
 use super::Fill;
 use crate::board::{CopperLayer, Zone};
 use crate::board_copper::{BoardCopper, PadSite};
+use crate::cutout::bounds;
 use crate::fast_hash::FastMap;
 use crate::geometry::{segment_distance, Pt};
+use crate::outlines::{piece_area, shape_contains, Contour};
 
 /// Copper on a pour's net that a piece of its fill must reach to stay: a
 /// pad's middle (its spokes start there), a piece of track or a via.
@@ -177,7 +177,7 @@ fn take_out_floating_on(
     for (f, s, _) in floating.into_iter().rev() {
         if !zones[f].keep_islands {
             let piece = fills[f].shapes.remove(s);
-            fills[f].area -= super::piece_area(&piece);
+            fills[f].area -= piece_area(&piece);
             fills[f].islands += 1;
         }
     }

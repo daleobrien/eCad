@@ -12,8 +12,7 @@ use crate::arc_path::ArcPath;
 use crate::board::{Board, FootprintLayer};
 use crate::copper_edit::{mm, parse_mm};
 use crate::geometry::{Pt, Rect};
-use crate::gerber::{bent_strokes, text_width};
-use crate::reference_spot::silk_pen;
+use crate::silk::{bent_strokes, silk_pen, text_width};
 
 /// The smallest arc a text is first bent round, in millimetres.
 const LEAST_BEND: f64 = 5.0;
@@ -247,7 +246,7 @@ mod tests {
         for back in [false, true] {
             let mut text = BoardText::new("R2 v1.0", Pt::new(4.0, 5.0));
             text.back = back;
-            let silk = crate::gerber::silk_strokes(&text.text, 1.0, text.at, back);
+            let silk = crate::silk::silk_strokes(&text.text, 1.0, text.at, back);
             let silk: Vec<Pt> = silk.iter().flat_map(ArcPath::flat).collect();
             let ours = points(&text);
             assert_eq!(silk.len(), ours.len());

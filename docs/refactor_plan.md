@@ -73,15 +73,15 @@ A module uses its own layer and those above it in this table, never below.
 
 | Layer | Holds | Such as |
 |---|---|---|
-| 0 Base | Knows nothing of drawings (17) | `geometry`, `fast_hash`, `threads`, `tuning`, `pad_polygon` |
-| 1 Data | What's saved, and simple questions and edits of it (23) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
-| 2 Reading | What a drawing means, and edits that go by it (28) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
+| 0 Base | Knows nothing of drawings (19) | `geometry`, `fast_hash`, `threads`, `tuning`, `pad_polygon` |
+| 1 Data | What's saved, and simple questions and edits of it (24) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
+| 2 Reading | What a drawing means, and edits that go by it (30) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
 | 3 Finish | Copper worked out from copper, and what it comes to (10) | `pour`, `corners`, `teardrop`, `trim`, `expand` |
 | 4 Routing | One route at a time (10) | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
 | 5 Checks | What's wrong (6) | `checks`, `design_check`, `dfm`, `courtyard` |
 | 6 Jobs | Whole runs and tools, suggestions, files in and out (24) | `suggest`, `swaps`, `gerber`, `document`, `tidy_sheet` |
 
-`tests/it/layers.rs` has where each of the 118 is. When F2a placed them,
+`tests/it/layers.rs` has where each of the 123 is. When F2a placed them,
 **33 links, 50 references,** went the wrong way: 9 for F2b, 8 for F2c, 7 for
 F2d and 9 for F2e.
 
@@ -97,8 +97,8 @@ F2d and 9 for F2e.
   `board_copper` to a module in Reading. `lengths`,
   `knowledge` and `copper_index` then report problems without needing `checks`.
   `Board::via_problems` goes to `board_copper`, and `keepout`'s check to `checks`.
-- [ ] **F2d: shapes.** `pour/outlines.rs` and the general half of
-  `pour/cutout.rs` become a Base module, as `footprint`, `pad_polygon`,
+- [x] **F2d: shapes.** `pour/outlines.rs` and `pour/cutout.rs` (all of it is
+  general) become Base modules, as `footprint`, `pad_polygon`,
   `board_copper` and `topo` all use them. `board_copper` needs `Fill` in
   Reading as well. The stroke font, and what flattens a silkscreen drawing, go
   from `gerber` to where `board_text`, `reference_spot` and `dfm` can use them.

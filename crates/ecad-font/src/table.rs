@@ -1,4 +1,4 @@
-//! A font as the table `gerber/font.rs` lays text out with. It holds each
+//! A font as the table `silk/font.rs` lays text out with. It holds each
 //! glyph's left and right edge as the font has them, so fitting arcs doesn't
 //! change the spacing.
 

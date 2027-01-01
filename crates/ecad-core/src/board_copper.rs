@@ -16,7 +16,7 @@ use crate::findings::{Fix, Rule};
 use crate::geometry::{polygon_contains, segment_distance, Geometry, Pt};
 use crate::model::{Drawing, PrimitiveKind, Size};
 use crate::netlist::{ItemRef, Netlist};
-use crate::pour::Fill;
+use crate::poured::Fill;
 use crate::rules::NetLimits;
 
 pub(crate) use crate::board::layer_bit;
@@ -994,10 +994,11 @@ impl<'a> FiledPiece<'a> {
         self.filed.get_or_init(|| FiledEdges::of(self.piece))
     }
 
-    /// [`crate::pour::piece_contains`], skipping the contours whose box
+    /// [`crate::outlines::piece_contains`], skipping the contours whose box
     /// doesn't hold `p`.
     fn contains(&self, p: Pt) -> bool {
-        let holds = |i: usize| self.boxes[i].holds(p) && crate::pour::ring_holds(&self.piece[i], p);
+        let holds =
+            |i: usize| self.boxes[i].holds(p) && crate::outlines::ring_holds(&self.piece[i], p);
         !self.piece.is_empty() && holds(0) && !(1..self.piece.len()).any(holds)
     }
 

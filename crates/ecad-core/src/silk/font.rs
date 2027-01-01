@@ -120,6 +120,11 @@ pub fn silk_strokes(text: &str, size: f64, center: Pt, mirrored: bool) -> Vec<Ar
         .collect()
 }
 
+/// How wide the pen is for silkscreen text `size` tall.
+pub fn silk_pen(size: f64) -> f64 {
+    (size * 0.14).max(0.1)
+}
+
 /// How wide `text` is, `size` millimetres tall.
 pub fn text_width(text: &str, size: f64) -> f64 {
     letters(text, size).1

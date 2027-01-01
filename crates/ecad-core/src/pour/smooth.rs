@@ -5,12 +5,12 @@
 
 use i_overlay::core::overlay_rule::OverlayRule;
 
-use super::cutout::{bounds, Cutter, Grid};
 use super::dead::Anchor;
-use super::outlines::{circle, shape_area, Contour};
 use super::rounding::{grown_back, grown_contour, pinches, PULL};
+use crate::cutout::{bounds, Cutter, Grid};
 use crate::fast_hash::FastMap;
 use crate::geometry::{Geometry, Pt};
+use crate::outlines::{circle, shape_area, Contour};
 
 /// The radius corners are rounded to, millimetres, and that of those where
 /// the copper is too narrow for it.

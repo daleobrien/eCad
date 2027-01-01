@@ -80,8 +80,8 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well,
   and puts the Linux and Mac packages (`make linux`, `make macos`) of each push to main
   on the GitHub release `latest`, and the web app at ecad.do.id.au.
-- `crates/ecad-font/` — makes the silkscreen's stroke font, `ecad-core/src/gerber/glyphs.rs`,
-  from NewStroke, fitting arcs to it (`fit_arcs.rs`); `gerber/font.rs` lays text out.
+- `crates/ecad-font/` — makes the silkscreen's stroke font, `ecad-core/src/silk/glyphs.rs`,
+  from NewStroke, fitting arcs to it (`fit_arcs.rs`); `silk/font.rs` lays text out.
 - `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`).
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box
   (Melbourne first) and pulls the results home (E1c); `lib/` from sarm.
@@ -112,7 +112,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
 - A new via's size: `Board::new_via` in `fab.rs` (who makes the board, and the least they'll make).
 - Routing's prices and limits: `tuning.rs` (`tuning::current()`, E3a);
   `ecad-eval --settings` changes them for a run.
-- Copper's room cut out of a layer's free space or a pour, keeping what a route didn't change: `pour/cutout.rs`.
+- Copper's room cut out of a layer's free space or a pour, keeping what a route didn't change: `cutout.rs`.
 - A pour's corners rounded and thin places dropped: `pour/rounding.rs`; its edges made smoother to look at, not while routing: `pour/smooth.rs`; the thin necks that stay because they join something: `pour/necks.rs`; its dead copper: `pour/dead.rs`.
 - Where a reference goes when its footprint places none: `reference_spot.rs`, for the board view, the Gerbers and the examples' pictures.
 - Tracks expanded into free space, for looks: `expand.rs` (the app works it out with the pours, in `sheet_view/pours.rs`).

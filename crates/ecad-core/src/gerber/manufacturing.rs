@@ -1,10 +1,7 @@
 use super::*;
-use crate::pour::ring_area;
-use crate::reference_spot::{drawing_spots, silk_pen};
-
-/// How far silkscreen keeps from a solder-mask opening, millimetres, so a mask
-/// or print a little out of line puts none on the pad.
-pub(crate) const SILK_MARGIN: f64 = 0.1;
+use crate::outlines::ring_area;
+use crate::reference_spot::drawing_spots;
+use crate::silk::{silk_fill, silk_paths, silk_pen, SILK_MARGIN};
 
 pub struct Output {
     pub files: Vec<(String, String)>,
@@ -458,96 +455,6 @@ pub(crate) fn csv(s: &str) -> String {
     } else {
         s.to_string()
     }
-}
-
-/// A primitive as runs of straight lines (arcs/curves flattened).
-/// The runs [`primitive_polylines`] gives, split into dashes or dots for a
-/// dashed, dotted or dash-dotted line or shape.
-pub fn styled_polylines(p: &Primitive, steps: usize) -> Vec<Vec<Pt>> {
-    let runs = primitive_polylines(p, steps);
-    if !p.can_style() || p.line_style.is_solid() {
-        return runs;
-    }
-    let pattern = p.line_style.pattern(p.line_width);
-    runs.iter()
-        .flat_map(|run| crate::line_style::dash(run, false, &pattern))
-        .collect()
-}
-
-pub(crate) fn primitive_polylines(p: &Primitive, steps: usize) -> Vec<Vec<Pt>> {
-    match p.kind {
-        PrimitiveKind::Line | PrimitiveKind::Wire => {
-            if p.points.len() >= 2 {
-                vec![p.points.clone()]
-            } else {
-                Vec::new()
-            }
-        }
-        PrimitiveKind::Rectangle => {
-            if p.points.len() >= 2 {
-                let mut run = p.points.clone();
-                run.push(p.points[0]);
-                vec![run]
-            } else {
-                Vec::new()
-            }
-        }
-        PrimitiveKind::Circle2pt
-        | PrimitiveKind::Circle3pt
-        | PrimitiveKind::Arc2pt
-        | PrimitiveKind::Arc3pt => match p.arc() {
-            Some(a) => vec![sample_arc(&a, 48)],
-            None => {
-                if p.points.len() >= 2 {
-                    vec![p.points.clone()]
-                } else {
-                    Vec::new()
-                }
-            }
-        },
-        PrimitiveKind::Bezier => {
-            if p.points.len() >= 4 {
-                vec![sample_cubic(
-                    p.points[0],
-                    p.points[1],
-                    p.points[2],
-                    p.points[3],
-                    steps.max(8),
-                )]
-            } else {
-                Vec::new()
-            }
-        }
-        _ => Vec::new(),
-    }
-}
-
-pub(crate) fn sample_arc(a: &Arc, steps: usize) -> Vec<Pt> {
-    (0..=steps)
-        .map(|k| {
-            let ang = a.start + a.sweep * (k as f64 / steps as f64);
-            a.center + Pt::polar(a.radius, ang)
-        })
-        .collect()
-}
-
-pub(crate) fn sample_cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, steps: usize) -> Vec<Pt> {
-    (0..=steps)
-        .map(|k| {
-            let t = k as f64 / steps as f64;
-            let u = 1.0 - t;
-            Pt::new(
-                u * u * u * p0.x
-                    + 3.0 * u * u * t * p1.x
-                    + 3.0 * u * t * t * p2.x
-                    + t * t * t * p3.x,
-                u * u * u * p0.y
-                    + 3.0 * u * u * t * p1.y
-                    + 3.0 * u * t * t * p2.y
-                    + t * t * t * p3.y,
-            )
-        })
-        .collect()
 }
 
 /// Holes by diameter in microns, each as its two ends.

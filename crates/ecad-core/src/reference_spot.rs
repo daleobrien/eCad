@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement, Footprint, FootprintLayer};
 use crate::geometry::{polygon_contains, Pt, Rect};
-use crate::gerber::{silk_strokes, SILK_MARGIN};
 use crate::model::Drawing;
+pub use crate::silk::silk_pen;
+use crate::silk::{silk_strokes, SILK_MARGIN};
 
 /// The least height a reference is printed at, and the most, millimetres.
 const SIZES: (f64, f64) = (0.8, 1.5);
@@ -24,11 +25,6 @@ const ACROSS: i32 = 12;
 pub struct ReferenceSpot {
     pub at: Pt,
     pub size: f64,
-}
-
-/// How wide the pen is for silkscreen text `size` tall.
-pub fn silk_pen(size: f64) -> f64 {
-    (size * 0.14).max(0.1)
 }
 
 /// The room `words` take up, `size` tall, about their middle.

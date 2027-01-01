@@ -1,6 +1,8 @@
-//! The polygons a pour is cut from: circles, grown rectangles, capsules
-//! round track pieces and strips along edges, all anticlockwise so that,
-//! filled by non-zero winding, overlapping ones add up rather than cancel.
+//! The polygons copper, and the room round it, are made of: circles, grown
+//! rectangles, capsules round track pieces and strips along edges, all
+//! anticlockwise so that, filled by non-zero winding, overlapping ones add up
+//! rather than cancel. Also what's asked of a closed line or a piece with
+//! holes: its area, and whether a point is in it.
 
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
@@ -207,4 +209,42 @@ pub(crate) fn shape_area(shape: &[Contour]) -> f64 {
         .map(|c| signed_area(c) / 2.0)
         .sum::<f64>()
         .abs()
+}
+
+/// Whether `p` is in a piece of fill: inside its outline (the first
+/// contour) and none of its holes.
+pub fn piece_contains(piece: &[Vec<Pt>], p: Pt) -> bool {
+    match piece.split_first() {
+        Some((outline, holes)) => ring_holds(outline, p) && !holes.iter().any(|h| ring_holds(h, p)),
+        None => false,
+    }
+}
+
+/// The area of a piece of fill: its outline's less its holes'.
+pub(crate) fn piece_area(piece: &[Vec<Pt>]) -> f64 {
+    piece.iter().map(|c| ring_area(c)).sum::<f64>().abs()
+}
+
+/// The area inside `ring`, less than 0 when it goes clockwise.
+pub(crate) fn ring_area(ring: &[Pt]) -> f64 {
+    let side = |i: usize| (ring[i], ring[(i + 1) % ring.len()]);
+    let twice = (0..ring.len())
+        .map(side)
+        .map(|(a, b)| a.x * b.y - b.x * a.y);
+    twice.sum::<f64>() / 2.0
+}
+
+/// Whether `p` is inside `ring` (even-odd), worked out just as
+/// [`shape_contains`] does.
+pub(crate) fn ring_holds(ring: &[Pt], p: Pt) -> bool {
+    let mut inside = false;
+    let mut j = ring.len().wrapping_sub(1);
+    for i in 0..ring.len() {
+        let (a, b) = (ring[i], ring[j]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
 }

@@ -1,6 +1,8 @@
-use super::outlines::{capsule, circle, shape_contains, signed_area};
+use uuid::Uuid;
+
 use super::*;
-use crate::board::{Track, Via};
+use crate::board::{CopperLayer, Track, Via};
+use crate::outlines::{capsule, circle, shape_contains, signed_area};
 use crate::rules::FabLimits;
 use crate::test_copper::{copper, hole, pad};
 

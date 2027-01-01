@@ -8,13 +8,13 @@ use std::collections::HashSet;
 
 use i_overlay::core::overlay_rule::OverlayRule;
 
-use super::cutout::{bounds, Cutter, Grid};
 use super::dead::Anchor;
-use super::outlines::{shape_area, shape_contains, signed_area, Contour};
 use super::rounding::{grown_back, wider};
 use super::unite::united;
+use crate::cutout::{bounds, Cutter, Grid};
 use crate::fast_hash::FastMap;
 use crate::geometry::{Geometry, Pt};
+use crate::outlines::{shape_area, shape_contains, signed_area, Contour};
 
 /// Pieces of copper, each an outline then its holes.
 type Shapes = Vec<Vec<Contour>>;

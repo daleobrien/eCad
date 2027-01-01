@@ -200,6 +200,15 @@ impl Zone {
     }
 }
 
+/// The outline a pour fills: its own, else the board's.
+pub fn outline_of<'a>(zone: &'a Zone, board: &'a Board) -> &'a [Pt] {
+    if zone.outline.len() >= 3 {
+        &zone.outline
+    } else {
+        &board.outline
+    }
+}
+
 /// A via between layers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Via {

@@ -15,7 +15,7 @@ use spade::handles::FixedVertexHandle;
 use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
 
 use crate::geometry::Pt;
-use crate::pour::outlines::Contour;
+use crate::outlines::Contour;
 
 type Start = ConstrainedDelaunayTriangulation<Point2<f64>>;
 
@@ -886,7 +886,7 @@ impl Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pour::outlines::{capsule, circle};
+    use crate::outlines::{capsule, circle};
     use crate::random::Random;
 
     /// As [`triangulate`], by spade alone.

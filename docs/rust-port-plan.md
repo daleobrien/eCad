@@ -2170,3 +2170,24 @@ Entries up to 2026-12-19 are in
 - No saved field. Problems' keys, messages and fix hashes are the same, so
   waivers still hold. Tests: no new ones; the two of `Fix` alone are in
   `findings/tests.rs`.
+
+### 2027-01-01 — F2d: shapes and silkscreen in earlier layers
+
+- `outlines.rs` and `cutout.rs` were `pour`'s, and are in Base, moved as they
+  were: `footprint`, `pad_polygon`, `topo` and `kicad` use them with no `pour`.
+  `outlines` also has what's asked of a closed line: `ring_area`, `ring_holds`,
+  `piece_area` and `piece_contains`.
+- `poured.rs` (Reading) holds `Fill`, so `board_copper` takes a pour's copper
+  without using `pour`, which fills it. `outline_of` is in `board.rs`.
+- `silk/` (Data) holds the stroke font (`font.rs`, and `glyphs.rs`, not a byte
+  changed), `silk_pen`, `SILK_MARGIN`, and what flattens a footprint's drawing
+  (`drawing.rs`: `styled_polylines`, `silk_paths`, `silk_fill`), all from
+  `gerber` but `silk_pen`, from `reference_spot`.
+- `pour::Fill`, `pour::piece_contains`, `pour::outline_of`,
+  `gerber::silk_strokes`, `gerber::styled_polylines` and the other public
+  paths still work by `pub use`, so the app, server, eval and examples didn't
+  change. `ecad-font` is now given `silk/glyphs.rs` (`docs/adding-fonts.md`).
+- `tests/it/layers.rs`: the 7 exceptions for F2d are gone, 9 left.
+- No saved field. The manufacturing files, PDF and first SVG page of the four
+  `Samples` are the same, byte for byte. Tests: no new ones;
+  `dashed_silk_is_split_into_dashes` is in `silk/drawing.rs`.

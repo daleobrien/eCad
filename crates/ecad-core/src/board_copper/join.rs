@@ -10,7 +10,7 @@ use crate::board::{Board, CopperLayer};
 use crate::fast_hash::FastMap;
 use crate::geometry::polygon_contains;
 use crate::netlist::Netlist;
-use crate::pour::Fill;
+use crate::poured::Fill;
 
 /// The group of each of `copper`'s pads, tracks and vias (in that order):
 /// the index of an item in it. Fills in `copper`'s pours' nets.
@@ -375,7 +375,7 @@ impl Groups {
                     let Some(net) = net else {
                         continue;
                     };
-                    let outline = crate::pour::outline_of(zone, board);
+                    let outline = crate::board::outline_of(zone, board);
                     vec![(
                         None,
                         copper

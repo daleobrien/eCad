@@ -5,8 +5,8 @@ use super::board::{arc_line, circle_line, open_polygon, pts_of};
 use super::footprint::xy;
 use super::footprint_graphics::arc_points;
 use super::*;
+use crate::outlines::capsule;
 use crate::pad_polygon;
-use crate::pour::outlines::capsule;
 
 /// Most a curve in a pad's outline strays from the true one, millimetres
 /// (as KiCad's own): finer than a track's, as gaps are measured to it.

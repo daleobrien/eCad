@@ -4,7 +4,7 @@
 //! anywhere in the free triangles, and the triangles' sides along an
 //! obstacle or the board edge are fixed (constraint) edges it can't cross.
 //! What's cut out is kept piece by piece from one map to the next
-//! ([`crate::pour::cutout`]); the triangulation is made afresh.
+//! ([`crate::cutout`]); the triangulation is made afresh.
 //! The last worked out are kept ([`Spaces`]), so maps made from the same
 //! copper and room share one. Points are found in it with
 //! [`Seeds`] and a search over neighbouring triangles, not spade's
@@ -16,13 +16,13 @@ use std::sync::{Arc, LazyLock, Mutex};
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
 use crate::copper_index::Item;
-use crate::fast_hash::{FastMap, FastSet};
-use crate::geometry::Pt;
-use crate::pad_polygon::room_round;
-use crate::pour::cutout::{
+use crate::cutout::{
     capsule_cut, circle_cut, cut_out, edge_cuts, grid_round, rectangle_cut, Cut, Mark,
 };
-use crate::pour::outlines::{polygon, shape_contains, Contour};
+use crate::fast_hash::{FastMap, FastSet};
+use crate::geometry::Pt;
+use crate::outlines::{polygon, shape_contains, Contour};
+use crate::pad_polygon::room_round;
 use crate::route::{Router, Start};
 use crate::threads::lock;
 

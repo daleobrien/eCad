@@ -297,3 +297,9 @@ Entries up to 2026-12-19 are in
 - Measured with Improve, 1,000 steps, M3 Pro, `core` (`exits-before`, `exits-after`, `exits-rules-core`): exits 0.409, 0.361, 0.356; dips 610, 632, 512; neatness ratio to the first 0.962 and then 0.971, with short pieces (`calm`) 0.245 → 0.266; 9 boards less neat than the first, from 5. Clean 28, 29, 29; open 476, 473, 474 (`xilinx_5213` is back to 55); no rules broken, quality ratio 1.000.
 - Neater on 30 boards: neatness ratio 0.882 → 0.903 (`exits-b3`, `exits-b5`), exits the same.
 - No saved field. Tests: `exits.rs`, `neaten/tests.rs`.
+
+### 2027-01-01 — Square exits picked blind, 9 of 10
+
+- Ten unlabelled pairs, `exits-before` against `exits-rules-core`, always-on neatening only: boards by chance from `core` (not those already seen, nor any with other vias or open connections), each cropped to the 16 mm where the tracks differ most, sides by a coin toss. The new one was picked in 9. That's the change at its strongest, not a typical patch of board.
+- The one lost is `oasis__pcb`: a short wide track between two pads, where going straight out of the upper one put the slant at the lower one.
+- Docs only.

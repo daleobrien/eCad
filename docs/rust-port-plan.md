@@ -2269,3 +2269,19 @@ Entries up to 2026-12-19 are in
   `allow` is gone.
 - No saved field. Tests: no new ones; they use the same methods, and a few kept for
   tests (`pan_with_tool`, `dock_all`, `test_offer`).
+
+### 2027-01-01 — F4, the app's half: what takes a click or a key, in short lists
+
+- `on_key`, `on_mouse_move`, `press`, `board_mouse_down` and `board_mouse_move` were
+  each one long list of "if this is going on, it takes the event". Each part is now a
+  method that says whether it took it, and the function is the list of them, in the
+  same order. Where a part does something and lets the event go on, a comment says so.
+- New files: `keys.rs` (`on_key`, its `KeyPress`, and a part for each thing that takes
+  keys) and `sheet_drag.rs` (`drag_on_sheet`, what a move does to each `Drag`).
+  `BoardPress` in `board_input.rs` is what the parts of a press on the board share.
+- No change to what a click, a move or a key does.
+- No saved field. Tests: 26 more in `input_tests.rs`, passing before the split and
+  after: the Route tool's keys, ⌘ with a fix, candidates or Improve, Tab, Page Up and
+  Down, ⌥⌘F, V, the board's and the sheet's other keys, each board tool's press and move,
+  double-clicks and Shift on the board, a keep-out's corner, a via on the selected
+  track, and each kind of drag.

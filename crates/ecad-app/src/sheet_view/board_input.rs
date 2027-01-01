@@ -1,12 +1,34 @@
 //! Mouse handling on the PCB: pressing, dragging and releasing footprints
 //! (turning one is `turn_drag.rs`),
-//! tracks, vias, the board outline and band selection.
+//! tracks, vias, the board outline and band selection. A press is offered to
+//! each thing that may be there in turn, and the first to take it has it.
 
 use super::click_through::BoardPick;
 use super::*;
 use ecad_core::board_text::BoardTextField;
 
+/// A press on the board, as each part of `board_mouse_down` looks at it.
+struct BoardPress {
+    /// Where it is, on the sheet and on the board.
+    sheet: Pt,
+    bp: Pt,
+    /// Shift or ⌘ is held: what's pressed is added to what's selected, or
+    /// taken out.
+    toggling: bool,
+    clicks: usize,
+    /// The grid a drag goes by, and a draft's or a text's.
+    pitch: f64,
+    fine_pitch: f64,
+    /// A footprint clicked through to is the one held, whatever's over it.
+    held: bool,
+    /// The piece of a track picked before the press.
+    piece: Option<TrackPiece>,
+    /// The outline was selected before the press.
+    outline_was_selected: bool,
+}
+
 impl SheetView {
+    /// The order is what a press does: see `input_tests.rs`.
     pub(crate) fn board_mouse_down(
         &mut self,
         sheet: Pt,
@@ -17,24 +39,65 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
+        let toggling = ev.modifiers.shift || ev.modifiers.secondary(cx);
+        if self.press_over_board(bp, toggling, cx) {
+            return;
+        }
+        let press = &self.begin_board_press(sheet, bp, toggling, ev);
+        if self.press_laid_route(press, cx)
+            || self.press_track_part(press, cx)
+            || self.press_area_corner(press, cx)
+        {
+            return;
+        }
+        // Any other click puts the pour or keep-out down, and goes on (a
+        // click on its copper picks it again, on release).
+        self.pcb.unpick_areas();
+        let taken = self.press_outline_corner(press, cx)
+            || self.press_draft(press, cx)
+            || self.press_text(press, cx)
+            || self.press_footprint(press, cx)
+            || self.press_copper(press, cx)
+            || self.press_edge(press, cx)
+            || self.press_bare_board(press, cx);
+        if !taken {
+            self.press_off_board(press, cx);
+        }
+    }
+
+    // Each of these says whether it took the press.
+
+    /// What's drawn over everything on the board: a stroke to start, the
+    /// handle to turn by, a suggestion's ghost.
+    fn press_over_board(&mut self, bp: Pt, toggling: bool, cx: &mut Context<Self>) -> bool {
         // With Sketch armed, pressing starts the stroke.
         if self.routing.sketch_press(bp) {
             cx.notify();
-            return;
+            return true;
         }
-        let toggling = ev.modifiers.shift || ev.modifiers.secondary(cx);
         // The selected footprint's handle is over everything else.
         if !toggling && self.press_turn_handle(bp) {
             cx.notify();
-            return;
+            return true;
         }
         // Clicking a suggested route's ghost lays it.
         if let Some(index) = self.suggestion_at(bp) {
             self.accept_suggestion(index);
             cx.notify();
-            return;
+            return true;
         }
-        let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
+        false
+    }
+
+    /// Note the press, and put down what was picked on the sheet. What was
+    /// picked on the board before is looked at first.
+    fn begin_board_press(
+        &mut self,
+        sheet: Pt,
+        bp: Pt,
+        toggling: bool,
+        ev: &MouseDownEvent,
+    ) -> BoardPress {
         // Clicked again there, what's picked gives way to what's under it
         // once the button is let go without a drag.
         let again = !toggling && self.pressed_there(bp);
@@ -44,54 +107,85 @@ impl SheetView {
         // A footprint clicked through to is the one held, whatever's over it.
         let held = matches!(picked, Some(BoardPick::Item(id))
             if self.board_placements_at(bp).contains(&id));
-        // The outline's corners can only be dragged once it is selected, and
-        // pressing the track selected on its own picks a piece or a corner
-        // of it to drag.
         let outline_was_selected = self.pcb.press(bp, next);
         self.routing.unpick_connections();
         self.schematic.clear();
-        // Pressing a track the new router laid gets ready to drag the
-        // route somewhere new.
-        if !toggling && !held && self.press_route(bp) {
-            cx.notify();
-            return;
+        BoardPress {
+            sheet,
+            bp,
+            toggling,
+            clicks: ev.click_count,
+            pitch: if ev.modifiers.alt { 0.1 } else { 0.5 },
+            fine_pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
+            held,
+            piece,
+            outline_was_selected,
         }
-        if !toggling && self.press_selected_track(bp, pitch) {
+    }
+
+    /// Pressing a track the new router laid gets ready to drag the route
+    /// somewhere new.
+    fn press_laid_route(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if !press.toggling && !press.held && self.press_route(press.bp) {
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
+    /// Pressing the track selected on its own picks a piece or a corner of
+    /// it to drag.
+    fn press_track_part(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if !press.toggling && self.press_selected_track(press.bp, press.pitch) {
             // A piece just picked stays; it takes another click to go on.
             let now = self.picked_piece();
-            if now.is_some_and(|now| piece.is_none_or(|was| was.index != now.index)) {
+            if now.is_some_and(|now| press.piece.is_none_or(|was| was.index != now.index)) {
                 self.pcb.press_picked();
             }
             cx.notify();
-            return;
+            return true;
         }
-        // The picked pour's corners can be dragged; any other click puts
-        // the pour down (a click on its copper picks it again, on release).
-        if let Some((zone, index)) = self.pour_corner_at(bp).filter(|_| !toggling) {
+        false
+    }
+
+    /// The picked pour's or keep-out's corners can be dragged.
+    fn press_area_corner(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if let Some((zone, index)) = self.pour_corner_at(press.bp).filter(|_| !press.toggling) {
             self.pcb.deselect();
             self.pcb.begin_drag(BoardDrag::PourCorner {
                 zone,
                 index,
                 recorded: false,
-                pitch,
+                pitch: press.pitch,
             });
             cx.notify();
-            return;
+            return true;
         }
-        self.pcb.unpick_areas();
+        false
+    }
 
-        if let Some(index) = self.board_corner_at(bp).filter(|_| outline_was_selected) {
+    /// The outline's corners can only be dragged once it is selected.
+    fn press_outline_corner(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if let Some(index) = self
+            .board_corner_at(press.bp)
+            .filter(|_| press.outline_was_selected)
+        {
             self.pcb.select_outline();
             self.pcb.begin_drag(BoardDrag::Corner {
                 index,
                 recorded: false,
-                pitch,
+                pitch: press.pitch,
             });
             cx.notify();
-            return;
+            return true;
         }
-        if let Some(id) = self.board_draft_at(bp).filter(|_| !held) {
-            if toggling {
+        false
+    }
+
+    /// A pad or drawing of a footprint being drawn.
+    fn press_draft(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if let Some(id) = self.board_draft_at(press.bp).filter(|_| !press.held) {
+            if press.toggling {
                 self.pcb.toggle_selected(id);
                 self.pcb.end_drag();
             } else {
@@ -101,26 +195,31 @@ impl SheetView {
                     .board_ref()
                     .and_then(|board| board.drafts.iter().find(|d| d.id == id))
                     .map(|d| d.bounds().center())
-                    .unwrap_or(bp);
+                    .unwrap_or(press.bp);
                 self.pcb.begin_drag(BoardDrag::Move {
-                    start: bp,
+                    start: press.bp,
                     reference,
                     applied: Pt::ORIGIN,
                     recorded: false,
-                    pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
+                    pitch: press.fine_pitch,
                 });
             }
             cx.notify();
-            return;
+            return true;
         }
-        if let Some(id) = self.board_text_at(bp).filter(|_| !held) {
-            if ev.click_count >= 2 && !toggling {
+        false
+    }
+
+    /// The user's own text, typed in by a double-click.
+    fn press_text(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if let Some(id) = self.board_text_at(press.bp).filter(|_| !press.held) {
+            if press.clicks >= 2 && !press.toggling {
                 self.pcb.select_only(id);
                 self.panels.show_properties();
                 self.start_board_text_edit(id, BoardTextField::Words, cx);
-                return;
+                return true;
             }
-            if toggling {
+            if press.toggling {
                 self.pcb.toggle_selected(id);
                 self.pcb.end_drag();
             } else {
@@ -128,27 +227,32 @@ impl SheetView {
                 self.panels.show_properties();
                 let texts = self.board_ref().map(|board| &board.texts);
                 self.pcb.begin_drag(BoardDrag::Move {
-                    start: bp,
+                    start: press.bp,
                     reference: texts
                         .and_then(|texts| texts.iter().find(|t| t.id == id))
-                        .map_or(bp, |t| t.at),
+                        .map_or(press.bp, |t| t.at),
                     applied: Pt::ORIGIN,
                     recorded: false,
-                    pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
+                    pitch: press.fine_pitch,
                 });
             }
             cx.notify();
-            return;
+            return true;
         }
+        false
+    }
+
+    /// A footprint, and the pad of it pressed.
+    fn press_footprint(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
         // A track or via over a footprint wins over the footprint, unless
         // the press is on one of its pads.
-        let copper_first = if !held && self.board_pad_at(bp).is_none() {
-            self.board_copper_at(bp)
+        let copper_first = if !press.held && self.board_pad_at(press.bp).is_none() {
+            self.board_copper_at(press.bp)
         } else {
             None
         };
         let under = if copper_first.is_none() {
-            self.board_placements_at(bp)
+            self.board_placements_at(press.bp)
         } else {
             Vec::new()
         };
@@ -156,16 +260,16 @@ impl SheetView {
         // so it can be dragged. Shift adds the first instead.
         let pressed = under
             .iter()
-            .find(|id| !toggling && self.pcb.selection().contains(id))
+            .find(|id| !press.toggling && self.pcb.selection().contains(id))
             .or(under.first());
         if let Some(&id) = pressed {
             // A click on a pad picks the pad too, lighting up its net.
-            self.pcb.pick_pad(self.board_pad_of(id, bp));
-            if ev.click_count >= 2 && !toggling {
+            self.pcb.pick_pad(self.board_pad_of(id, press.bp));
+            if press.clicks >= 2 && !press.toggling {
                 // Double-clicking a footprint picks it alone.
                 self.pcb.select_only(id);
             }
-            if toggling {
+            if press.toggling {
                 self.pcb.toggle_selected(id);
             } else {
                 self.pcb.select_held(id);
@@ -183,17 +287,22 @@ impl SheetView {
                 })
                 .unwrap_or(Pt::ORIGIN);
             self.pcb.begin_drag(BoardDrag::Move {
-                start: bp,
+                start: press.bp,
                 reference,
                 applied: Pt::ORIGIN,
                 recorded: false,
-                pitch,
+                pitch: press.pitch,
             });
             cx.notify();
-            return;
+            return true;
         }
-        if let Some(id) = self.board_copper_at(bp) {
-            if toggling {
+        false
+    }
+
+    /// A track or via.
+    fn press_copper(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if let Some(id) = self.board_copper_at(press.bp) {
+            if press.toggling {
                 self.pcb.toggle_selected(id);
             } else {
                 self.pcb.select_only(id);
@@ -202,36 +311,51 @@ impl SheetView {
             }
             self.pcb.end_drag();
             // A via can be dragged, the tracks ending on it following.
-            if !toggling {
-                self.press_via(id, bp, pitch);
+            if !press.toggling {
+                self.press_via(id, press.bp, press.pitch);
             }
             cx.notify();
-            return;
+            return true;
         }
-        if !self.board_is_endless() && self.board_edge_at(bp) {
+        false
+    }
+
+    /// The board's edge selects its outline.
+    fn press_edge(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
+        if !self.board_is_endless() && self.board_edge_at(press.bp) {
             self.pcb.select_outline();
             self.pcb.end_drag();
             cx.notify();
-            return;
+            return true;
         }
+        false
+    }
+
+    /// Bare board starts a box.
+    fn press_bare_board(&mut self, press: &BoardPress, cx: &mut Context<Self>) -> bool {
         let inside = self.board_is_endless()
-            || self
-                .board_ref()
-                .is_some_and(|board| ecad_core::geometry::polygon_contains(&board.outline, bp));
+            || self.board_ref().is_some_and(|board| {
+                ecad_core::geometry::polygon_contains(&board.outline, press.bp)
+            });
         if inside {
-            if !toggling {
+            if !press.toggling {
                 self.pcb.deselect();
             }
             self.pcb.begin_drag(BoardDrag::Band {
-                origin: bp,
-                current: bp,
+                origin: press.bp,
+                current: press.bp,
             });
             cx.notify();
-            return;
+            return true;
         }
+        false
+    }
+
+    /// Off the board's edge, a drag moves the board on the sheet.
+    fn press_off_board(&mut self, press: &BoardPress, cx: &mut Context<Self>) {
         if let Some(origin) = self.board_ref().map(|board| board.origin) {
             self.pcb.begin_drag(BoardDrag::AreaMove {
-                start: sheet,
+                start: press.sheet,
                 origin,
                 recorded: false,
             });
@@ -248,7 +372,6 @@ impl SheetView {
             cx.notify();
             return;
         }
-        let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
         match self.pcb.drag() {
             // Handled above.
             BoardDrag::Nudge { .. } | BoardDrag::Turn { .. } => {}
@@ -264,84 +387,18 @@ impl SheetView {
                 reference,
                 applied,
                 recorded,
-                pitch: drag_pitch,
+                pitch,
             } => {
-                // Drafts and texts move on the fine footprint grid, footprints on the
-                // board's.
-                let pitch = if drag_pitch < 0.1 {
-                    if ev.modifiers.alt {
-                        0.01
-                    } else {
-                        0.05
-                    }
-                } else {
-                    pitch
-                };
-                let target = (reference + (bp - start)).snapped(pitch);
-                let delta = target - (reference + applied);
-                if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
-                    if !recorded {
-                        // What the move changes shows against how it was.
-                        let before = self.routability();
-                        self.push_undo();
-                        self.routing.move_began(before);
-                    }
-                    let ids = self.pcb.selection().clone();
-                    if let Some(board) = self.board_mut() {
-                        board.move_items(&ids, delta);
-                    }
-                    self.pcb.moved_by(delta, pitch);
-                    cx.notify();
-                }
+                let target = reference + (bp - start);
+                let pitch = move_pitch(pitch, ev.modifiers.alt);
+                self.drag_items(target, reference + applied, recorded, pitch, cx);
             }
             BoardDrag::Corner {
                 index,
                 recorded,
-                pitch: drag_pitch,
-            } => {
-                let q = bp.snapped(drag_pitch);
-                if !recorded {
-                    self.push_undo();
-                }
-                if let Some(board) = self.board_mut() {
-                    if index < board.outline.len() {
-                        board.outline[index] = q;
-                    }
-                }
-                self.pcb.drag_recorded();
-                cx.notify();
-            }
-            BoardDrag::Band { origin, .. } => {
-                let band = Rect::from_corners(origin, bp);
-                let mut ids: HashSet<Uuid> = HashSet::new();
-                if let Some(board) = self.board_ref() {
-                    for placement in &board.placements {
-                        if let Some(Some(footprint)) =
-                            self.footprint_cache.get(&placement.footprint)
-                        {
-                            let b = footprint.placed_bounds(placement);
-                            if band.contains(Pt::new(b.x, b.y))
-                                && band.contains(Pt::new(b.max_x(), b.max_y()))
-                            {
-                                ids.insert(placement.id);
-                            }
-                        }
-                    }
-                }
-                if let Some(board) = self.board_ref() {
-                    let drafts = board.drafts.iter().map(|d| (d.id, d.bounds()));
-                    let texts = board.texts.iter().map(|t| (t.id, t.bounds()));
-                    for (id, b) in drafts.chain(texts) {
-                        if band.contains(Pt::new(b.x, b.y))
-                            && band.contains(Pt::new(b.max_x(), b.max_y()))
-                        {
-                            ids.insert(id);
-                        }
-                    }
-                }
-                self.pcb.band_to(bp, ids);
-                cx.notify();
-            }
+                pitch,
+            } => self.drag_outline_corner(index, bp.snapped(pitch), recorded, cx),
+            BoardDrag::Band { origin, .. } => self.drag_board_band(origin, bp, cx),
             BoardDrag::TrackPiece { .. } | BoardDrag::TrackCorner { .. } => {
                 if self.drag_track_part(bp) {
                     cx.notify();
@@ -356,12 +413,12 @@ impl SheetView {
                 zone,
                 index,
                 recorded,
-                pitch: drag_pitch,
+                pitch,
             } => {
                 if !recorded {
                     self.push_undo();
                 }
-                self.move_pour_corner(zone, index, bp.snapped(drag_pitch));
+                self.move_pour_corner(zone, index, bp.snapped(pitch));
                 self.pcb.drag_recorded();
                 cx.notify();
             }
@@ -369,19 +426,92 @@ impl SheetView {
                 start,
                 origin,
                 recorded,
-            } => {
-                let d = Pt::new(sheet.x - start.x, sheet.y - start.y);
-                let to = (origin + d).snapped(0.5);
-                if !recorded {
-                    self.push_undo();
-                }
-                if let Some(board) = self.board_mut() {
-                    board.origin = to;
-                }
-                self.pcb.drag_recorded();
-                cx.notify();
+            } => self.drag_board_to(origin + (sheet - start), recorded, cx),
+        }
+    }
+
+    /// Move what's selected from `now` to the grid point of `pitch` nearest
+    /// `target`. Nothing's done until that's somewhere else.
+    fn drag_items(
+        &mut self,
+        target: Pt,
+        now: Pt,
+        recorded: bool,
+        pitch: f64,
+        cx: &mut Context<Self>,
+    ) {
+        let delta = target.snapped(pitch) - now;
+        if delta.x.abs() > 1e-9 || delta.y.abs() > 1e-9 {
+            if !recorded {
+                // What the move changes shows against how it was.
+                let before = self.routability();
+                self.push_undo();
+                self.routing.move_began(before);
+            }
+            let ids = self.pcb.selection().clone();
+            if let Some(board) = self.board_mut() {
+                board.move_items(&ids, delta);
+            }
+            self.pcb.moved_by(delta, pitch);
+            cx.notify();
+        }
+    }
+
+    /// Move corner `index` of the outline to `q`.
+    fn drag_outline_corner(&mut self, index: usize, q: Pt, recorded: bool, cx: &mut Context<Self>) {
+        if !recorded {
+            self.push_undo();
+        }
+        if let Some(board) = self.board_mut() {
+            if index < board.outline.len() {
+                board.outline[index] = q;
             }
         }
+        self.pcb.drag_recorded();
+        cx.notify();
+    }
+
+    /// Select what's all inside the box from `origin` to `bp`.
+    fn drag_board_band(&mut self, origin: Pt, bp: Pt, cx: &mut Context<Self>) {
+        let band = Rect::from_corners(origin, bp);
+        let mut ids: HashSet<Uuid> = HashSet::new();
+        if let Some(board) = self.board_ref() {
+            for placement in &board.placements {
+                if let Some(Some(footprint)) = self.footprint_cache.get(&placement.footprint) {
+                    let b = footprint.placed_bounds(placement);
+                    if band.contains(Pt::new(b.x, b.y))
+                        && band.contains(Pt::new(b.max_x(), b.max_y()))
+                    {
+                        ids.insert(placement.id);
+                    }
+                }
+            }
+        }
+        if let Some(board) = self.board_ref() {
+            let drafts = board.drafts.iter().map(|d| (d.id, d.bounds()));
+            let texts = board.texts.iter().map(|t| (t.id, t.bounds()));
+            for (id, b) in drafts.chain(texts) {
+                if band.contains(Pt::new(b.x, b.y)) && band.contains(Pt::new(b.max_x(), b.max_y()))
+                {
+                    ids.insert(id);
+                }
+            }
+        }
+        self.pcb.band_to(bp, ids);
+        cx.notify();
+    }
+
+    /// Move the board on the sheet, its origin to the grid point nearest `to`.
+    fn drag_board_to(&mut self, to: Pt, recorded: bool, cx: &mut Context<Self>) {
+        let to = to.snapped(0.5);
+        if !recorded {
+            self.push_undo();
+        }
+        if let Some(board) = self.board_mut() {
+            board.origin = to;
+        }
+        self.pcb.drag_recorded();
+        cx.notify();
     }
 
     pub(crate) fn board_mouse_up(&mut self, cx: &mut Context<Self>) {
@@ -439,5 +569,16 @@ impl SheetView {
             self.pcb.end_drag();
             cx.notify();
         }
+    }
+}
+
+/// The grid what's moved goes by now, the last having been `pitch`. Drafts
+/// and texts move on the fine footprint grid, footprints on the board's.
+fn move_pitch(pitch: f64, alt: bool) -> f64 {
+    match (pitch < 0.1, alt) {
+        (true, true) => 0.01,
+        (true, false) => 0.05,
+        (false, true) => 0.1,
+        (false, false) => 0.5,
     }
 }

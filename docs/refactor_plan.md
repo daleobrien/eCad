@@ -147,7 +147,7 @@ selection, and they'd have to keep each other up to date.
 
 Worth splitting, as they change often or are hard to follow:
 
-- [ ] `sheet_view/input.rs`: `on_key` (349 lines), `on_mouse_move`, `press`;
+- [x] `sheet_view/input.rs`: `on_key` (349 lines), `on_mouse_move`, `press`;
   `board_input.rs`: `board_mouse_down` (257), `board_mouse_move`. Each is a
   list of "if this is going on, it takes the event". Make each part a method
   that says whether it took the event, called in the same order from a short

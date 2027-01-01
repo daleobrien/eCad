@@ -1,5 +1,5 @@
-//! Who takes an event, on GPUI's test platform: Esc and Return through
-//! `on_key`, and a press or a move over the things it can land on. The
+//! Who takes an event, on GPUI's test platform: keys through `on_key`, and a
+//! press or a move over the things it can land on, or with one held. The
 //! order these are tried in is what the app does, so each test sets up two
 //! things that want the event and checks that the first took it and the
 //! other was left as it was.
@@ -13,11 +13,11 @@ use ecad_core::board_text::BoardText;
 use ecad_core::checks::Fix;
 use ecad_core::draft::{BoardDraft, DraftItem, PadKind};
 use ecad_core::model::LabelField;
-use ecad_core::{blocks, Track, Via, Zone};
+use ecad_core::{blocks, Keepout, Track, Via, Zone};
 use gpui::{Entity, Keystroke, TestAppContext, VisualTestContext};
 
 use super::draft::DraftTool;
-use super::edit_tests::{board_in, board_of, crossed, on_sheet, routed, G1, R1, R2};
+use super::edit_tests::{board_in, board_of, crossed, on_sheet, routed, G1, G2, R1, R2};
 use super::*;
 use crate::route_choice::{RouteChoice, Until};
 
@@ -73,15 +73,30 @@ fn key_then(
     name: &'static str,
     look: impl FnOnce(&mut SheetView),
 ) {
-    let event = KeyDownEvent {
-        keystroke: Keystroke::parse(name).unwrap(),
-        is_held: false,
-        prefer_character_input: false,
-    };
+    let event = pressed(Keystroke::parse(name).unwrap());
     view.update_in(cx, |view, window, cx| {
         view.on_key(&event, window, cx);
         look(view);
     });
+}
+
+/// Press `name` with the platform's command key held: ⌘, or Ctrl.
+fn command_key(view: &Entity<SheetView>, cx: &mut Cx, name: &'static str) {
+    let mut keystroke = Keystroke::parse(name).unwrap();
+    view.update_in(cx, |view, window, cx| {
+        let mac = cx.platform_info().is_mac();
+        keystroke.modifiers.platform = mac;
+        keystroke.modifiers.control = !mac;
+        view.on_key(&pressed(keystroke), window, cx);
+    });
+}
+
+fn pressed(keystroke: Keystroke) -> KeyDownEvent {
+    KeyDownEvent {
+        keystroke,
+        is_held: false,
+        prefer_character_input: false,
+    }
 }
 
 /// The window point showing sheet point `sheet`, scrolled to the middle.
@@ -670,6 +685,347 @@ fn return_finishes_a_wire_and_otherwise_does_nothing(cx: &mut TestAppContext) {
     });
 }
 
+// ---- Other keys ----
+
+#[gpui::test]
+fn command_leaves_a_fix_the_candidates_and_improve_alone(cx: &mut TestAppContext) {
+    let (drawing, track) = with_track(&across_body());
+    let (view, cx) = board(drawing, cx);
+    for name in ["escape", "enter"] {
+        view.update(cx, |view, _| {
+            view.hand.take_up(Tool::BoardText { cursor: None });
+            widen(view, track);
+        });
+        command_key(&view, cx, name);
+        view.update(cx, |view, _| {
+            assert!(view.design_check.offers_fix());
+            assert_eq!(track_width(view), 0.25);
+            // Esc goes on to the tool.
+            assert_eq!(view.hand.tool().is_board_text(), name == "enter");
+        });
+    }
+    // The ghosts of the candidate shown have no such exception.
+    let (view, cx) = board(crossed(), &mut cx.cx);
+    candidates(&view, cx);
+    view.update(cx, |view, _| {
+        assert!(view.routing.suggesting().is_some());
+    });
+    command_key(&view, cx, "escape");
+    view.update(cx, |view, _| {
+        assert!(view.candidates_listed() && view.routing.suggesting().is_none());
+    });
+    let (view, cx) = board(crossed(), &mut cx.cx);
+    improved(&view, cx);
+    for name in ["enter", "escape"] {
+        command_key(&view, cx, name);
+        view.update(cx, |view, _| {
+            assert!(view.improve_ready());
+            assert!(view.board_ref().unwrap().tracks.is_empty());
+        });
+    }
+}
+
+#[gpui::test]
+fn up_and_down_step_the_candidates_before_nudging(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    candidates(&view, cx);
+    let at = |view: &SheetView| view.board_ref().unwrap().placements[R1].offset;
+    let was = view.update(cx, |view, _| {
+        view.pcb.select(only(placement(view, R1)));
+        at(view)
+    });
+    for name in ["down", "up"] {
+        key(&view, cx, name);
+        view.update(cx, |view, _| {
+            assert!(view.candidates_listed() && view.routing.suggesting().is_some());
+            assert_eq!(at(view), was);
+        });
+    }
+    // Left isn't the candidates'.
+    key(&view, cx, "left");
+    view.update(cx, |view, _| {
+        assert_eq!(at(view), was - Pt::new(0.5, 0.0));
+        assert!(!view.candidates_listed());
+    });
+    key(&view, cx, "up");
+    view.update(cx, |view, _| {
+        assert_eq!(at(view), was + Pt::new(-0.5, 0.5));
+    });
+}
+
+#[gpui::test]
+fn tab_goes_between_fields_and_otherwise_types(cx: &mut TestAppContext) {
+    let (view, cx) = window(crossed(), cx);
+    editing(&view, cx);
+    let on = |view: &SheetView, field| {
+        view.typing
+            .edit()
+            .is_some_and(|e| e.target == EditTarget::TitleField(field))
+    };
+    view.update_in(cx, |view, window, cx| {
+        let mut press = |view: &mut SheetView, name: &'static str| {
+            let event = pressed(Keystroke::parse(name).unwrap());
+            view.on_key(&event, window, cx);
+        };
+        // With nowhere else to go it stays.
+        view.clear_tab_stops();
+        press(view, "tab");
+        assert!(on(view, TitleField::Title) && title(view).is_empty());
+        for field in [TitleField::Title, TitleField::Author, TitleField::Company] {
+            view.tab_stop(EditTarget::TitleField(field), move |view, cx| {
+                view.start_title_edit(field, cx);
+            });
+        }
+        press(view, "tab");
+        assert!(on(view, TitleField::Author));
+        assert_eq!(title(view), "typed");
+        press(view, "shift-tab");
+        assert!(on(view, TitleField::Title));
+        press(view, "shift-tab");
+        assert!(on(view, TitleField::Company));
+    });
+    command_key(&view, cx, "tab");
+    view.update(cx, |view, _| assert!(on(view, TitleField::Company)));
+}
+
+#[gpui::test]
+fn the_library_search_shortcut_is_over_the_typing(cx: &mut TestAppContext) {
+    let (view, cx) = window(crossed(), cx);
+    editing(&view, cx);
+    command_key(&view, cx, "alt-f");
+    view.update(cx, |view, _| {
+        assert!(view.library_search_focused() && !view.typing.is_on());
+        assert_eq!(title(view), "typed");
+    });
+    // And over the box itself, which it closes.
+    command_key(&view, cx, "alt-f");
+    view.update(cx, |view, _| assert!(view.library.search.is_none()));
+}
+
+/// The Route tool in hand on the top, from G1 to a corner at (5, 8).
+fn routing(view: &Entity<SheetView>, cx: &mut Cx) {
+    view.update(cx, |view, _| {
+        view.hand.take_up(Tool::Route(Stroke::default()));
+        view.routing.route_on(CopperLayer::Top);
+        view.begin_route(G1);
+        view.hand.route_mut().unwrap().points = vec![G1, CORNER];
+        // Selected, so a key let past would work on it.
+        view.pcb.select(only(placement(view, R2)));
+    });
+}
+
+const CORNER: Pt = Pt::new(5.0, 8.0);
+
+#[gpui::test]
+fn the_route_tool_takes_its_letters(cx: &mut TestAppContext) {
+    for name in ["l", "v"] {
+        let (view, cx) = board(crossed(), cx);
+        routing(&view, cx);
+        command_key(&view, cx, "l");
+        view.update(cx, |view, _| {
+            assert_eq!(view.hand.tool().route_points(), [G1, CORNER]);
+        });
+        key(&view, cx, name);
+        view.update(cx, |view, _| {
+            let board = view.board_ref().unwrap();
+            assert_eq!((board.tracks.len(), board.vias.len()), (1, 1));
+            assert_eq!(board.vias[0].at, CORNER);
+            assert_eq!(view.routing.layer(), CopperLayer::Bottom);
+            assert_eq!(view.hand.tool().route_points(), [CORNER]);
+        });
+    }
+    let (view, cx) = board(crossed(), cx);
+    routing(&view, cx);
+    command_key(&view, cx, "w");
+    view.update(cx, |view, _| assert!(view.hand.tool().is_route()));
+    key(&view, cx, "w");
+    view.update(cx, |view, _| {
+        assert_eq!(*view.hand.tool(), Tool::Select);
+        assert!(view.board_ref().unwrap().tracks.is_empty());
+    });
+}
+
+#[gpui::test]
+fn the_route_tool_takes_backspace_before_the_selection(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    routing(&view, cx);
+    view.update(cx, |view, _| {
+        view.hand.route_mut().unwrap().cursor = Some(BODY);
+    });
+    key(&view, cx, "backspace");
+    view.update(cx, |view, _| {
+        assert_eq!(view.hand.tool().route_points(), [G1]);
+        assert_eq!(view.hand.tool().route_cursor(), Some(BODY));
+    });
+    for _ in 0..2 {
+        key(&view, cx, "delete");
+        view.update(cx, |view, _| {
+            assert!(view.hand.tool().is_route() && view.hand.tool().route_points().is_empty());
+            assert!(view.hand.tool().route_cursor().is_none());
+            assert_eq!(view.board_ref().unwrap().placements.len(), 2);
+        });
+    }
+}
+
+#[gpui::test]
+fn tab_lays_the_rest_of_the_route(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    routing(&view, cx);
+    view.update(cx, |view, _| {
+        let line = view.hand.route_mut().unwrap();
+        line.points = vec![G1];
+        line.cursor = Some(G2);
+    });
+    key(&view, cx, "tab");
+    settle(cx);
+    view.update(cx, |view, _| {
+        assert!(!view.board_ref().unwrap().tracks.is_empty());
+        assert!(view.hand.tool().is_route() && view.hand.tool().route_points().is_empty());
+    });
+}
+
+#[gpui::test]
+fn page_up_and_down_change_the_layer_on_the_board(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    let layer = |view: &Entity<SheetView>, cx: &mut Cx| view.update(cx, |v, _| v.routing.layer());
+    view.update(cx, |view, _| view.routing.route_on(CopperLayer::Top));
+    command_key(&view, cx, "pagedown");
+    assert_eq!(layer(&view, cx), CopperLayer::Top);
+    key(&view, cx, "pagedown");
+    assert_eq!(layer(&view, cx), CopperLayer::Bottom);
+    key(&view, cx, "pageup");
+    assert_eq!(layer(&view, cx), CopperLayer::Top);
+    // Off the board they do nothing.
+    view.update(cx, |view, _| view.in_pcb = false);
+    key(&view, cx, "pagedown");
+    assert_eq!(layer(&view, cx), CopperLayer::Top);
+    // With a route going it carries on by a via.
+    view.update(cx, |view, _| view.in_pcb = true);
+    routing(&view, cx);
+    key(&view, cx, "pagedown");
+    view.update(cx, |view, _| {
+        assert_eq!(view.board_ref().unwrap().vias.len(), 1);
+        assert_eq!(view.hand.tool().route_points(), [CORNER]);
+    });
+}
+
+#[gpui::test]
+fn v_is_the_via_tool_only_on_the_board(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    key(&view, cx, "v");
+    view.update(cx, |view, _| assert!(view.hand.tool().is_via()));
+    key(&view, cx, "v");
+    view.update(cx, |view, _| {
+        assert_eq!(*view.hand.tool(), Tool::Select);
+        view.in_pcb = false;
+    });
+    key(&view, cx, "v");
+    view.update(cx, |view, _| {
+        assert_eq!(*view.hand.tool(), Tool::Select);
+    });
+}
+
+#[gpui::test]
+fn the_boards_selection_takes_keys_before_the_sheets(cx: &mut TestAppContext) {
+    let (drawing, track) = with_track(&[Pt::new(2.0, 2.0), Pt::new(8.0, 2.0)]);
+    let (view, cx) = board(drawing, cx);
+    let (id, sheet) = view.update(cx, |view, _| {
+        let part = boxed(AWAY);
+        let id = part.id;
+        view.page_mut().unwrap().parts.push(part);
+        view.schematic.select(only(id));
+        view.pcb.select(only(placement(view, R1)));
+        (id, view.drawing.pages[view.page_index].parts.clone())
+    });
+    let r1 = |view: &SheetView| view.board_ref().unwrap().placements[R1].clone();
+    let was = view.update(cx, |view, _| r1(view));
+    for (name, d) in [
+        ("left", Pt::new(-0.5, 0.0)),
+        ("right", Pt::new(0.5, 0.0)),
+        ("alt-up", Pt::new(0.0, 0.1)),
+        ("alt-down", Pt::new(0.0, -0.1)),
+    ] {
+        let before = view.update(cx, |view, _| r1(view).offset);
+        key(&view, cx, name);
+        view.update(cx, |view, _| {
+            assert!((r1(view).offset - before).distance(d) < 1e-9, "{name}");
+        });
+    }
+    key(&view, cx, "r");
+    view.update(cx, |view, _| assert_ne!(r1(view).rotation, was.rotation));
+    key(&view, cx, "f");
+    view.update(cx, |view, _| assert_ne!(r1(view).side, was.side));
+    let flipped = view.update(cx, |view, _| r1(view));
+    // ⌘ goes past all but Delete.
+    command_key(&view, cx, "left");
+    view.update(cx, |view, _| {
+        assert_eq!(r1(view).offset, flipped.offset);
+        assert_eq!(*view.schematic.selection(), only(id));
+        assert_eq!(view.drawing.pages[view.page_index].parts, sheet);
+        view.pcb.select(only(track));
+    });
+    key(&view, cx, "delete");
+    view.update(cx, |view, _| {
+        assert!(view.board_ref().unwrap().tracks.is_empty());
+        assert_eq!(view.drawing.pages[view.page_index].parts, sheet);
+    });
+}
+
+#[gpui::test]
+fn the_sheets_keys_work_on_what_is_selected(cx: &mut TestAppContext) {
+    let (drawing, ids) = sheet(vec![boxed(HERE), boxed(AWAY)]);
+    let (view, cx) = window(drawing, cx);
+    let at = |view: &SheetView| view.drawing.pages[0].parts[0].items[0].points[0];
+    let was = view.update(cx, |view, _| at(view));
+    // With nothing selected an arrow isn't even an undo step.
+    key(&view, cx, "right");
+    view.update(cx, |view, _| {
+        assert!(at(view) == was && view.history.undo.is_empty());
+        view.schematic.select(only(ids[0]));
+    });
+    key(&view, cx, "right");
+    key(&view, cx, "alt-down");
+    view.update(cx, |view, _| {
+        assert_eq!(at(view), was + Pt::new(GRID_PITCH, -1.0));
+        assert_eq!(view.history.undo.len(), 2);
+    });
+    command_key(&view, cx, "right");
+    view.update(cx, |view, _| assert_eq!(view.history.undo.len(), 2));
+    key(&view, cx, "l");
+    view.update(cx, |view, _| {
+        assert!(!view.drawing.pages[0].parts[0].items[0].filled);
+    });
+    for (name, kind) in [("w", PrimitiveKind::Wire), ("b", PrimitiveKind::Bus)] {
+        key(&view, cx, name);
+        view.update(cx, |view, _| assert!(view.hand.tool().lays(kind)));
+    }
+    // Delete takes back a corner, and only with no wire in hand the part.
+    view.update(cx, |view, _| {
+        let line = view.hand.wire_mut().unwrap();
+        *line = Stroke {
+            points: vec![HERE, AWAY],
+            cursor: Some(AWAY),
+        };
+        view.schematic.select(only(ids[0]));
+    });
+    key(&view, cx, "backspace");
+    view.update(cx, |view, _| {
+        let line = view.hand.wire_mut().unwrap();
+        assert_eq!((line.points.as_slice(), line.cursor), (&[HERE][..], None));
+    });
+    key(&view, cx, "b");
+    view.update(cx, |view, _| view.schematic.select(only(ids[0])));
+    key(&view, cx, "backspace");
+    view.update(cx, |view, _| {
+        let left: Vec<Uuid> = view.drawing.pages[0].parts.iter().map(|p| p.id).collect();
+        assert_eq!(left, [ids[1]]);
+    });
+    command_key(&view, cx, "a");
+    view.update(cx, |view, _| {
+        assert_eq!(*view.schematic.selection(), only(ids[1]));
+    });
+}
+
 // ---- A press on the board ----
 
 #[gpui::test]
@@ -968,6 +1324,122 @@ fn bare_board_starts_a_box_and_off_it_moves_the_board(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+fn the_picked_keepouts_corner_is_over_a_footprint(cx: &mut TestAppContext) {
+    let mut drawing = crossed();
+    let keepout = Keepout::new(vec![Pt::new(12.0, 9.0), BODY, Pt::new(12.0, 5.0)]);
+    let id = keepout.id;
+    board_in(&mut drawing).keepouts.push(keepout);
+    let (view, cx) = board(drawing, cx);
+    view.update(cx, |view, _| view.pcb.pick_keepout(id));
+    on_board(&view, cx, BODY);
+    view.update(cx, |view, _| {
+        assert!(matches!(
+            view.pcb.drag(),
+            BoardDrag::PourCorner { index: 1, zone, .. } if zone == id
+        ));
+        assert!(view.pcb.selection().is_empty());
+        assert_eq!(view.pcb.picked_keepout(), Some(id));
+        view.pcb.end_drag();
+        view.pcb.forget_press();
+    });
+    // Shift adds the footprint, and puts the keep-out down.
+    board_press(&view, cx, BODY, Modifiers::shift());
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
+        assert!(view.pcb.picked_keepout().is_none());
+    });
+}
+
+#[gpui::test]
+fn a_via_on_the_selected_track_is_over_the_tracks_piece(cx: &mut TestAppContext) {
+    let (mut drawing, track) = with_track(&across_body());
+    let via = Via {
+        id: Uuid::new_v4(),
+        at: BODY,
+        diameter: 0.6,
+        drill: 0.3,
+        span: None,
+        net: None,
+    };
+    let id = via.id;
+    board_in(&mut drawing).vias.push(via);
+    let (view, cx) = board(drawing, cx);
+    view.update(cx, |view, _| view.pcb.select(only(track)));
+    on_board(&view, cx, BODY);
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), only(id));
+        assert!(matches!(view.pcb.drag(), BoardDrag::Via { .. }));
+        assert!(view.pcb.track_piece().is_none());
+    });
+}
+
+#[gpui::test]
+fn a_double_click_types_in_a_board_text_or_picks_a_footprint_alone(cx: &mut TestAppContext) {
+    let mut drawing = crossed();
+    let text = BoardText::new("HH", BODY);
+    let id = text.id;
+    board_in(&mut drawing).texts.push(text);
+    let (view, cx) = board(drawing, cx);
+    let (at, parts) = view.update(cx, |view, _| {
+        let parts = HashSet::from([placement(view, R1), placement(view, R2)]);
+        (on_sheet(view, BODY), parts)
+    });
+    // With Shift it's only added.
+    press(&view, cx, at, |e| {
+        e.click_count = 2;
+        e.modifiers = Modifiers::shift();
+    });
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), only(id));
+        assert!(!view.typing.is_on() && !view.pcb.is_dragging());
+        view.pcb.select(parts.clone());
+        view.pcb.forget_press();
+    });
+    press(&view, cx, at, |e| e.click_count = 2);
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), only(id));
+        let field = ecad_core::board_text::BoardTextField::Words;
+        let target = EditTarget::BoardText { id, field };
+        assert!(view.typing.text_of(target).is_some() && !view.pcb.is_dragging());
+        view.typing.drop_edit();
+        view.board_mut().unwrap().texts.clear();
+        view.pcb.select(parts);
+        view.pcb.forget_press();
+    });
+    press(&view, cx, at, |e| e.click_count = 2);
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
+        assert!(matches!(view.pcb.drag(), BoardDrag::Move { .. }));
+    });
+}
+
+#[gpui::test]
+fn shift_adds_and_takes_out_what_is_pressed(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    let ids = view.update(cx, |view, _| [placement(view, R1), placement(view, R2)]);
+    view.update(cx, |view, _| view.pcb.select(only(ids[1])));
+    board_press(&view, cx, G1, Modifiers::shift());
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), HashSet::from(ids));
+        // A footprint added can be dragged, with the rest.
+        assert!(matches!(view.pcb.drag(), BoardDrag::Move { .. }));
+        view.pcb.end_drag();
+        view.pcb.forget_press();
+    });
+    board_press(&view, cx, G1, Modifiers::shift());
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), only(ids[1]));
+        view.pcb.end_drag();
+    });
+    // On bare board what's selected stays, for the box to add to.
+    board_press(&view, cx, Pt::new(10.0, 2.0), Modifiers::shift());
+    view.update(cx, |view, _| {
+        assert_eq!(*view.pcb.selection(), only(ids[1]));
+        assert!(matches!(view.pcb.drag(), BoardDrag::Band { .. }));
+    });
+}
+
 // ---- A press on the canvas ----
 
 fn line(kind: PrimitiveKind, points: &[(f64, f64)]) -> Primitive {
@@ -1224,6 +1696,45 @@ fn a_board_tool_takes_a_press_on_a_footprint(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn each_board_tool_takes_the_press_on_a_footprint(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    let at = view.update(cx, |view, _| on_sheet(view, BODY));
+    let nothing_picked = |view: &SheetView| {
+        assert!(view.pcb.selection().is_empty() && !view.pcb.is_dragging());
+        assert!(!view.schematic.is_dragging());
+    };
+    view.update(cx, |view, _| {
+        view.hand.take_up(Tool::Route(Stroke::default()));
+    });
+    left(&view, cx, at);
+    view.update(cx, |view, cx| {
+        assert_eq!(view.hand.tool().route_points(), [BODY]);
+        nothing_picked(view);
+        view.hand.put_down();
+        view.toggle_keepout_tool(cx);
+    });
+    left(&view, cx, at);
+    view.update(cx, |view, cx| {
+        assert_eq!(view.hand.tool().outline().unwrap().points, [BODY]);
+        nothing_picked(view);
+        view.set_draft_tool(Some(DraftTool::Pad(PadKind::Smd)), cx);
+    });
+    left(&view, cx, at);
+    view.update(cx, |view, cx| {
+        assert_eq!(view.board_ref().unwrap().drafts.len(), 1);
+        assert!(view.hand.tool().draft().is_some() && !view.pcb.is_dragging());
+        view.pcb.deselect();
+        view.toggle_board_text_tool(cx);
+    });
+    left(&view, cx, at);
+    view.update(cx, |view, _| {
+        assert_eq!(view.board_ref().unwrap().texts.len(), 1);
+        assert!(view.typing.is_on() && !view.pcb.is_dragging());
+        assert_eq!(view.board_ref().unwrap().placements.len(), 2);
+    });
+}
+
+#[gpui::test]
 fn a_press_off_the_board_lets_the_boards_selection_go(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
     view.update(cx, |view, _| view.pcb.select(only(placement(view, R1))));
@@ -1290,6 +1801,262 @@ fn moved(view: &Entity<SheetView>, cx: &mut Cx, sheet: Pt) {
         };
         view.on_mouse_move(&event, window, cx);
     });
+}
+
+fn lift(view: &Entity<SheetView>, cx: &mut Cx) {
+    view.update(cx, |view, cx| view.on_mouse_up(cx));
+}
+
+/// The corners of item `item` of the first sheet's first part.
+fn corners(view: &SheetView, item: usize) -> Vec<Pt> {
+    view.drawing.pages[0].parts[0].items[item].points.clone()
+}
+
+#[gpui::test]
+fn a_shape_being_placed_follows_and_the_move_goes_on(cx: &mut TestAppContext) {
+    let (drawing, ids) = sheet(vec![boxed(HERE)]);
+    let (view, cx) = window(drawing, cx);
+    view.update(cx, |view, _| {
+        view.hand.take_up(Tool::Place {
+            kind: PrimitiveKind::Rectangle,
+            shown: false,
+        });
+    });
+    moved(&view, cx, HERE);
+    view.update_in(cx, |view, window, cx| {
+        assert!(view.placing_preview().is_some());
+        assert_eq!(view.schematic.hover(), Some(ids[0]));
+        let over_the_bar = MouseMoveEvent {
+            position: point(px(600.0), px(2.0)),
+            ..Default::default()
+        };
+        view.on_mouse_move(&over_the_bar, window, cx);
+        assert!(view.placing_preview().is_none() && view.hand.tool().placing().is_some());
+        assert!(view.schematic.hover().is_none());
+    });
+}
+
+#[gpui::test]
+fn each_board_tool_takes_the_move(cx: &mut TestAppContext) {
+    let (view, cx) = board(crossed(), cx);
+    let at = view.update(cx, |view, _| on_sheet(view, BODY));
+    let line = Stroke::default;
+    let tool = DraftTool::Shape(PrimitiveKind::Line);
+    for held in [
+        Tool::Route(line()),
+        Tool::Outline {
+            keepout: false,
+            line: line(),
+        },
+        Tool::BoardText { cursor: None },
+        Tool::Draft { tool, line: line() },
+    ] {
+        view.update(cx, |view, _| view.hand.take_up(held));
+        moved(&view, cx, at);
+        view.update(cx, |view, _| {
+            let cursor = match view.hand.tool() {
+                Tool::Route(line) | Tool::Outline { line, .. } | Tool::Draft { line, .. } => {
+                    line.cursor
+                }
+                Tool::BoardText { cursor } => *cursor,
+                _ => None,
+            };
+            assert_eq!(cursor, Some(BODY));
+            assert!(view.pcb.hover().is_none() && view.schematic.hover().is_none());
+        });
+    }
+}
+
+#[gpui::test]
+fn a_part_moves_by_the_grid_as_one_undo_step(cx: &mut TestAppContext) {
+    let body = line(PrimitiveKind::Rectangle, &[(40.0, 40.0), (60.0, 60.0)]);
+    let (drawing, _) = sheet(vec![Part::new(vec![body], None)]);
+    let (view, cx) = window(drawing, cx);
+    let was = view.update(cx, |view, _| corners(view, 0)[0]);
+    left(&view, cx, HERE);
+    moved(&view, cx, HERE);
+    view.update(cx, |view, _| {
+        let drag = view.schematic.drag();
+        assert!(matches!(
+            drag,
+            Drag::Move {
+                recorded: false,
+                ..
+            }
+        ));
+        assert!(view.history.undo.is_empty());
+    });
+    moved(&view, cx, HERE + Pt::new(21.0, 0.0));
+    moved(&view, cx, HERE + Pt::new(29.0, 11.0));
+    view.update(cx, |view, _| {
+        let by = corners(view, 0)[0] - was;
+        assert_eq!(by, Pt::new(3.0 * GRID_PITCH, GRID_PITCH));
+        assert_eq!(view.history.undo.len(), 1);
+    });
+    lift(&view, cx);
+    view.update(cx, |view, _| assert!(!view.schematic.is_dragging()));
+}
+
+#[gpui::test]
+fn a_shapes_handle_is_dragged_by_the_grid(cx: &mut TestAppContext) {
+    let wire = line(PrimitiveKind::Wire, &[(50.0, 50.0), (80.0, 50.0)]);
+    let (drawing, ids) = sheet(vec![Part::new(vec![wire], None)]);
+    let (view, cx) = window(drawing, cx);
+    view.update(cx, |view, _| view.schematic.select(only(ids[0])));
+    left(&view, cx, HERE);
+    moved(&view, cx, Pt::new(42.0, 61.0));
+    moved(&view, cx, Pt::new(31.0, 69.0));
+    view.update(cx, |view, _| {
+        assert_eq!(corners(view, 0), [Pt::new(30.0, 70.0), Pt::new(80.0, 50.0)]);
+        assert_eq!(view.history.undo.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn a_label_is_dragged_by_the_millimetre(cx: &mut TestAppContext) {
+    let label = Pt::new(HERE.x - 8.0, HERE.y);
+    let (drawing, _) = sheet(vec![pinned(label)]);
+    let (view, cx) = window(drawing, cx);
+    left(&view, cx, label);
+    moved(&view, cx, label + Pt::new(3.2, 4.1));
+    moved(&view, cx, label + Pt::new(5.2, -2.1));
+    view.update(cx, |view, _| {
+        assert_eq!(corners(view, 2), [label + Pt::new(5.0, -2.0)]);
+        // The part stays.
+        assert_eq!(corners(view, 1), [HERE]);
+        assert_eq!(view.history.undo.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn a_wires_segment_slides_once_it_is_a_step_away(cx: &mut TestAppContext) {
+    let wire = line(
+        PrimitiveKind::Wire,
+        &[(20.0, 20.0), (20.0, 50.0), (80.0, 50.0), (80.0, 90.0)],
+    );
+    let (drawing, _) = sheet(vec![Part::new(vec![wire], None)]);
+    let (view, cx) = window(drawing, cx);
+    left(&view, cx, HERE);
+    moved(&view, cx, HERE + Pt::new(0.0, 4.0));
+    view.update(cx, |view, _| assert!(view.history.undo.is_empty()));
+    moved(&view, cx, HERE + Pt::new(0.0, 11.0));
+    moved(&view, cx, HERE + Pt::new(0.0, 19.0));
+    view.update(cx, |view, _| {
+        let points = [(20.0, 20.0), (20.0, 70.0), (80.0, 70.0), (80.0, 90.0)];
+        assert_eq!(corners(view, 0), points.map(|(x, y)| Pt::new(x, y)));
+        assert_eq!(view.history.undo.len(), 1);
+    });
+}
+
+#[gpui::test]
+fn a_box_selects_what_it_touches_and_keeps_what_was(cx: &mut TestAppContext) {
+    let far = Pt::new(200.0, 100.0);
+    let (drawing, ids) = sheet(vec![boxed(HERE), boxed(AWAY), boxed(far)]);
+    let (view, cx) = window(drawing, cx);
+    view.update(cx, |view, _| view.schematic.select(only(ids[2])));
+    press(&view, cx, Pt::new(30.0, 30.0), |e| {
+        e.modifiers = Modifiers::shift();
+    });
+    moved(&view, cx, Pt::new(95.0, 95.0));
+    view.update(cx, |view, _| {
+        assert_eq!(view.schematic.selection().len(), 3);
+    });
+    moved(&view, cx, HERE);
+    view.update(cx, |view, _| {
+        assert_eq!(*view.schematic.selection(), HashSet::from([ids[0], ids[2]]));
+        assert!(view.history.undo.is_empty());
+    });
+}
+
+#[gpui::test]
+fn a_wire_is_drawn_out_of_a_pin(cx: &mut TestAppContext) {
+    let (drawing, _) = sheet(vec![pinned(AWAY)]);
+    let (view, cx) = window(drawing, cx);
+    left(&view, cx, HERE);
+    moved(&view, cx, HERE + Pt::new(30.0, 0.0));
+    view.update(cx, |view, _| {
+        let Drag::PinWire { from, way } = view.schematic.drag() else {
+            panic!("no wire");
+        };
+        assert_eq!(*from, HERE);
+        assert_eq!(way.last(), Some(&(HERE + Pt::new(30.0, 0.0))));
+        assert!(view.history.undo.is_empty());
+    });
+}
+
+#[gpui::test]
+fn each_drag_on_the_board_follows_the_pointer_as_one_undo_step(cx: &mut TestAppContext) {
+    let mut drawing = crossed();
+    let mut zone = Zone::new("GND", CopperLayer::Top);
+    zone.outline = vec![BODY, Pt::new(12.0, 5.0), Pt::new(12.0, 9.0)];
+    let id = zone.id;
+    board_in(&mut drawing).zones.push(zone);
+    let (view, cx) = board(drawing, cx);
+    let (corner, origin, scale) = view.update(cx, |view, _| {
+        view.pcb.pick_pour(id);
+        let board = view.board_ref().unwrap();
+        (board.outline[0], board.origin, board.scale)
+    });
+    let drag = |cx: &mut Cx, from: Pt, by: &[Pt]| {
+        // Worked out first, as the board itself may move.
+        let to: Vec<Pt> = view.update(cx, |view, _| {
+            by.iter().map(|d| on_sheet(view, from + *d)).collect()
+        });
+        on_board(&view, cx, from);
+        for to in to {
+            moved(&view, cx, to);
+        }
+    };
+    let steps = [Pt::new(1.1, 1.1), Pt::new(2.1, 1.1)];
+    let end = Pt::new(2.0, 1.0);
+    drag(cx, BODY, &steps);
+    view.update(cx, |view, _| {
+        assert_eq!(view.board_ref().unwrap().zones[0].outline[0], BODY + end);
+        assert_eq!(view.history.undo.len(), 1);
+        view.pcb.end_drag();
+        view.pcb.unpick_areas();
+        view.pcb.select_outline();
+    });
+    drag(cx, corner, &steps);
+    view.update(cx, |view, _| {
+        let outline = &view.board_ref().unwrap().outline;
+        assert_eq!(outline[0], (corner + steps[1]).snapped(0.5));
+        assert_eq!(view.history.undo.len(), 2);
+        view.pcb.end_drag();
+        view.pcb.deselect_outline();
+    });
+    // Off the board, the board itself: in the sheet's units.
+    drag(cx, Pt::new(-4.0, -4.0), &steps);
+    view.update(cx, |view, _| {
+        let to = (origin + steps[1] * scale).snapped(0.5);
+        assert!(view.board_ref().unwrap().origin.distance(to) < 1e-9);
+        assert_eq!(view.history.undo.len(), 3);
+    });
+}
+
+#[gpui::test]
+fn a_box_on_the_board_selects_what_is_all_inside(cx: &mut TestAppContext) {
+    let mut drawing = crossed();
+    let text = BoardText::new("HH", Pt::new(10.0, 3.0));
+    let text_id = text.id;
+    board_in(&mut drawing).texts.push(text);
+    let (view, cx) = board(drawing, cx);
+    let from = Pt::new(1.0, 1.0);
+    on_board(&view, cx, from);
+    for (to, parts, with_text) in [
+        (Pt::new(5.0, 9.0), 0, false),
+        (Pt::new(12.0, 9.0), 1, true),
+        (Pt::new(19.0, 9.0), 2, true),
+    ] {
+        let at = view.update(cx, |view, _| on_sheet(view, to));
+        moved(&view, cx, at);
+        view.update(cx, |view, _| {
+            let picked = view.pcb.selection();
+            assert_eq!(picked.contains(&text_id), with_text);
+            assert_eq!(picked.len() - usize::from(with_text), parts);
+            assert!(view.history.undo.is_empty());
+        });
+    }
 }
 
 #[gpui::test]

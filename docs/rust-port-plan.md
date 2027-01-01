@@ -276,3 +276,9 @@ Entries up to 2026-12-19 are in
 - In a row of pads, a track that goes on along the row can't go straight out that way: the next pad is there. `square_exits` can now take it out across the row, as a person would, which is longer by about 0.6 of how far it goes. Only Neater does it, out of the 1% of length it may spend (`bundle.longer`).
 - Measured by laying 30 `core` boards again in bundles (`exits-b2` against `exits-b3`): exits 0.352 → 0.310, neatness ratio 0.963, none less neat, for 0.4% more track and 2.8% more corners. Not yet picked blind.
 - No saved field. Tests: `neaten/tests.rs`.
+
+### 2027-01-01 — Square exits as a track is drawn, tried and left out
+
+- `band::diagonal::redraw` tries straight then slant first, which squares a route's start and not its end. Slant first on a route's last stretch, where it has more than one, would square the end too.
+- Measured with Improve, 1,000 steps, M3 Pro, `quick` (`exits-after` against `exits-redraw`): exits 0.362 both, open 257 → 276, eight boards worse and three better, neatness ratio 0.996. It changes what's left for the next route, and the neatening at the end squares as many without that. The code wasn't kept.
+- Docs only.

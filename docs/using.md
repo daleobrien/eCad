@@ -1124,6 +1124,13 @@ Under **File ▸ Export**:
   [`library.md`](library.md)). For assembly, take the positions and BOM CSVs
   out of the zip if the board maker asks for them on their own. Mounting holes
   and test points aren't listed.
+- **Board (STEP)…** — for a PCB, the bare board as a solid, to fit a case round
+  in a mechanical CAD such as Fusion or FreeCAD. It has the board's outline,
+  cut-outs and thickness, and its pads' holes and slots, with true curves.
+  Parts, copper, silkscreen and vias aren't in it. It sits where the Gerbers
+  have it, its bottom at zero height. Where holes run into each other or over
+  the board's edge, curves there are cut as short straight sides, and a
+  message says so.
 
 **File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
 system's PDF viewer), ready to print with its Print command.

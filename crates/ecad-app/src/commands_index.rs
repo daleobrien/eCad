@@ -87,6 +87,7 @@ pub(crate) const COMMANDS: &[Command] = &[
         None,
         Both,
     ),
+    cmd("export-step", "Export Board (STEP)…", "File", None, Both),
     cmd("print", "Print…", "File", Some("⌘P"), Both),
     cmd("library-folder", "Library Folder…", "File", None, Both),
     cmd(

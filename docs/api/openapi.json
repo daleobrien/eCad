@@ -1209,6 +1209,11 @@
             "const": "netlist",
             "description": "The netlist, in KiCad's form.",
             "type": "string"
+          },
+          {
+            "const": "step",
+            "description": "The bare board as a solid, for a mechanical CAD: its outline,\ncut-outs, pads' holes and thickness, without vias or parts.",
+            "type": "string"
           }
         ]
       },
@@ -4980,7 +4985,7 @@
     },
     "/v1/export": {
       "post": {
-        "description": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or the netlist. Written into the folder `to` (under the server's folders), or given back in the reply.",
+        "description": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM, the netlist or the board in STEP. Written into the folder `to` (under the server's folders), or given back in the reply.",
         "operationId": "export",
         "requestBody": {
           "content": {
@@ -5084,7 +5089,7 @@
             "description": "`failed`: the work itself failed."
           }
         },
-        "summary": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or the netlist"
+        "summary": "Export the drawing: manufacturing files, a PDF, an SVG page, the BOM, the netlist or the board in STEP"
       }
     },
     "/v1/flip_part": {

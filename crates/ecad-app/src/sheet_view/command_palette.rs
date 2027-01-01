@@ -61,6 +61,7 @@ fn run_for(id: &str) -> Option<Run> {
         "export-svg" => action(Box::new(crate::ExportSvg)),
         "export-pdf" => action(Box::new(crate::ExportPdf)),
         "export-manufacturing" => action(Box::new(crate::ExportManufacturing)),
+        "export-step" => action(Box::new(crate::ExportStep)),
         "print" => action(Box::new(crate::Print)),
         "library-folder" => action(Box::new(crate::ChooseLibraryFolder)),
         "show-library-folder" => action(Box::new(crate::ShowLibraryFolder)),

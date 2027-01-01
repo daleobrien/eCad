@@ -145,8 +145,8 @@ commands! {
     check => Check(Target) -> CheckReport;
     /// The board's rough cost and making time, and with more or fewer layers.
     costs => Costs(Target) -> Costs;
-    /// Export the drawing: manufacturing files, a PDF, an SVG page, the BOM or
-    /// the netlist. Written into the folder `to` (under the server's
+    /// Export the drawing: manufacturing files, a PDF, an SVG page, the BOM,
+    /// the netlist or the board in STEP. Written into the folder `to` (under the server's
     /// folders), or given back in the reply.
     export => Export(ExportArgs) -> Exported;
     /// Route the board's connections, as the app's Route button does: every
@@ -394,6 +394,9 @@ pub enum ExportKind {
     Bom,
     /// The netlist, in KiCad's form.
     Netlist,
+    /// The bare board as a solid, for a mechanical CAD: its outline,
+    /// cut-outs, pads' holes and thickness, without vias or parts.
+    Step,
 }
 
 /// What to route.

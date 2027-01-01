@@ -378,3 +378,10 @@ Entries up to 2026-12-19 are in
 - Its Gerbers and drill file looked at in KiCad's GerbView 10: the rounded edge and both slots are there as arcs, and the pours keep back from them. Not looked at in a fab's preview.
 - `outline-plan.md` is deleted; what's left is under Later in the roadmap.
 - No saved field. Tests: `ecad-api/tests/edge.rs`, `edge_edit.rs`, `placement_edit.rs`, `recipe.rs`.
+
+### 2027-01-01 — The bare board in STEP
+
+- **File ▸ Export ▸ Board (STEP)…**, the command *Export Board (STEP)…* (`SheetView::export_step`), and the server's `export` with `kind` `step`: the board as a solid for a mechanical CAD, with its outline, cut-outs, thickness, and its pads' holes and slots. No parts, copper, silkscreen or vias.
+- Our own writer, `step` in core (`step::board`): AP214, no new dependency. Curves are true arcs and cylinders. Holes that meet each other or the board's edge are joined as polygons (`step::cut`), so curves there are short straight sides, and a note says so. A cut-out that splits the board gives a solid for each piece.
+- Read by OpenCASCADE 7.9, KiCad 10's own copy, for the 36 example boards: each has the volume its edge Gerber and drill files give, less the vias, to 0.001 %. So does a board made awkward on purpose, in two pieces with overlapping holes. That caught a misspelt entity, which the reader drops without a word, so a test now holds the names. Its own validity check passes them all, but it mends what it reads and passed a file broken on purpose, so that says little. Fusion, FreeCAD and SolidWorks aren't on this machine and weren't tried.
+- No saved field. Tests: `step/tests.rs`, `ecad-api/tests/api.rs`.

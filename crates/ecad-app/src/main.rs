@@ -82,6 +82,7 @@ gpui::actions!(
         ExportPdf,
         Print,
         ExportManufacturing,
+        ExportStep,
         Annotate,
         TidySheet,
         PartFromPinTable,
@@ -216,6 +217,9 @@ fn main() {
         });
         cx.on_action(|_: &ExportManufacturing, cx| {
             with_sheet(cx, |view, _window, cx| view.export_manufacturing(cx));
+        });
+        cx.on_action(|_: &ExportStep, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_step(cx));
         });
         cx.on_action(|_: &PartFromPinTable, cx| {
             with_sheet(cx, |view, _window, cx| view.start_pin_table(cx));

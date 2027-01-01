@@ -3,7 +3,7 @@
 //! back in the reply (a PDF as base64).
 
 use ecad_core::fsutil::write_atomic;
-use ecad_core::{gerber, Bom, Netlist, Pdf, Svg};
+use ecad_core::{gerber, step, Bom, Netlist, Pdf, Svg};
 
 use crate::command::{ExportArgs, ExportKind};
 use crate::error::{ApiError, ApiResult};
@@ -88,6 +88,13 @@ pub(crate) fn export(
         ExportKind::Netlist => {
             let text = Netlist::new(&drawing).kicad_netlist(&drawing, &name);
             vec![(format!("{name}.net"), Content::Text(text))]
+        }
+        ExportKind::Step => {
+            let footprints = session.found_footprints();
+            let made = step::board(&drawing, &footprints, &name)
+                .map_err(|e| ApiError::not_found(format!("{e:#}")))?;
+            notes = made.notes;
+            vec![(format!("{name}.step"), Content::Text(made.text))]
         }
     };
     // Where each goes, all looked at before any is written. Each is checked

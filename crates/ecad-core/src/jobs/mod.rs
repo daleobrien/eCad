@@ -21,6 +21,7 @@ pub mod pdf;
 pub mod plot;
 pub mod replace;
 pub mod starter_library;
+pub mod step;
 pub mod suggest;
 pub mod svg;
 pub(crate) mod swap_rip;

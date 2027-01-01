@@ -368,7 +368,7 @@ fn escape_kicad(text: &str) -> String {
 }
 
 /// Today's date as `YYYY-MM-DD` in UTC.
-fn today_iso() -> String {
+pub(crate) fn today_iso() -> String {
     let secs = web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .map(|d| d.as_secs())

@@ -89,6 +89,7 @@ fn all() -> Vec<Menu> {
                         MenuItem::action("SVG", ExportSvg),
                         MenuItem::action("PDF", ExportPdf),
                         MenuItem::action("Manufacturing Files…", ExportManufacturing),
+                        MenuItem::action("Board (STEP)…", ExportStep),
                     ],
                 }),
                 MenuItem::submenu(Menu {

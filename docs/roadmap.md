@@ -264,6 +264,8 @@ Left over from the finished plans, each to be planned when wanted:
   HTTP API; `ecad-eval` run through the server instead of its own child
   processes.
 - **Board:** editing its thickness, copper, mask colour and finish, which the details only show.
+- **3D:** parts in the STEP export, as boxes from a height saved with each footprint, or as
+  models of their own; a 3D view; the STEP tried in Fusion, FreeCAD and SolidWorks.
 - **Outline:** DXF export, and a DXF onto the silkscreen or copper; DXFs from
   FreeCAD, LibreCAD, Fusion and Inkscape tried, as only KiCad's and our own
   have been; plated cut-outs and castellated edges; curved pours and keep-outs,

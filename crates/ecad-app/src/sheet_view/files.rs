@@ -1,5 +1,5 @@
 //! Files: autosave, open and save (also as text), KiCad import, exports
-//! (BOM, netlist, SVG, PDF, manufacturing files), printing, and upgrading
+//! (BOM, netlist, SVG, PDF, manufacturing files, STEP), printing, and upgrading
 //! library files.
 
 use super::messages::{counted, with_notes};
@@ -474,6 +474,25 @@ impl SheetView {
         let folder = file_dialogs::folder_of(self.file.path());
         let name = format!("{} manufacturing.zip", self.display_name);
         file_dialogs::export(&folder, &name, ecad_core::zip::archive(&files), cx);
+    }
+
+    /// The bare board as a solid, for a mechanical CAD.
+    pub(crate) fn export_step(&mut self, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let footprints = ecad_core::footprints::found(&self.footprint_cache);
+        match ecad_core::step::board(self.drawing.as_ref(), &footprints, &self.display_name) {
+            Ok(step) => {
+                if !step.notes.is_empty() {
+                    self.notice(with_notes("About the STEP file".into(), &step.notes));
+                    cx.notify();
+                }
+                self.export_text("step", step.text, cx);
+            }
+            Err(error) => {
+                self.problem(format!("Could not export the board: {error:#}"));
+                cx.notify();
+            }
+        }
     }
 
     pub(crate) fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {

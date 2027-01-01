@@ -170,7 +170,7 @@ fn gerbers_are_core_own() {
     assert_eq!(error.code, ErrorCode::BadArgument);
 
     // The other kinds.
-    for kind in ["pdf", "svg", "bom", "netlist"] {
+    for kind in ["pdf", "svg", "bom", "netlist", "step"] {
         let one: Exported = reply(call(
             &mut api,
             json!({"command": "export", "session": id, "kind": kind}),

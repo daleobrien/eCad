@@ -163,7 +163,7 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Reading | `diff` | What changed against an older drawing file. |
 | Checks | `check` | Design Check: every problem, with why and its fix. |
 | Checks | `costs` | A rough cost and making time, with more or fewer layers. |
-| Export | `export` | Manufacturing files, PDF, one SVG page, BOM or netlist. |
+| Export | `export` | Manufacturing files, PDF, one SVG page, BOM, netlist or the bare board in STEP. |
 | Routing | `route` | Start a routing job for the board's connections. |
 | Routing | `improve` | Start a job that swaps pins and lays routes again to make the whole board better. |
 | Routing | `job_status` | How far a routing job has got. |
@@ -319,8 +319,8 @@ rest, such as a hole too narrow to mill or copper too near an edge.
 
 ## Exports
 
-`export` takes a `kind`: `manufacturing`, `pdf`, `svg` (with `page`), `bom`
-or `netlist`. Give `to` to write the files under a root folder. Without
+`export` takes a `kind`: `manufacturing`, `pdf`, `svg` (with `page`), `bom`,
+`netlist` or `step` (the bare board). Give `to` to write the files under a root folder. Without
 `to`, the files come back in the reply, each with `name`, `bytes` and
 `text` or `base64`. `name` is what the files are named after, and can't have
 a folder in it. A file that's there already is a `conflict`, and nothing is

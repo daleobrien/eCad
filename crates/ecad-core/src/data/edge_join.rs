@@ -6,6 +6,9 @@ use crate::board_edge::{flat, Corner};
 use crate::edge_curve::area;
 use crate::geometry::{polygon_contains, Pt};
 
+/// How near two ends are that were drawn as one point, millimetres: these
+/// join first, so lines shorter than [`JOIN`] aren't taken for each other.
+const SAME: f64 = 1e-4;
 /// How near two ends must be to join, millimetres.
 pub(crate) const JOIN: f64 = 0.01;
 /// How near, once nothing else joins: a gap this small in a board's edge
@@ -32,6 +35,17 @@ pub(crate) struct Joined {
 
 /// Join `pieces` into loops: first the ends that meet, then those nearly.
 pub(crate) fn join_all(pieces: Vec<Piece>) -> Joined {
+    join_in_turn(pieces, &[JOIN])
+}
+
+/// [`join_all`], for a drawing that may have lines shorter than [`JOIN`]:
+/// the ends that are the same go first.
+pub(crate) fn join_fine(pieces: Vec<Piece>) -> Joined {
+    join_in_turn(pieces, &[SAME, JOIN])
+}
+
+/// Join `pieces` at each of `reaches` in turn, and what's left at [`SLIP`].
+fn join_in_turn(pieces: Vec<Piece>, reaches: &[f64]) -> Joined {
     let (mut open, mut loops) = (Vec::new(), Vec::new());
     for piece in pieces {
         match piece {
@@ -40,7 +54,9 @@ pub(crate) fn join_all(pieces: Vec<Piece>) -> Joined {
             Piece::Closed(ring) => loops.push(ring),
         }
     }
-    let open = join(open, JOIN, &mut loops);
+    for reach in reaches {
+        open = join(open, *reach, &mut loops);
+    }
     let exact = loops.len();
     let loose = join(open, SLIP, &mut loops).len();
     Joined {
@@ -51,7 +67,8 @@ pub(crate) fn join_all(pieces: Vec<Piece>) -> Joined {
 }
 
 /// A board's outline and the holes in it.
-pub(crate) struct Edge {
+#[derive(Clone, Debug, PartialEq)]
+pub struct Edge {
     /// Anticlockwise.
     pub outline: Vec<Corner>,
     pub cutouts: Vec<Vec<Corner>>,

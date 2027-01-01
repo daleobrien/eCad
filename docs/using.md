@@ -1616,6 +1616,16 @@ the same control: a grey strip with the chosen option raised in white.
   fab's edge clearance from it as from the board's outline. New parts are put
   clear of one, but a part may reach across it, as a display does over its
   window, so long as its pads aren't in it.
+- **File ▸ Import ▸ Board Outline (DXF)…** (on the board, and in the command
+  list) takes the board's edge from a mechanical drawing, in place of its outline
+  and cut-outs, as one undo. The largest loop is the outline and those inside it
+  are cut-outs, with arcs kept as arcs. Its lower left goes where the old edge's
+  was, and parts, tracks and pours stay put. If more than one layer could be the
+  edge, it asks which, and if the file doesn't say its units, whether it's in
+  millimetres or inches, with the size each makes. The bar along the bottom says
+  what was left out, and what is now off the board. It reads text DXF, not
+  binary DXF or DWG. Export only the edge if your CAD lets you: every closed loop
+  inside it, such as a drill mark, would be cut.
 - The **Connections** card in the **Route** activity (click the board itself) shows how
   routable the placement is: connections still **to route**, how many
   are **crossed**, and their total straight-line length in millimetres, at the

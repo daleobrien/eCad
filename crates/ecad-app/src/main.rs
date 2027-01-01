@@ -101,6 +101,7 @@ gpui::actions!(
         ImportKicadSymbols,
         ImportKicadSchematic,
         ImportKicadBoard,
+        ImportBoardOutline,
         ClearRecent,
         ChooseLibraryFolder,
         ShowLibraryFolder,
@@ -286,6 +287,9 @@ fn main() {
             with_sheet(cx, |view, window, cx| {
                 view.once_saved(window, cx, SheetView::import_kicad_board)
             });
+        });
+        cx.on_action(|_: &ImportBoardOutline, cx| {
+            with_sheet(cx, |view, window, cx| view.import_board_outline(window, cx));
         });
         cx.on_action(|action: &OpenRecentFile, cx| {
             let path = action.path.clone();

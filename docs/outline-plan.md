@@ -2,7 +2,7 @@
 
 A board's shape done properly: holes cut in it, corners added and taken
 away, curved edges, and a shape brought in from a mechanical drawing (DXF).
-O1 to O5 are done; what each step did is in the progress log.
+O1 to O6 are done; what each step did is in the progress log.
 
 ## What was wrong before it
 
@@ -143,20 +143,20 @@ coarser flattening for routing only.
 
 ### O6: DXF
 
-- [ ] **File ▸ Import ▸ Board Outline (DXF)…** replaces the outline and
+- [x] **File ▸ Import ▸ Board Outline (DXF)…** replaces the outline and
   cut-outs as one undo. Parts, tracks and pours stay where they are.
-- [ ] Reads text DXF: lines, arcs, circles, polylines (with their bends),
+- [x] Reads text DXF: lines, arcs, circles, polylines (with their bends),
   ellipses, splines, and blocks placed by `INSERT`. Ellipses and splines
   become straight sides within 0.01 mm. Binary DXF is refused with a reason.
-- [ ] Joins pieces as the KiCad importer does (`outline::join`), changed to
+- [x] Joins pieces as the KiCad importer does (`outline::join`), changed to
   keep arcs and shared by both. The largest loop is the outline; loops
   inside it are cut-outs.
-- [ ] Units from the file (`$INSUNITS`). If it gives none, ask: mm or inches,
+- [x] Units from the file (`$INSUNITS`). If it gives none, ask: mm or inches,
   showing the size each would make.
-- [ ] If several layers have closed loops, ask which to use.
-- [ ] The new outline's lower left goes where the old one's was. Say what was
+- [x] If several layers have closed loops, ask which to use.
+- [x] The new outline's lower left goes where the old one's was. Say what was
   left out, and what is now off the board.
-- [ ] Works in a browser, through `file_dialogs.rs` and `disk`.
+- [x] Works in a browser, through `file_dialogs.rs` and `disk`.
 
 Our own reader, in `jobs/dxf/`, rather than a crate: what's needed is a small
 part of the format, and the web build stays small. Test files are drawn by us

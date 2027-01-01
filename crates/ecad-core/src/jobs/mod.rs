@@ -7,6 +7,7 @@ pub mod blocks;
 pub mod clip;
 pub mod diff;
 pub mod document;
+pub mod dxf;
 pub mod examples;
 pub mod footprints;
 pub mod gerber;

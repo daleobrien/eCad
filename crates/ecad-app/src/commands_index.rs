@@ -190,6 +190,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         Schematic,
     ),
     cmd("import-board", "Import KiCad Board…", "Tools", None, Both),
+    cmd(
+        "import-outline",
+        "Import Board Outline (DXF)…",
+        "Tools",
+        None,
+        Board,
+    ),
     // Activities
     cmd("show-library", "Show Library", "Activity", None, Both),
     cmd(

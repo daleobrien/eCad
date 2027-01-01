@@ -99,6 +99,7 @@ fn all() -> Vec<Menu> {
                         MenuItem::action("KiCad Symbols…", ImportKicadSymbols),
                         MenuItem::action("KiCad Schematic…", ImportKicadSchematic),
                         MenuItem::action("KiCad Board…", ImportKicadBoard),
+                        MenuItem::action("Board Outline (DXF)…", ImportBoardOutline),
                     ],
                 }),
                 MenuItem::action("Print…", Print),

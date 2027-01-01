@@ -238,7 +238,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **O3:** holes drawn in the app.
 - [x] **O4:** corners added and taken away.
 - [x] **O5:** curved edges, kept as arcs from KiCad to the Gerbers.
-- [ ] **O6, O7:** an outline brought in from a DXF, and the server. The plan is
+- [x] **O6:** an outline brought in from a DXF.
+- [ ] **O7:** the server's commands for the edge, and closing. The plan is
   [`outline-plan.md`](outline-plan.md).
 
 ## Later

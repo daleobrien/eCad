@@ -9,7 +9,7 @@
 use crate::arc_path::{ArcPath, Piece};
 use crate::board::CopperLayer;
 use crate::corners::{self, SWEEP, TIGHTEST, TURNS};
-use crate::geometry::{Geometry, Pt};
+use crate::geometry::Pt;
 use crate::route::{Router, Start};
 
 /// The furthest a bend is moved out, in track widths.
@@ -185,22 +185,14 @@ pub(super) fn redraw(
 /// itself.
 fn clear_of_edge(router: &Router, half: f64, ends: (Pt, Pt), from: Pt, way: &[Pt]) -> bool {
     let outline = router.outline();
-    if outline.len() < 3 {
+    if !outline.is_area() {
         return true;
     }
     let points: Vec<Pt> = std::iter::once(from).chain(way.iter().copied()).collect();
-    let gap = |at: Pt| {
-        (0..outline.len())
-            .map(|i| {
-                let (p, q) = (outline[i], outline[(i + 1) % outline.len()]);
-                Geometry::distance_to_segment(at, p, q)
-            })
-            .fold(f64::INFINITY, f64::min)
-    };
     let least = [ends.0, ends.1]
         .into_iter()
         .filter(|end| points.contains(end))
-        .map(gap)
+        .map(|end| outline.distance_to_edge(end))
         .fold(half + router.limits().fab.edge, f64::min);
     corners::clear_of_edge(outline, &points, least)
 }

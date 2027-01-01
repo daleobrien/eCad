@@ -12,6 +12,7 @@ mod tests;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::board_shape::BoardShape;
 use crate::fast_hash::FastMap;
 
 use uuid::Uuid;
@@ -20,7 +21,7 @@ use crate::board::{CopperLayer, Track, Via};
 use crate::board_copper::BoardCopper;
 use crate::copper_index::{Clash, CopperIndex, Item, Marks, Shape};
 use crate::footprint::Footprint;
-use crate::geometry::{polygon_contains, segment_distance};
+use crate::geometry::segment_distance;
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::model::Drawing;
 use crate::netlist::Netlist;
@@ -58,7 +59,7 @@ pub struct Router {
     held: HashSet<Uuid>,
     /// The board's outline, which shaped copper keeps inside
     /// ([`Router::clear_of_edge`]); none for a router made without a board.
-    outline: Vec<Pt>,
+    outline: BoardShape,
     /// The share of its gap a route leaves other nets' tracks and vias
     /// ([`Router::relaxed`]); 1, but for finding what a stuck connection
     /// would come too near.
@@ -98,19 +99,19 @@ impl Router {
         let copper = BoardCopper::with_netlist(drawing, footprints, None, &netlist);
         let names = netlist.nets.into_iter().map(|net| net.name).collect();
         let router = Self::from_parts(copper, limits, names);
-        Some(router.on_board(&board.outline))
+        Some(router.on_board(&board.area()))
     }
 
     /// This router on a board with `outline`.
-    pub(crate) fn on_board(self, outline: &[Pt]) -> Self {
+    pub(crate) fn on_board(self, outline: &BoardShape) -> Self {
         Self {
-            outline: outline.to_vec(),
+            outline: outline.clone(),
             ..self
         }
     }
 
     /// The board's outline, if it knows one.
-    pub(crate) fn outline(&self) -> &[Pt] {
+    pub(crate) fn outline(&self) -> &BoardShape {
         &self.outline
     }
 
@@ -126,7 +127,7 @@ impl Router {
             names,
             squeezed: Squeezed::default(),
             held: HashSet::new(),
-            outline: Vec::new(),
+            outline: BoardShape::default(),
             relax: 1.0,
             pad_gap: crate::tuning::current().topo.pad_gap,
         }
@@ -435,16 +436,14 @@ impl Router {
     /// may be as near as they are. [`Router::in_the_way`] knows only copper.
     pub(crate) fn clear_of_edge(&self, half: f64, from: Pt, way: &[Pt]) -> bool {
         let outline = &self.outline;
-        let n = outline.len();
-        let (Some(&to), true) = (way.last(), n > 2) else {
+        let (Some(&to), true) = (way.last(), outline.is_area()) else {
             return true;
         };
-        let edges = || (0..n).map(|i| (outline[i], outline[(i + 1) % n]));
         let pieces = || std::iter::once(from).chain(way.iter().copied()).zip(way);
         let keeps = |least: f64| {
             pieces().all(|(a, &b)| {
                 let near = Rect::from_corners(a, b).inset(least);
-                edges().all(|(p, q)| {
+                outline.sides().all(|(p, q)| {
                     p.x.min(q.x) > near.max_x()
                         || p.x.max(q.x) < near.min_x()
                         || p.y.min(q.y) > near.max_y()
@@ -458,15 +457,13 @@ impl Router {
             // Clear of the edge all along, so on the board if it starts on it.
             return true;
         }
-        let gap = |at: Pt| {
-            edges()
-                .map(|(p, q)| Geometry::distance_to_segment(at, p, q))
-                .fold(f64::INFINITY, f64::min)
-        };
-        let least_here = gap(from).min(gap(to)) - 1e-6;
+        let least_here = outline
+            .distance_to_edge(from)
+            .min(outline.distance_to_edge(to))
+            - 1e-6;
         least_here < least
             && keeps(least_here.max(0.0))
-            && pieces().all(|(a, &b)| polygon_contains(outline, (a + b) * 0.5))
+            && pieces().all(|(a, &b)| outline.contains((a + b) * 0.5))
     }
 
     /// The worst clash of a via `radius` round at `at`, of a route started

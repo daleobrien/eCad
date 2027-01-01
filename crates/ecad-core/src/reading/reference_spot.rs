@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use uuid::Uuid;
 
 use crate::board::{Board, BoardPlacement, Footprint, FootprintLayer};
-use crate::geometry::{polygon_contains, Pt, Rect};
+use crate::geometry::{Pt, Rect};
 use crate::model::Drawing;
 pub use crate::silk::silk_pen;
 use crate::silk::{silk_strokes, SILK_MARGIN};
@@ -177,9 +177,10 @@ pub fn reference_spots<'a>(
             .map(|(_, p)| p.bounds)
             .chain(printed[face].iter().copied())
             .collect();
+        let shape = board.area();
         let on_board = |area: &Rect| {
             let area = area.inset(BESIDE);
-            board.outline.len() < 3
+            !shape.is_area()
                 || [
                     Pt::new(area.min_x(), area.min_y()),
                     Pt::new(area.max_x(), area.min_y()),
@@ -187,7 +188,7 @@ pub fn reference_spots<'a>(
                     Pt::new(area.min_x(), area.max_y()),
                 ]
                 .iter()
-                .all(|p| polygon_contains(&board.outline, *p))
+                .all(|p| shape.contains(*p))
         };
         let clear = |spot: &ReferenceSpot, alone: bool| {
             let area = around(spot.at, words_room(reference, spot.size));

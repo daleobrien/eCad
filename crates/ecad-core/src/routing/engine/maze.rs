@@ -23,6 +23,7 @@ use super::{thread, thread_layers, BandShaper, Can, Job, Run, THREAD_SLACK};
 use crate::band::Style;
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
+use crate::board_shape::{ring_sides, BoardShape};
 use crate::copper_index::rows::Near;
 use crate::copper_index::Item;
 use crate::geometry::{Geometry, Pt, Rect};
@@ -422,18 +423,13 @@ fn block_near(
     }
 }
 
-/// Which cells of `window` are off the board with `outline`, or nearer its
-/// edge than `edge`.
-fn off_board(outline: &[Pt], edge: f64, window: &Window) -> Vec<bool> {
-    let mut blocked = vec![true; window.cells()];
-
-    // The board: open the cells inside the outline, row by row (even-odd).
-    let n = outline.len();
+/// Calls `each` with the cells of `window` inside `ring`, row by row
+/// (even-odd).
+fn inside(ring: &[Pt], window: &Window, mut each: impl FnMut(usize)) {
     for j in 0..window.ny {
         let y = window.at((0, j)).y;
-        let mut xs: Vec<f64> = (0..n)
-            .filter_map(|k| {
-                let (p, q) = (outline[k], outline[(k + 1) % n]);
+        let mut xs: Vec<f64> = ring_sides(ring)
+            .filter_map(|(p, q)| {
                 ((p.y > y) != (q.y > y)).then_some(p.x + (y - p.y) * (q.x - p.x) / (q.y - p.y))
             })
             .collect();
@@ -444,15 +440,23 @@ fn off_board(outline: &[Pt], edge: f64, window: &Window) -> Vec<bool> {
             for i in first..=last.min(window.nx - 1) {
                 let c = window.at((i, j));
                 if c.x > x0 && c.x < x1 {
-                    blocked[window.index((i, j))] = false;
+                    each(window.index((i, j)));
                 }
             }
         }
     }
+}
+
+/// Which cells of `window` are off `board`, or nearer its edge than `edge`.
+fn off_board(board: &BoardShape, edge: f64, window: &Window) -> Vec<bool> {
+    let mut blocked = vec![true; window.cells()];
+    inside(&board.outline, window, |cell| blocked[cell] = false);
+    for hole in &board.holes {
+        inside(hole, window, |cell| blocked[cell] = true);
+    }
 
     // The board's edge.
-    for k in 0..n {
-        let (p, q) = (outline[k], outline[(k + 1) % n]);
+    for (p, q) in board.sides() {
         let side = [(p, q)];
         let rows = Near {
             sides: &side,
@@ -1054,7 +1058,7 @@ impl MazeFinder {
         to: (Pt, u32),
         steer: Steer<'_>,
     ) -> Result<Plan, NoWay> {
-        let outline = &job.setup.outline;
+        let outline = &job.setup.outline.outline;
         let demand = steer
             .demand
             .and_then(|d| d.map_for(from.0, to.0))

@@ -147,14 +147,6 @@ fn acid_traps(copper: &BoardCopper, drops: &[Teardrop], fills: &[Fill]) -> Vec<P
         .collect()
 }
 
-/// The outline's edges.
-fn edges(outline: &[Pt]) -> Vec<(Pt, Pt)> {
-    (0..outline.len())
-        .map(|i| (outline[i], outline[(i + 1) % outline.len()]))
-        .filter(|(a, b)| a.distance(*b) > 1e-9)
-        .collect()
-}
-
 /// The point on `a`–`b` nearest `p`.
 fn nearest_on(p: Pt, a: Pt, b: Pt) -> Pt {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -167,11 +159,15 @@ fn nearest_on(p: Pt, a: Pt, b: Pt) -> Pt {
 }
 
 pub(crate) fn near_edge(board: &Board, copper: &BoardCopper, least: f64) -> Vec<Problem> {
-    let edges = edges(&board.outline);
+    let area = board.area();
+    let edges: Vec<(Pt, Pt)> = area
+        .sides()
+        .filter(|(a, b)| a.distance(*b) > 1e-9)
+        .collect();
     if edges.is_empty() || least <= 0.0 {
         return Vec::new();
     }
-    let inside = |p: Pt| crate::geometry::polygon_contains(&board.outline, p);
+    let inside = |p: Pt| area.contains(p);
     let mm = |d: f64| format!("{:.2} mm", d.max(0.0));
     let mut out = Vec::new();
     for track in &copper.tracks {

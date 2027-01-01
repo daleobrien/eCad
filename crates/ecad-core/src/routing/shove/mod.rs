@@ -24,7 +24,7 @@ use crate::board::{Board, CopperLayer, Track, Via};
 use crate::board_copper::{layer_bit, BoardCopper};
 use crate::copper_index::{Clash, Item, Shape};
 use crate::footprint::Footprint;
-use crate::geometry::{polygon_contains, segment_distance};
+use crate::geometry::segment_distance;
 use crate::geometry::{Geometry, Pt};
 use crate::laid::{record_again, LaidRoute, Laying, Reflowed};
 use crate::model::Drawing;
@@ -726,8 +726,8 @@ impl Shove<'_> {
         if points == track.points || !square {
             return Err(why(format!("No room to push {what} aside"), at));
         }
-        let outline = &self.board.outline;
-        if outline.len() >= 3 && points.iter().any(|q| !polygon_contains(outline, *q)) {
+        let outline = self.board.area();
+        if outline.is_area() && points.iter().any(|q| !outline.contains(*q)) {
             return Err(why(
                 format!("Pushing aside would take {what} off the board"),
                 at,
@@ -970,16 +970,12 @@ impl Shove<'_> {
         let Some(to) = moved_to else {
             return refuse("it's right on what pushes it");
         };
-        let outline = &self.board.outline;
-        if outline.len() >= 3 {
-            if !polygon_contains(outline, to) {
+        let outline = self.board.area();
+        if outline.is_area() {
+            if !outline.contains(to) {
                 return refuse("it would leave the board");
             }
-            let n = outline.len();
-            let edge = fab.edge + vr;
-            if (0..n)
-                .any(|i| Geometry::distance_to_segment(to, outline[i], outline[(i + 1) % n]) < edge)
-            {
+            if outline.distance_to_edge(to) < fab.edge + vr {
                 return refuse("too near the board's edge");
             }
         }

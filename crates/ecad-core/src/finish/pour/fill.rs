@@ -307,7 +307,7 @@ pub struct FillMemo {
 
 /// What a pour's area is worked out from: its outline, the board's, and how
 /// far it keeps from the board's edge and from its own.
-type AreaOf = (Vec<Pt>, Vec<Pt>, [f64; 2]);
+type AreaOf = (Vec<Pt>, crate::board_shape::BoardShape, [f64; 2]);
 
 /// Where `zone` may fill: its outline on the board, `edge` clear of the
 /// board's edge, and cut back by `round` from both; kept from `memo` while
@@ -315,7 +315,7 @@ type AreaOf = (Vec<Pt>, Vec<Pt>, [f64; 2]);
 fn area_of(board: &Board, zone: &Zone, edge: f64, round: f64, memo: &mut FillMemo) -> Shapes {
     let outline = outline_of(zone, board);
     if let Some((of, area)) = memo.areas.get(&(zone.id, round.to_bits())) {
-        if of.0 == outline && of.1 == board.outline && of.2 == [edge, round] {
+        if of.0 == outline && of.1 == board.area() && of.2 == [edge, round] {
             return area.clone();
         }
     }
@@ -325,12 +325,17 @@ fn area_of(board: &Board, zone: &Zone, edge: f64, round: f64, memo: &mut FillMem
         &vec![polygon(outline)],
         OverlayRule::Intersect,
     );
-    let mut strips = edge_strips(&board.outline, edge + round);
+    let shape = board.area();
+    let mut strips: Vec<Contour> = shape
+        .rings()
+        .flat_map(|ring| edge_strips(ring, edge + round))
+        .collect();
+    strips.extend(shape.holes.iter().map(|hole| polygon(hole)));
     if !zone.outline.is_empty() {
         strips.extend(edge_strips(outline, round));
     }
     let area: Shapes = overlay(&area, &strips, OverlayRule::Difference);
-    let of = (outline.to_vec(), board.outline.clone(), [edge, round]);
+    let of = (outline.to_vec(), shape, [edge, round]);
     memo.areas
         .insert((zone.id, round.to_bits()), (of, area.clone()));
     area

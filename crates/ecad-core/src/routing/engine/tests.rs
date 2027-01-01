@@ -44,7 +44,8 @@ fn naming_the_default_engine_routes_the_same_as_naming_none() {
             Pt::new(25.0, -5.0),
             Pt::new(25.0, 5.0),
             Pt::new(-5.0, 5.0),
-        ],
+        ]
+        .into(),
         stack: vec![CopperLayer::Top],
         track_width: 0.2,
         via: (0.6, 0.3),
@@ -119,7 +120,8 @@ fn a_staged_engine_uses_its_finder() {
             Pt::new(25.0, -5.0),
             Pt::new(25.0, 5.0),
             Pt::new(-5.0, 5.0),
-        ],
+        ]
+        .into(),
         stack: vec![CopperLayer::Top],
         track_width: 0.2,
         via: (0.6, 0.3),
@@ -211,7 +213,8 @@ fn threaded(router: &Router, line: &[Pt]) -> Vec<Vec<Pt>> {
             Pt::new(25.0, -6.0),
             Pt::new(25.0, 6.0),
             Pt::new(-5.0, 6.0),
-        ],
+        ]
+        .into(),
         stack: vec![CopperLayer::Top],
         track_width: 0.2,
         via: (0.6, 0.3),
@@ -285,7 +288,8 @@ fn maze_setup(stack: Vec<CopperLayer>) -> Setup {
             Pt::new(25.0, -6.0),
             Pt::new(25.0, 6.0),
             Pt::new(-5.0, 6.0),
-        ],
+        ]
+        .into(),
         stack,
         track_width: 0.2,
         via: (0.6, 0.3),
@@ -428,7 +432,7 @@ fn maze_blocked_cells_follow_clearance_plus_half_width() {
     let window = maze::Window::round(
         Pt::new(0.05, 0.0),
         Pt::new(20.0, 0.0),
-        &setup.outline,
+        &setup.outline.outline,
         Some(tuning::current().maze.margin),
     )
     .unwrap();
@@ -535,7 +539,7 @@ fn square_outline() -> Vec<Pt> {
 
 #[test]
 fn a_part_of_the_board_lattice_shares_its_cells() {
-    let board = maze::Window::board(&maze_setup(vec![CopperLayer::Top]).outline).unwrap();
+    let board = maze::Window::board(&maze_setup(vec![CopperLayer::Top]).outline.outline).unwrap();
     let (part, (i0, j0)) = board.part(Pt::new(2.0, -1.0), Pt::new(8.0, 1.0), Some(2.0));
     assert!(part.nx() < board.nx() && part.ny() < board.ny());
     let (nx, ny) = (part.nx() - 1, part.ny() - 1);
@@ -583,7 +587,7 @@ fn a_toll_sends_the_grid_search_round() {
     let window = maze::Window::round(
         ready.from.0,
         ready.to.0,
-        &setup.outline,
+        &setup.outline.outline,
         Some(tuning::current().maze.margin),
     )
     .unwrap();
@@ -653,7 +657,7 @@ fn maze_leaves_room_where_copper_is_wanted() {
         points.map(|p| p.y).fold(f64::INFINITY, f64::min)
     };
     let side = |y0: f64, y1: f64| {
-        let mut map = DemandMap::empty(&setup.outline, 1).unwrap();
+        let mut map = DemandMap::empty(&setup.outline.outline, 1).unwrap();
         map.add(&map.area(0, Pt::new(8.0, y0), Pt::new(12.0, y1)));
         Middle(map)
     };
@@ -661,7 +665,7 @@ fn maze_leaves_room_where_copper_is_wanted() {
     assert!(lowest(Some(&side(-6.0, 0.0))) > -0.5);
     assert!(lowest(Some(&side(0.0, 6.0))) < -1.0);
     // A map for another number of layers is no map.
-    let other = Middle(DemandMap::empty(&setup.outline, 2).unwrap());
+    let other = Middle(DemandMap::empty(&setup.outline.outline, 2).unwrap());
     assert_eq!(lowest(Some(&other)), lowest(None));
 }
 
@@ -867,7 +871,8 @@ fn best_of_all_keeps_the_cheapest_engines_route() {
             Pt::new(25.0, -5.0),
             Pt::new(25.0, 5.0),
             Pt::new(-5.0, 5.0),
-        ],
+        ]
+        .into(),
         stack: vec![CopperLayer::Top],
         track_width: 0.2,
         via: (0.6, 0.3),
@@ -936,7 +941,7 @@ fn where_no_via_fits_is_as_asked_cell_by_cell() {
         setup: &setup,
         style_of: &style,
     };
-    let window = maze::Window::board(&setup.outline).unwrap();
+    let window = maze::Window::board(&setup.outline.outline).unwrap();
     let radius = setup.via.0 / 2.0;
     for (from, _) in wanted.iter().step_by(5) {
         let start = router.start_at(from.at, CopperLayer::Top);

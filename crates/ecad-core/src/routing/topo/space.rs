@@ -15,6 +15,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
+use crate::board_shape::BoardShape;
 use crate::copper_index::Item;
 use crate::cutout::{
     capsule_cut, circle_cut, cut_out, edge_cuts, grid_round, rectangle_cut, Cut, Mark,
@@ -62,11 +63,17 @@ pub(crate) struct Room {
 impl FreeSpace {
     /// The free space on `layer` of the board with `outline`, for a route
     /// that needs `room`, round the copper `router` knows.
-    pub(crate) fn new(router: &Router, room: Room, outline: &[Pt], layer: CopperLayer) -> Self {
+    pub(crate) fn new(
+        router: &Router,
+        room: Room,
+        outline: &BoardShape,
+        layer: CopperLayer,
+    ) -> Self {
         let edge = router.limits().fab.edge + room.half;
-        let mut clip = edge_cuts(outline, edge);
+        let mut clip: Vec<_> = outline.rings().flat_map(|r| edge_cuts(r, edge)).collect();
+        clip.extend(outline.holes.iter().map(|hole| Cut::new(polygon(hole))));
         clip.extend(obstacles(router, room, layer));
-        let board = polygon(outline);
+        let board = polygon(&outline.outline);
         let of = Mark::of(std::iter::once(&board)).with(Cut::mark_all(&clip));
         let key = of.and(u64::from(layer_bit(layer)));
         if let Some(space) = lock(&SPACES).get(key) {

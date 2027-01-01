@@ -4,9 +4,10 @@ One order for the work: the schematic (S), the board (P), the routing
 engines and algorithms (R), the window (U), the KiCad import and routing
 evals (K, E), the part store (L), the server (A), the demand map (D),
 breeding boards (G), the web (W), the starter library (M), neat
-tracks (N), choosing tries (T) and refactoring (F).
+tracks (N), choosing tries (T), refactoring (F) and the board's outline (O).
 Stages 1 to 13 are done and their plans deleted (they are in git history, as
-are those since: D, F, G, M, N, T and W); none is open. What's left over is
+are those since: D, F, G, M, N, T and W). One is open: O, in
+[`outline-plan.md`](outline-plan.md). What's left over is
 under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
@@ -230,6 +231,13 @@ never waits on it, and existing tracks stay as pinned routes throughout.
   longest functions split; `CLAUDE.md` cut to its rules. Done 2027-01-01 and
   its plan deleted; the routed copper, the files exported and the saved format
   are as they were.
+
+## Stage 21: the board's outline
+
+- [ ] **O1–O7:** holes cut in the board, corners added and taken away, curved
+  edges, and an outline brought in from a DXF. First a fault: a hole in an
+  imported KiCad board wasn't cut. The plan is
+  [`outline-plan.md`](outline-plan.md).
 
 ## Later
 

@@ -407,7 +407,7 @@ type Held = (Vec<Track>, Vec<Via>, usize);
 /// doesn't start on a pad.
 fn holding(router: &Router, setup: &Setup, request: Request, runs: &[Run]) -> Option<Held> {
     let first = runs.first()?;
-    let pitch = board_pitch(&setup.outline);
+    let pitch = board_pitch(&setup.outline.outline);
     let pad = end_pads(router.copper(), request.from, request.to).0?;
     let start = router.start_at(request.from, first.layer);
     let width = start

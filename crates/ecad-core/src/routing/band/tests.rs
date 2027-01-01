@@ -85,7 +85,7 @@ fn board() -> (Router, Map) {
         Pt::new(-5.0, 5.0),
     ];
     let start = r.start_at(Pt::ORIGIN, TOP);
-    let m = Map::new(&r, start, HALF, 0.6, &outline, &[TOP]);
+    let m = Map::new(&r, start, HALF, 0.6, &outline.to_vec().into(), &[TOP]);
     (r, m)
 }
 
@@ -218,12 +218,12 @@ fn a_bend_isnt_moved_out_over_the_boards_edge() {
         Pt::new(-5.0, 12.0),
     ];
     let names = vec!["GND".into(), "+3V3".into()];
-    let r =
-        Router::from_parts(copper(pads, Vec::new(), Vec::new()), limits, names).on_board(&outline);
+    let r = Router::from_parts(copper(pads, Vec::new(), Vec::new()), limits, names)
+        .on_board(&outline.to_vec().into());
     let start = r.start_at(tight[0], TOP);
     let points = finish(&r, start, (TOP, HALF), tight, Style::Arcs).0;
     assert!(
-        crate::corners::clear_of_edge(&outline, &points, room),
+        crate::corners::clear_of_edge(&outline.to_vec().into(), &points, room),
         "{points:?}"
     );
 }
@@ -328,7 +328,7 @@ fn a_path_round_a_notch_isnt_straightened_across_it() {
         NetLimits::uniform(0.2, FabLimits::default()),
         vec!["GND".into()],
     )
-    .on_board(&outline);
+    .on_board(&outline.to_vec().into());
     let round = [(4.0, 7.0), (7.0, 3.0), (13.0, 3.0), (16.0, 7.0)].map(|(x, y)| Pt::new(x, y));
     let start = r.start_at(round[0], TOP);
     let tight = tighten(&r, start, (TOP, HALF), &round);

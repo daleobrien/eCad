@@ -371,7 +371,8 @@ mod tests {
                 Pt::new(hi, lo),
                 Pt::new(hi, 4.0),
                 Pt::new(lo, 4.0),
-            ],
+            ]
+            .into(),
             stack: vec![CopperLayer::Top, CopperLayer::Bottom],
             track_width: 0.2,
             via: (0.6, 0.3),

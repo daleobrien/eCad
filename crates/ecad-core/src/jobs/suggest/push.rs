@@ -89,7 +89,7 @@ pub fn plan_pushing(
         style_of: &style,
     };
     let ready = Ready::new(&job, request)?;
-    let outline = &setup.outline;
+    let outline = &setup.outline.outline;
     let (from, to) = (ready.from, ready.to);
     let no_way = |no: NoWay| Why {
         reason: no.reason,

@@ -19,7 +19,6 @@ use crate::board::{Board, BoardPlacement};
 use crate::board_copper::{BoardCopper, RatsnestLine};
 use crate::connections::{Routability, Score};
 use crate::footprint::Footprint;
-use crate::geometry::polygon_contains;
 use crate::geometry::{Pt, Rect};
 
 /// How far apart pads must stay from other nets' tracks and vias, beyond
@@ -146,6 +145,7 @@ pub fn suggest(
     copper: &BoardCopper,
     footprints: &HashMap<String, Footprint>,
 ) -> Vec<Nudge> {
+    let board_area = board.area();
     let score = Score::new(copper);
     let before = score.before;
     // Groups with a track or via in them: their pads are routed.
@@ -203,14 +203,14 @@ pub fn suggest(
             let map = |q: Pt| moved.offset + (q - placement.offset).rotated(t.turn, Pt::ORIGIN);
             // On the board.
             let area = keep_out(&moved, footprint);
-            if board.outline.len() >= 3 {
+            if board_area.is_area() {
                 let corners = [
                     Pt::new(area.x, area.y),
                     Pt::new(area.max_x(), area.y),
                     Pt::new(area.max_x(), area.max_y()),
                     Pt::new(area.x, area.max_y()),
                 ];
-                if !corners.iter().all(|c| polygon_contains(&board.outline, *c)) {
+                if !corners.iter().all(|c| board_area.contains(*c)) {
                     continue;
                 }
             }

@@ -627,10 +627,10 @@ impl BoardCopper {
             });
         }
 
-        let outline = &board.outline;
+        let outline = board.area();
         let mut off_board: Vec<Uuid> = Vec::new();
         for pad in &self.pads {
-            if !polygon_contains(outline, pad.center) && !off_board.contains(&pad.placement) {
+            if !outline.contains(pad.center) && !off_board.contains(&pad.placement) {
                 off_board.push(pad.placement);
                 found.push(Problem {
                     tracks: Vec::new(),
@@ -644,11 +644,7 @@ impl BoardCopper {
             }
         }
         for track in &self.tracks {
-            if let Some(p) = track
-                .points
-                .iter()
-                .find(|q| !polygon_contains(outline, **q))
-            {
+            if let Some(p) = track.points.iter().find(|q| !outline.contains(**q)) {
                 found.push(Problem {
                     tracks: vec![track.id],
                     error: true,

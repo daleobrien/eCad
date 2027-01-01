@@ -571,7 +571,7 @@ pub fn negotiate(
 ) -> Option<Rounds> {
     let settings = &tuning::current().negotiate;
     let aims: Vec<Result<Aim, Why>> = asks.iter().map(|a| Aim::new(job, a.request)).collect();
-    let Some(board) = Window::board(&job.setup.outline) else {
+    let Some(board) = Window::board(&job.setup.outline.outline) else {
         let settled = asks
             .iter()
             .zip(aims)

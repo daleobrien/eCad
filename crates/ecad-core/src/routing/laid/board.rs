@@ -218,9 +218,10 @@ pub(super) fn reflow_one(
     let first = route.legs.first()?.layer;
     let from = pad_at(router, route.from_pad).unwrap_or(route.from);
     let start = router.start_at(from, first);
-    let map = |half: f64| Map::new(router, start, half, via.0, &board.outline, stack);
+    let area = board.area();
+    let map = |half: f64| Map::new(router, start, half, via.0, &area, stack);
     let setup = Setup {
-        outline: board.outline.clone(),
+        outline: area.clone(),
         stack: stack.to_vec(),
         track_width: board.track_width,
         via,

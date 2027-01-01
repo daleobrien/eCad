@@ -18,6 +18,7 @@ use super::{spent, Pass, Spare, Standing};
 use crate::band::Style;
 use crate::board::{Board, Track, Via};
 use crate::board_copper::{layer_bit, BoardCopper};
+use crate::board_shape::BoardShape;
 use crate::copper_index::{CopperIndex, Item};
 use crate::engine::{route_along, MAZE};
 use crate::exits::{dips, leave_square};
@@ -311,7 +312,17 @@ impl Again<'_> {
             width: Some(width),
         };
         let setup = Setup {
-            outline: clipped(&self.setup.outline, crop),
+            outline: BoardShape {
+                outline: clipped(&self.setup.outline.outline, crop),
+                holes: self
+                    .setup
+                    .outline
+                    .holes
+                    .iter()
+                    .map(|hole| clipped(hole, crop))
+                    .filter(|hole| hole.len() >= 3)
+                    .collect(),
+            },
             ..self.setup.clone()
         };
         let steer = Steer::default()

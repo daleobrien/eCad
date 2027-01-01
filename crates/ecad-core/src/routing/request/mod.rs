@@ -59,7 +59,7 @@ pub struct Request {
 /// What the router needs of the board besides its copper.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Setup {
-    pub outline: Vec<Pt>,
+    pub outline: crate::board_shape::BoardShape,
     pub stack: Vec<CopperLayer>,
     /// The board's track width, for copper on no net with a width.
     pub track_width: f64,
@@ -72,7 +72,7 @@ pub fn setup(drawing: &Drawing) -> Option<Setup> {
     let page = drawing.board_page_index()?;
     let board = drawing.pages[page].board.as_ref()?;
     Some(Setup {
-        outline: board.outline.clone(),
+        outline: board.area(),
         stack: CopperLayer::stack(board.layer_count),
         track_width: board.track_width,
         via: board.new_via(),

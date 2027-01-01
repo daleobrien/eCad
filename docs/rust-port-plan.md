@@ -311,3 +311,11 @@ Entries up to 2026-12-19 are in
 - It didn't last through the rest. Neatness ratio for `improve` 1.034, 0.991, 1.011 (`alone` 0.808 → 0.812, 0.793, 0.807) and for `route` 1.002, 1.001, 0.987.
 - Open for `improve` 257 → 262, 253, 257 and for `route` 164 → 163, 155, 173: more at 1.05 and 1.3, in one or the other. At 1.15 fewer in both, and no board worse with `route` (clean 19 → 22), but as 1.05 and 1.3 either side don't agree it may be chance. That's in the roadmap's Later. No rules broken in any. The code wasn't kept.
 - Docs only.
+
+### 2027-01-01 — The board's edge: holes and curves saved (O1)
+
+- First step of `docs/outline-plan.md`. A board can save holes cut in it (`Board::cutouts`, `board_edge::Cutout`) and an edge's curves (`shape`, `board_edge::Corner`: a corner and how its side bends). Nothing makes or shows them yet.
+- `outline` stays as straight sides, within 0.01 mm of the curves. The curves count only while they flatten to it (`corners_of`), as an older eCad may have changed `outline` alone.
+- `board_shape::BoardShape` is the outline and the holes, with `contains`, `sides` and `distance_to_edge`. Everything that went by `board.outline` as the edge now goes by `Board::area`: the routers (`Setup::outline`, `Map`, `FreeSpace`, `Router::clear_of_edge`), pours, rounded corners, teardrops, expanded tracks, nudges and the checks. The plan had a new item in the copper index instead. This way a hole's edge is the board's edge, and a pad nearer one than the fab likes can still be reached, as at the outline.
+- `quick`, `route` and `improve` at 150 steps: the same copper on every board as before.
+- **Saved:** drawing version 3, revision 17. Tests: `board_shape.rs`, `board_edge.rs`, `format.rs`.

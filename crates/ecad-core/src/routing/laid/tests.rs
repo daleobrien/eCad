@@ -44,7 +44,7 @@ fn router(u1: (f64, f64)) -> Router {
 
 fn map(r: &Router) -> Map {
     let start = r.start_at(Pt::ORIGIN, TOP);
-    Map::new(r, start, HALF, 0.6, &outline(), &[TOP])
+    Map::new(r, start, HALF, 0.6, &outline().into(), &[TOP])
 }
 
 fn pad_ref(r: &Router, x: f64) -> PadRef {
@@ -362,7 +362,7 @@ fn via_on_r1(between: bool, back: bool) -> (Vec<Pt>, bool) {
         let legs = vec![leg(TOP, r1, via), leg(bottom, via, r3)];
         (r1, r3, legs, r.start_at(r1, TOP))
     };
-    let m = Map::new(&r, start, HALF, 0.6, &outline(), &[TOP, bottom]);
+    let m = Map::new(&r, start, HALF, 0.6, &outline().into(), &[TOP, bottom]);
     let ends = Ends {
         from,
         from_pad: Some(pad_ref(&r, from.x)),

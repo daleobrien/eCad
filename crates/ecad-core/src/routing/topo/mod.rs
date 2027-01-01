@@ -23,6 +23,7 @@ use std::sync::OnceLock;
 
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
+use crate::board_shape::BoardShape;
 use crate::geometry::Pt;
 use crate::route::{Router, Start};
 use crate::threads::Team;
@@ -36,7 +37,7 @@ pub struct Map {
     start: Start,
     half: f64,
     via_radius: f64,
-    outline: Vec<Pt>,
+    outline: BoardShape,
 }
 
 /// A piece of a route on one layer: from where it starts, across the sides
@@ -73,7 +74,7 @@ impl Map {
         start: Start,
         half: f64,
         via_diameter: f64,
-        outline: &[Pt],
+        outline: &BoardShape,
         stack: &[CopperLayer],
     ) -> Self {
         let map = Self::when_needed(start, half, via_diameter, outline, stack);
@@ -88,7 +89,7 @@ impl Map {
         start: Start,
         half: f64,
         via_diameter: f64,
-        outline: &[Pt],
+        outline: &BoardShape,
         stack: &[CopperLayer],
     ) -> Self {
         Self {
@@ -96,7 +97,7 @@ impl Map {
             start,
             half,
             via_radius: via_diameter / 2.0,
-            outline: outline.to_vec(),
+            outline: outline.clone(),
         }
     }
 

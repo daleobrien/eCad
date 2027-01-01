@@ -97,6 +97,7 @@ file is (`document::write_drawing_text`, `text_form`).
 | Drawing (version 3) | 14 | Pours' `neck`. An app from before keeps it, but fills down to the fab's narrowest track. |
 | Drawing (version 3) | 15 | The style `"arcs"` (tracks at any angle, their bends arcs), on `class_rules`, `net_classes` and the board's `routes`. An app from before can't open a drawing that uses it. |
 | Drawing (version 3) | 16 | Boards' `expand_tracks`. An app from before keeps it, but draws and exports tracks as wide as they're drawn. |
+| Drawing (version 3) | 17 | Boards' `cutouts`, and the curves of an edge (`shape`, of a board and of a cut-out). An app from before keeps them, but doesn't show, route round or cut the holes; a curved outline it has in short straight sides. |
 | Part | 1 | `units` (multi-unit parts), pins' `current`. |
 | Part | 2 | `ports` (in `info`). |
 | Part | 3 | `facts` (in `info`). |
@@ -287,7 +288,9 @@ board point *p* is drawn at `origin + p × scale`.
 
 | Key | Meaning |
 | --- | ------- |
-| `outline` | The board's shape, a polygon's corners in order. |
+| `outline` | The board's shape, a polygon's corners in order. One with curves has them here as straight sides within 0.01 mm. |
+| `shape` | The same outline with its curves (missing when it has none): its corners in order, `[x, y]`, or `[x, y, bend]` when the side on to the next corner is an arc. `bend` is the tangent of a quarter of the angle it turns through, more than 0 anticlockwise: 1 is half a circle. It counts only while its straight sides are `outline`'s; if an older app has changed `outline`, that's the shape. |
+| `cutouts` | Holes cut in the board (missing when there are none): each an `id`, an optional `name`, an `outline` and, with curves, a `shape`, both as the board's own. |
 | `placements` | One per physical part on the board: its `part` id (one unit of a multi-unit part), the `group` shared by that part's units, `footprint` name, where the footprint's origin sits (`offset`), its turn, its `side` (`"bottom"`, or missing for the top), and `locked: true` when it's kept where it is (missing when free). `hide_reference: true` and `hide_value: true` leave that label off the board and out of the Gerbers (missing when shown). A multi-unit part has one placement, not one per unit. A footprint on the bottom is mirrored left to right before it is turned. |
 | `tracks` | Copper tracks: a layer, a width and the corners. |
 | `vias` | Plated holes between layers; `diameter` 0.6 and `drill` 0.3 if missing. A blind or buried via has a `span`, the two layers it joins (`["top", "inner1"]`), joining those between too; missing for one through the whole board. `net` (a net's name) is the net it's on when no pad's copper reaches it, such as a stitching via that only a pour reaches; where a pad's copper does reach it, that pad's net wins. Missing for none. |

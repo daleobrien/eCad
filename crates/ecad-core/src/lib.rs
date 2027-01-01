@@ -32,6 +32,8 @@ pub use routing::*;
 
 pub use board::{Board, BoardPlacement, CopperLayer, Track, Via, Zone};
 pub use board_copper::{BoardCopper, PadSite, Problem, RatsnestLine};
+pub use board_edge::{Corner, Cutout};
+pub use board_shape::BoardShape;
 pub use bom::{Bom, BomRow};
 pub use design_check::{DesignCheck, DesignIssue, Severity};
 pub use footprint::{

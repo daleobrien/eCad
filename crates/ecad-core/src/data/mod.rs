@@ -6,6 +6,7 @@
 
 pub mod arc_path;
 pub mod board;
+pub mod board_edge;
 pub mod board_text;
 pub mod copper_edit;
 pub mod draft;

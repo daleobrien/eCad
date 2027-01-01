@@ -157,7 +157,7 @@ fn notched() -> Router {
     .map(|(x, y)| Pt::new(x, y));
     let limits = NetLimits::uniform(0.2, FabLimits::default());
     Router::from_parts(copper(Vec::new(), Vec::new(), Vec::new()), limits, vec![])
-        .on_board(&outline)
+        .on_board(&outline.to_vec().into())
 }
 
 #[test]

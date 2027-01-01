@@ -26,6 +26,7 @@ use std::f64::consts::FRAC_PI_2;
 
 use crate::board::{CopperLayer, Track};
 use crate::board_copper::{layer_bit, BoardCopper, PadSite};
+use crate::board_shape::BoardShape;
 use crate::clearance::{Router, Start};
 use crate::copper_index::Item;
 use crate::corners::clear_of_edge;
@@ -207,7 +208,7 @@ impl Landing {
 pub(crate) fn squared(
     copper: &BoardCopper,
     limits: &NetLimits,
-    outline: &[Pt],
+    outline: &BoardShape,
 ) -> (BoardCopper, Vec<usize>) {
     let (through, by_pads) = through_pads(copper, limits, outline);
     let copper = &through;
@@ -278,7 +279,7 @@ pub(crate) fn squared(
 fn through_pads(
     copper: &BoardCopper,
     limits: &NetLimits,
-    outline: &[Pt],
+    outline: &BoardShape,
 ) -> (BoardCopper, Vec<usize>) {
     let mut out = copper.clone();
     let mut changed = Vec::new();
@@ -343,7 +344,7 @@ fn round_its_pad(copper: &BoardCopper, t: usize) -> bool {
 fn joined_up(
     out: &mut BoardCopper,
     limits: &NetLimits,
-    outline: &[Pt],
+    outline: &BoardShape,
     start_of: &dyn Fn(usize) -> Start,
 ) -> Vec<usize> {
     // The tracks' ends by what they're on, each track's points from it.
@@ -493,7 +494,7 @@ fn landing(copper: &BoardCopper, t: usize, at: Pt) -> Option<Landing> {
 /// The board a track's new way has to fit on.
 struct Board<'a> {
     router: Router,
-    outline: &'a [Pt],
+    outline: &'a BoardShape,
     edge: f64,
 }
 
@@ -924,7 +925,7 @@ mod tests {
         }
         let c = copper(pads, vec![(track(points), Some(0))], Vec::new());
         let limits = NetLimits::uniform(0.2, FabLimits::default());
-        let (out, changed) = squared(&c, &limits, &[]);
+        let (out, changed) = squared(&c, &limits, &BoardShape::default());
         assert_eq!(
             out.tracks[0].points != c.tracks[0].points,
             !changed.is_empty()
@@ -1022,7 +1023,7 @@ mod tests {
         );
         c.group[2] = 0;
         let limits = NetLimits::uniform(0.2, FabLimits::default());
-        let (out, _) = squared(&c, &limits, &[]);
+        let (out, _) = squared(&c, &limits, &BoardShape::default());
         assert_eq!(out.tracks[0].points, [Pt::ORIGIN, Pt::new(1.6, 0.35)]);
     }
 
@@ -1040,7 +1041,7 @@ mod tests {
             Vec::new(),
         );
         let limits = NetLimits::uniform(0.2, FabLimits::default());
-        assert!(squared(&c, &limits, &[]).1.is_empty());
+        assert!(squared(&c, &limits, &BoardShape::default()).1.is_empty());
     }
 
     /// A 2 × 2 mm pad at the origin.
@@ -1078,7 +1079,7 @@ mod tests {
         );
         c.group[2] = 0;
         let limits = NetLimits::uniform(0.2, FabLimits::default());
-        let (out, _) = squared(&c, &limits, &[]);
+        let (out, _) = squared(&c, &limits, &BoardShape::default());
         let points = &out.tracks[0].points;
         assert_eq!(points[points.len() - 1], Pt::new(1.76, 0.73));
         // One slant, with no piece left along the top.
@@ -1095,7 +1096,7 @@ mod tests {
         let two = vec![(track(&a), Some(0)), (track(&b), Some(0))];
         let c = copper(vec![block()], two, Vec::new());
         let limits = NetLimits::uniform(0.2, FabLimits::default());
-        let (out, changed) = squared(&c, &limits, &[]);
+        let (out, changed) = squared(&c, &limits, &BoardShape::default());
         assert_eq!(changed.len(), 1, "one ends on the other");
         let ends = |t: &Track| t.points[0].x.abs() < 1.0 && t.points[0].y.abs() < 1.0;
         let into = out.tracks.iter().filter(|t| ends(t)).count();
@@ -1112,7 +1113,7 @@ mod tests {
         let b = [(0.0, 0.7), (6.0, 0.7)];
         let two = vec![(track(&a), Some(0)), (track(&b), Some(0))];
         let c = copper(vec![block()], two, Vec::new());
-        assert!(squared(&c, &limits, &[]).1.is_empty());
+        assert!(squared(&c, &limits, &BoardShape::default()).1.is_empty());
     }
 
     #[test]
@@ -1134,7 +1135,7 @@ mod tests {
         );
         c.group[2] = 0;
         let limits = NetLimits::uniform(0.2, FabLimits::default());
-        let (out, changed) = squared(&c, &limits, &[]);
+        let (out, changed) = squared(&c, &limits, &BoardShape::default());
         assert_eq!(changed, [0]);
         let now = &out.tracks[0].points;
         assert_eq!(now[0], Pt::new(-8.0, -1.4));

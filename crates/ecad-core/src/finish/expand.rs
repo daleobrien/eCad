@@ -313,12 +313,13 @@ impl Around<'_> {
                 });
             }
         }
-        for (a, b) in ring(&board.outline) {
+        let area = board.area();
+        for (a, b) in area.sides() {
             field.room(ends(a, b), fab.edge + PLENTY, |p, _, _| {
                 Geometry::distance_to_segment(p, a, b) - fab.edge - SPARE
             });
         }
-        field.keep(|p| crate::geometry::polygon_contains(&board.outline, p));
+        field.keep(|p| area.contains(p));
         for fill in self.fills.iter().filter(|fill| fill.layer == layer) {
             self.keep_out_of(field, fill, widest);
         }

@@ -444,6 +444,13 @@ pub(crate) fn set_small_vias(drawing: &mut Drawing, on: bool) {
 pub struct Board {
     /// The board's shape: corners of a polygon, in order.
     pub outline: Vec<Pt>,
+    /// The outline's corners with its curves (see [`crate::board_edge`]);
+    /// empty when it has none. [`Board::set_corners`] changes both.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shape: Vec<crate::board_edge::Corner>,
+    /// Holes cut in the board.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cutouts: Vec<crate::board_edge::Cutout>,
     pub placements: Vec<BoardPlacement>,
     pub origin: Pt,
     /// Sheet millimetres per board millimetre.
@@ -529,6 +536,8 @@ impl Default for Board {
     fn default() -> Self {
         Self {
             outline: Board::rectangle(Size::new(80.0, 50.0), Pt::ORIGIN),
+            shape: Vec::new(),
+            cutouts: Vec::new(),
             placements: Vec::new(),
             origin: Pt::ORIGIN,
             scale: 2.0,

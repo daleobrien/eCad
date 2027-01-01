@@ -791,6 +791,31 @@ fn drawing_version_three_revision_sixteen_keeps_tracks_expanded() {
 }
 
 #[test]
+fn drawing_version_three_revision_seventeen_keeps_cutouts_and_curves() {
+    let board = |drawing: &ecad_core::model::Drawing| {
+        let page = drawing.board_page_index().unwrap();
+        drawing.pages[page].board.clone().unwrap()
+    };
+    let new = board(&round_trips("drawing-v3-r17.json"));
+    assert_eq!(new.cutouts[0].name, "Display");
+    // The curves are its own: the straight sides are what they flatten to.
+    assert_eq!(new.corners(), new.shape);
+    assert_eq!(new.corners().len(), 5);
+    assert_eq!(new.cutouts[0].corners().len(), 2);
+    assert!(!new.area().contains(Pt::new(20.0, 24.0)));
+    // The same again is the same file.
+    let mut again = new.clone();
+    again.set_corners(new.corners());
+    assert_eq!(again.shape, new.shape);
+
+    let before = board(&read_drawing(&fixture("drawing-v3-r16.json")).unwrap());
+    assert!(before.cutouts.is_empty() && before.shape.is_empty());
+    // Neither is written when there's none.
+    let plain = serde_json::to_string(&ecad_core::Board::default()).unwrap();
+    assert!(!plain.contains("cutouts") && !plain.contains("shape"));
+}
+
+#[test]
 fn footprint_revision_three_keeps_a_pads_own_clearance() {
     use ecad_core::document::{read_footprint, write_footprint};
     let footprint = read_footprint(&fixture("footprint-v3-r3.json")).unwrap();

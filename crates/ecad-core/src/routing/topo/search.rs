@@ -7,13 +7,13 @@
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
+use crate::board_shape::BoardShape;
 use crate::fast_hash::FastMap;
 
 use super::{Face, Leg, Map, Plan, Steer};
 use crate::board::CopperLayer;
 use crate::board_copper::layer_bit;
-use crate::geometry::polygon_contains;
-use crate::geometry::{Geometry, Pt};
+use crate::geometry::Pt;
 use crate::route::{Router, Start};
 use crate::tuning;
 
@@ -472,17 +472,15 @@ pub(crate) fn via_fits(
     router: &Router,
     start: Start,
     via_radius: f64,
-    outline: &[Pt],
+    outline: &BoardShape,
     p: Pt,
 ) -> bool {
     let limits = router.limits();
     let r = via_radius;
-    if !polygon_contains(outline, p) {
+    if !outline.contains(p) {
         return false;
     }
-    let n = outline.len();
-    let edge = limits.fab.edge + r;
-    if (0..n).any(|i| Geometry::distance_to_segment(p, outline[i], outline[(i + 1) % n]) < edge) {
+    if outline.distance_to_edge(p) < limits.fab.edge + r {
         return false;
     }
     crate::keepout::via_clear(&router.copper().keepouts, p, r) && router.via_clear(start, p, r)

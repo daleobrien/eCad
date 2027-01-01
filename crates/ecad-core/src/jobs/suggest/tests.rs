@@ -29,7 +29,8 @@ fn setup(half_height: f64) -> Setup {
             Pt::new(25.0, -half_height),
             Pt::new(25.0, half_height),
             Pt::new(-5.0, half_height),
-        ],
+        ]
+        .into(),
         stack: vec![TOP],
         track_width: 0.2,
         via: (0.6, 0.3),
@@ -410,8 +411,8 @@ fn a_route_that_must_via_on_four_layers_goes_inside_not_underneath() {
         vec!["GND".into(), "+3V3".into()],
     );
     let mut setup = four_layers(5.0);
-    setup.outline[1].x = 85.0;
-    setup.outline[2].x = 85.0;
+    setup.outline.outline[1].x = 85.0;
+    setup.outline.outline[2].x = 85.0;
     let request = Request {
         to: Pt::new(80.0, 0.0),
         ..request()
@@ -774,7 +775,13 @@ fn the_soft_toll_charges_only_another_route_s_room() {
         setup: &setup,
         style_of: &|_| Style::Diagonal,
     };
-    let window = Window::round(Pt::ORIGIN, Pt::new(20.0, 0.0), &setup.outline, Some(5.0)).unwrap();
+    let window = Window::round(
+        Pt::ORIGIN,
+        Pt::new(20.0, 0.0),
+        &setup.outline.outline,
+        Some(5.0),
+    )
+    .unwrap();
     let start = real.start_at(Pt::ORIGIN, TOP);
     let (shut, toll) = super::push::soft_grid(&job, &real, (start, 0.1), &window);
     let at = |x: f64, y: f64| window.index(window.snap(Pt::new(x, y)));

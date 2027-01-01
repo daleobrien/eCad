@@ -40,7 +40,7 @@ fn router(others: &[(f64, f64)], tracks: Vec<Track>) -> Router {
 
 fn map(r: &Router, stack: &[CopperLayer]) -> Map {
     let start = r.start_at(Pt::ORIGIN, TOP);
-    Map::new(r, start, HALF, 0.6, &outline(), stack)
+    Map::new(r, start, HALF, 0.6, &outline().into(), stack)
 }
 
 fn top() -> u32 {
@@ -143,7 +143,7 @@ fn a_map_worked_out_when_needed_finds_the_same_and_only_works_out_what_it_uses()
     let r = router(&[(10.0, 0.0)], Vec::new());
     let stack = [TOP, CopperLayer::Bottom];
     let whole = map(&r, &stack);
-    let lazy = Map::when_needed(whole.start(), HALF, 0.6, &outline(), &stack);
+    let lazy = Map::when_needed(whole.start(), HALF, 0.6, &outline().into(), &stack);
     let (a, b) = (Pt::ORIGIN, Pt::new(20.0, 0.0));
     assert!(lazy.layer(TOP).is_none());
     assert_eq!(

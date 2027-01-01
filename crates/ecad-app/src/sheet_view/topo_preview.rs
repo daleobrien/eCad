@@ -116,7 +116,7 @@ impl SheetView {
         let start = session.start;
         let half = session.width / 2.0;
         let via = board.new_via().0;
-        let outline = board.outline.clone();
+        let outline = board.area();
         let stack = CopperLayer::stack(board.layer_count);
         let for_router = Arc::downgrade(&router);
         let task = cx

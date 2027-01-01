@@ -128,7 +128,8 @@ fn maze_route(
             Pt::new(40.0, 10.0),
             Pt::new(40.0, 40.0),
             Pt::new(0.0, 40.0),
-        ],
+        ]
+        .into(),
         stack,
         track_width: WIDTH,
         via: (0.6, 0.3),

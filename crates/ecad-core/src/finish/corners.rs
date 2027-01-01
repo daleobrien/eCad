@@ -23,6 +23,7 @@ use uuid::Uuid;
 use crate::arc_path::{ArcPath, Piece};
 use crate::board::Board;
 use crate::board_copper::{layer_bit, BoardCopper};
+use crate::board_shape::BoardShape;
 use crate::clearance::{Router, Start};
 use crate::copper_index::{CopperIndex, Item};
 use crate::geometry::{segment_distance, Pt, Rect};
@@ -64,7 +65,7 @@ impl Finished {
 /// `copper`, `board`'s, with its corners rounded; `None` when the board has
 /// them sharp and no net is drawn with arcs.
 pub fn for_board(board: &Board, copper: &BoardCopper, limits: &NetLimits) -> Option<Finished> {
-    let (outline, teardrops) = (&board.outline, board.teardrops);
+    let (outline, teardrops) = (&board.area(), board.teardrops);
     if board.round_corners {
         Some(round(copper, limits, outline, teardrops))
     } else {
@@ -76,7 +77,12 @@ pub fn for_board(board: &Board, copper: &BoardCopper, limits: &NetLimits) -> Opt
 
 /// `copper`'s tracks square to their pads and their corners rounded, inside
 /// `outline`, with room left at pads and vias for `teardrops`.
-fn round(copper: &BoardCopper, limits: &NetLimits, outline: &[Pt], teardrops: bool) -> Finished {
+fn round(
+    copper: &BoardCopper,
+    limits: &NetLimits,
+    outline: &BoardShape,
+    teardrops: bool,
+) -> Finished {
     let (copper, squared) = crate::square_entry::squared(copper, limits, outline);
     rounded(&copper, &squared, limits, outline, teardrops, true)
 }
@@ -87,7 +93,7 @@ fn rounded(
     copper: &BoardCopper,
     squared: &[usize],
     limits: &NetLimits,
-    outline: &[Pt],
+    outline: &BoardShape,
     teardrops: bool,
     all: bool,
 ) -> Finished {
@@ -138,10 +144,8 @@ fn rounded(
 }
 
 /// Whether `points` stay `least` from the board's edge.
-pub(crate) fn clear_of_edge(outline: &[Pt], points: &[Pt], least: f64) -> bool {
-    let n = outline.len();
-    (0..n).all(|i| {
-        let (p, q) = (outline[i], outline[(i + 1) % n]);
+pub(crate) fn clear_of_edge(outline: &BoardShape, points: &[Pt], least: f64) -> bool {
+    outline.sides().all(|(p, q)| {
         points
             .windows(2)
             .all(|w| segment_distance(w[0], w[1], p, q) >= least - 1e-6)
@@ -222,7 +226,7 @@ impl Corner {
 
     /// Whether its arc is clear of what `router` knows and of the board's
     /// edge, `outline`.
-    fn clear(&self, router: &Router, copper: &BoardCopper, outline: &[Pt]) -> bool {
+    fn clear(&self, router: &Router, copper: &BoardCopper, outline: &BoardShape) -> bool {
         let points = self.arc().flat();
         let last = points[points.len() - 1];
         let layer = copper.tracks[self.arms[0].track].layer;
@@ -474,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_bend_is_an_arc_three_widths_round() {
-        let done = round(&ell(&[]), &limits(), &[], false);
+        let done = round(&ell(&[]), &limits(), &BoardShape::default(), false);
         let path = &done.paths[&0];
         let near = |a: Pt, b: Pt| a.distance(b) < 1e-9;
         assert_eq!(path.pieces.len(), 3);
@@ -528,7 +532,7 @@ mod tests {
         // The sharp corner clears both pads; the arc comes 0.25 nearer.
         let radius = |x: f64, y: f64| {
             let c = ell(&[(x, y)]);
-            let done = round(&c, &limits(), &[], false);
+            let done = round(&c, &limits(), &BoardShape::default(), false);
             let router = Router::from_parts(done.copper.clone(), limits(), Vec::new());
             let start = Start {
                 group: Some(0),
@@ -555,7 +559,9 @@ mod tests {
         let mut c = ell(&[]);
         c.tracks.push(track(&[(10.0, 0.0), (14.0, 0.0)]));
         c.group.push(0);
-        assert!(round(&c, &limits(), &[], false).paths.is_empty());
+        assert!(round(&c, &limits(), &BoardShape::default(), false)
+            .paths
+            .is_empty());
         let mut c = ell(&[]);
         let via = crate::board::Via {
             at: Pt::new(10.0, 0.0),
@@ -568,7 +574,9 @@ mod tests {
         c.vias.push(via);
         c.via_nets.push(None);
         c.group.push(0);
-        assert!(round(&c, &limits(), &[], false).paths.is_empty());
+        assert!(round(&c, &limits(), &BoardShape::default(), false)
+            .paths
+            .is_empty());
     }
 
     #[test]
@@ -581,7 +589,7 @@ mod tests {
             }
             c.tracks = vec![track(&[(0.0, 0.0), (10.0, 0.0)]), track(&up)];
             c.group.push(0);
-            let done = round(&c, &limits(), &[], false);
+            let done = round(&c, &limits(), &BoardShape::default(), false);
             assert_eq!(done.paths.len(), 2);
             let a = done.copper.tracks[0].points.clone();
             let mut b = done.copper.tracks[1].points.clone();
@@ -590,7 +598,7 @@ mod tests {
             }
             // They still meet, on the arc one track would have.
             assert_eq!(a[a.len() - 1], b[0]);
-            let whole = round(&ell(&[]), &limits(), &[], false);
+            let whole = round(&ell(&[]), &limits(), &BoardShape::default(), false);
             let long = |points: &[Pt]| crate::geometry::path_length(points);
             let one = long(&whole.copper.tracks[0].points);
             assert!((long(&a) + long(&b) - one).abs() < 0.002);
@@ -602,7 +610,7 @@ mod tests {
         // Bends 0.6 apart: each arc takes half of the piece between.
         let points = [(0.0, 0.0), (5.0, 0.0), (5.0, 0.6), (10.0, 0.6)];
         let c = copper(Vec::new(), vec![(track(&points), None)], Vec::new());
-        let done = round(&c, &limits(), &[], false);
+        let done = round(&c, &limits(), &BoardShape::default(), false);
         assert_eq!(arcs(&done.paths[&0]).len(), 2);
         assert!(done.copper.tracks[0].points.contains(&Pt::new(5.0, 0.3)));
         // A corner 1.2 from the middle of a 1 mm pad: straight as far as
@@ -610,7 +618,7 @@ mod tests {
         let mut c = ell(&[]);
         c.tracks[0].points = vec![Pt::ORIGIN, Pt::new(1.2, 0.0), Pt::new(1.2, 8.0)];
         let first = |teardrops| {
-            let done = round(&c, &limits(), &[], teardrops);
+            let done = round(&c, &limits(), &BoardShape::default(), teardrops);
             done.paths[&0].pieces[0].end().x
         };
         assert!((first(true) - 1.0).abs() < 1e-9);
@@ -630,8 +638,8 @@ mod tests {
             tip,
             Pt::new(-5.0, 5.0),
         ];
-        let open = round(&ell(&[]), &limits(), &[], false);
-        let held = round(&ell(&[]), &limits(), &outline, false);
+        let open = round(&ell(&[]), &limits(), &BoardShape::default(), false);
+        let held = round(&ell(&[]), &limits(), &outline.to_vec().into(), false);
         let gap = |done: &Finished| {
             done.copper.tracks[0]
                 .points

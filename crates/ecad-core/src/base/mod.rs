@@ -2,6 +2,7 @@
 //! threads and the like. It uses no other layer.
 
 pub mod arrange;
+pub mod board_shape;
 pub(crate) mod cutout;
 pub mod disk;
 pub mod fast_hash;

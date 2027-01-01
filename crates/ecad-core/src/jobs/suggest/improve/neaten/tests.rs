@@ -7,6 +7,7 @@ use crate::board::{Board, CopperLayer};
 use crate::board_copper::BoardCopper;
 use crate::connections::Connections;
 use crate::copper_index::CopperIndex;
+use crate::exits::{dips, leave_square};
 use crate::footprint::Footprint;
 use crate::geometry::{path_length, Pt};
 use crate::kicad::import_board;
@@ -108,6 +109,8 @@ fn a_neater_board_is_as_good_in_every_other_way() {
         assert!(b.open <= a.open && b.broken <= a.broken, "{name}");
         assert_eq!(a.vias, b.vias, "{name}");
         let (before, after) = (gaps(&was, &footprints), gaps(&now, &footprints));
+        let copper = BoardCopper::new(&was, &footprints);
+        let t_of = |id: Uuid| copper.tracks.iter().position(|t| t.id == id).unwrap();
         for (a, b) in board(&was).tracks.iter().zip(&board(&now).tracks) {
             // A corner more at each end, at most, to leave a pad square.
             let more = b.points.len() - a.points.len();
@@ -124,6 +127,13 @@ fn a_neater_board_is_as_good_in_every_other_way() {
                 after[&b.id] >= before[&a.id] - 1e-5,
                 "{name}: a tighter gap"
             );
+            let (t, points) = (t_of(a.id), &b.points);
+            let ends = leave_square(&copper, t, &a.points);
+            let ends = ends.into_iter().zip(leave_square(&copper, t, points));
+            for (was, is) in ends {
+                assert!(was != Some(true) || is == Some(true), "{name}: a slant");
+            }
+            assert!(dips(points) <= dips(&a.points), "{name}: a dip");
             let (a, b) = (
                 bends(std::slice::from_ref(a)),
                 bends(std::slice::from_ref(b)),

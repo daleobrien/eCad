@@ -7,6 +7,9 @@
 //! ([`crate::exits::square_bends`]), so squaring exits never makes one worse,
 //! nor does a run find them worth taking out again.
 //!
+//! None of the neatening's moves may undo it: an end that leaves its pad square
+//! stays so, and no track gets a small dip it hadn't ([`Round::spoils`]).
+//!
 //! In a row of pads the way a track goes on is often along the row, into the
 //! next pad. It can go straight out across the row instead, but is longer for it
 //! by about 0.6 of how far it goes: only [`super::bundle`], which has length to
@@ -17,7 +20,7 @@ use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2};
 use super::super::play::SAME_LENGTH;
 use super::{bounds, comes_near, copper_near, marks, reach, Neaten, Round, LEAST};
 use crate::board_copper::PadSite;
-use crate::exits::{pad_under, slant, GENTLE, SLANT};
+use crate::exits::{dips, leave_square, pad_under, slant, GENTLE, SLANT};
 use crate::geometry::{path_length, Pt, Rect};
 use crate::tuning;
 
@@ -68,7 +71,9 @@ impl Neaten {
         let was_long = path_length(given);
         let round = self.round(t);
         let mut ways = straight_out(&round, at_end);
-        ways.retain(|way| path_length(way) - was_long <= spare.max(0.0) + SAME_LENGTH);
+        ways.retain(|way| {
+            path_length(way) - was_long <= spare.max(0.0) + SAME_LENGTH && !round.spoils(way)
+        });
         let moved = ways.iter().map(|w| bounds(w)).reduce(|a, b| a.union(b))?;
         let look = moved.inset(reach());
         let (mut local, which) = copper_near(&round.copper, look.inset(reach()), None);
@@ -94,6 +99,20 @@ impl Neaten {
         self.router.shift(std::slice::from_ref(&track), &[]);
         self.moved.insert(track.id, points);
         Some(moved)
+    }
+}
+
+impl Round {
+    /// Whether the track laid at `points` would leave a pad on a slant that it
+    /// leaves square now, or have a small dip it hasn't.
+    pub(super) fn spoils(&self, points: &[Pt]) -> bool {
+        let now = &self.copper.tracks[self.at].points;
+        let square = |points: &[Pt]| leave_square(&self.copper, self.at, points);
+        let ends = square(now).into_iter().zip(square(points));
+        dips(points) > dips(now)
+            || ends
+                .into_iter()
+                .any(|(was, is)| was == Some(true) && is == Some(false))
     }
 }
 

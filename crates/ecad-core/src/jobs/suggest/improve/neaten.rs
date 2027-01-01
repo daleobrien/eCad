@@ -16,6 +16,9 @@
 //! Then tracks are made to leave their pads square ([`exits`]), for a bend more
 //! each, and what's near them is gone over again.
 //!
+//! No move makes a track that leaves its pad square leave it on a slant, or
+//! gives one a small dip.
+//!
 //! [`bundle`] goes further, and is only done when asked for: routes laid again
 //! to run together, for a little more length.
 
@@ -338,7 +341,7 @@ impl Neaten {
             let slides = places(given, i, &fits, in_line);
             tries.extend(slides.into_iter().map(|by| slid(given, i, by)));
         }
-        tries.retain(|points| self.as_good(r, t, points));
+        tries.retain(|points| self.as_good(r, t, points) && !round.spoils(points));
         tries
     }
 

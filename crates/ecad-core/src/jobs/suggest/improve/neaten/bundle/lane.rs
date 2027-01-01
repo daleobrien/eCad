@@ -128,7 +128,8 @@ impl Neaten {
         for points in ways {
             let has = self.bends_with(r, t, &points);
             let extra = path_length(&points) - was_long;
-            if has.1 > had.1 || extra > left || !self.fits(t, &round, &points) {
+            let worse = has.1 > had.1 || extra > left || round.spoils(&points);
+            if worse || !self.fits(t, &round, &points) {
                 continue;
             }
             let was = *was.get_or_insert_with(|| marks(&local, Some(look)));

@@ -1968,6 +1968,8 @@ the same control: a grey strip with the chosen option raised in white.
   fewer lying along one on another layer. No track gets longer or breaks a
   rule for it. One that left a pad on a slant goes straight out first where
   there's room, for one gentle bend more. The score doesn't count such bends.
+  One that leaves its pad straight is never put on a slant for looks, and none
+  gets a small dip it hadn't.
   If nothing better is found but the tracks can be laid more neatly, it offers
   that board and says only the looks changed: **Keep** or **×**, as below (with
   **Lay when done** on it's kept, as a better one is). Shorten Tracks doesn't.

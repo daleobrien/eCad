@@ -1,7 +1,8 @@
 //! Routes taken up one at a time and laid again ([`Pass::lay_again`]), by
 //! Maze, in the piece of board round them. A route's new tracks are tried
 //! along lanes and moved as [`super::super`] does, and it's kept if the board
-//! is neater by enough and no track has less room.
+//! is neater by enough and no track has less room, leaves a pad on a slant that was left
+//! square, or has a small dip more.
 //!
 //! Each is judged by itself, from the copper near it. The whole board is only
 //! looked at for a few kept at a time. Where that finds it worse, they're put
@@ -16,9 +17,10 @@ use super::super::{copper_near, gap, movable, Neaten, SAME_ROOM};
 use super::{spent, Pass, Spare, Standing};
 use crate::band::Style;
 use crate::board::{Board, Track, Via};
-use crate::board_copper::layer_bit;
+use crate::board_copper::{layer_bit, BoardCopper};
 use crate::copper_index::{CopperIndex, Item};
 use crate::engine::{route_along, MAZE};
+use crate::exits::{dips, leave_square};
 use crate::geometry::{path_length, Pt, Rect};
 use crate::laid::{record_again, LaidRoute, Laying};
 use crate::model::Drawing;
@@ -262,6 +264,15 @@ impl Again<'_> {
         if !roomy(&neaten.router, &room, &tracks, &laying.vias) {
             return None;
         }
+        let was = ends_and_dips(self.now.router.copper(), &old);
+        let is = ends_and_dips(copper, &tracks);
+        let slants = |(at, square): &(Pt, bool)| {
+            let now = is.0.iter().find(|(p, _)| p.distance(*at) < 1e-6);
+            *square && now.is_some_and(|(_, square)| !square)
+        };
+        if is.1 > was.1 || was.0.iter().any(slants) {
+            return None;
+        }
         let change = Change {
             was: id,
             gone,
@@ -447,4 +458,20 @@ pub(super) fn clipped(outline: &[Pt], area: Rect) -> Vec<Pt> {
         left = cut;
     }
     left
+}
+
+/// The ends of `tracks`, some of `copper`'s, on pads with straight sides, each
+/// with whether it leaves square; and how many small dips they have.
+fn ends_and_dips(copper: &BoardCopper, tracks: &[Track]) -> (Vec<(Pt, bool)>, usize) {
+    let mut ends = Vec::new();
+    for track in tracks {
+        let Some(t) = copper.tracks.iter().position(|x| x.id == track.id) else {
+            continue;
+        };
+        let points = &track.points;
+        let at = points.first().into_iter().chain(points.last());
+        let square = leave_square(copper, t, points);
+        ends.extend(at.zip(square).filter_map(|(at, is)| Some((*at, is?))));
+    }
+    (ends, tracks.iter().map(|t| dips(&t.points)).sum())
 }

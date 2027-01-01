@@ -289,3 +289,11 @@ Entries up to 2026-12-19 are in
 - No neater: neatness ratio 1.003, 1.025 and 1.016 for `improve`, 1.019, 1.022 and 1.002 for `route`. Pad exits were worse at every value with `improve`. No rules broken. The neatness score has no term for a layer running mostly one way, and no pictures were looked at.
 - `improve` left fewer open at 1.2 (257 → 241), 16 of them on `Z280-SBC` alone, and more at 1.05 (264); `route` 164, 154 and 164. That's in the roadmap's Later. The code wasn't kept.
 - Docs only.
+
+### 2027-01-01 — Neatening keeps square exits, and makes no dips
+
+- Pictures of the last two steps showed a track that left its pad straight put on a slant for some other gain, and one given a small dip (down, along and up again) where its slant was moved up to its next bend.
+- No move of the neatening or of Neater may now do either (`Round::spoils`, and `ends_and_dips` for routes laid again). A dip is a step aside that turns back at once with its slant and its floor both under 2 mm (`exits::dips`). It's asked of the whole track, not just by its pads, as a later slide could bring one back.
+- Measured with Improve, 1,000 steps, M3 Pro, `core` (`exits-before`, `exits-after`, `exits-rules-core`): exits 0.409, 0.361, 0.356; dips 610, 632, 512; neatness ratio to the first 0.962 and then 0.971, with short pieces (`calm`) 0.245 → 0.266; 9 boards less neat than the first, from 5. Clean 28, 29, 29; open 476, 473, 474 (`xilinx_5213` is back to 55); no rules broken, quality ratio 1.000.
+- Neater on 30 boards: neatness ratio 0.882 → 0.903 (`exits-b3`, `exits-b5`), exits the same.
+- No saved field. Tests: `exits.rs`, `neaten/tests.rs`.

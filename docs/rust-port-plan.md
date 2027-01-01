@@ -319,3 +319,10 @@ Entries up to 2026-12-19 are in
 - `board_shape::BoardShape` is the outline and the holes, with `contains`, `sides` and `distance_to_edge`. Everything that went by `board.outline` as the edge now goes by `Board::area`: the routers (`Setup::outline`, `Map`, `FreeSpace`, `Router::clear_of_edge`), pours, rounded corners, teardrops, expanded tracks, nudges and the checks. The plan had a new item in the copper index instead. This way a hole's edge is the board's edge, and a pad nearer one than the fab likes can still be reached, as at the outline.
 - `quick`, `route` and `improve` at 150 steps: the same copper on every board as before.
 - **Saved:** drawing version 3, revision 17. Tests: `board_shape.rs`, `board_edge.rs`, `format.rs`.
+
+### 2027-01-01 — A price for running alone, tried for fewer open and left out
+
+- The last entry's 1.15 on `core`, 1,000 steps, M3 Pro (`beside-core-off`, `beside-core-1.15`). The bar was set before the results: at least 3% fewer open with both Improve and Route, fewer too on the 25 boards not in `quick` (which had suggested it), more boards better than worse by more than chance (1 in 20), no rules broken and no less neat by over 1%.
+- It missed the first three. Open for `improve` 474 → 466 (1.7% fewer; 9 boards better, 5 worse) and for `route` 227 → 225 (0.9%; 6 and 3). On the 25 new boards `improve` 217 → 213, but `route` 63 → 70. Either count of boards would come up by chance about 1 time in 4 or 5.
+- No rules broken, clean 29 → 32 and 36 → 38, neatness ratio 0.983 and 0.993. So it does no harm, and too little good. Taken off the roadmap's Later.
+- Docs only.

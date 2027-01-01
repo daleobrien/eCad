@@ -198,6 +198,25 @@ fn a_track_along_its_pads_axis_leaves_it_neater_than_one_at_an_angle() {
 }
 
 #[test]
+fn a_track_is_neatest_leaving_by_the_middle_of_a_side() {
+    let sides = (Pt::new(1.6, 0.0), Pt::new(0.0, 0.8));
+    let right = Pt::new(1.0, 0.0);
+    let off = |at: Pt, way: Pt| super::off_middle(at, way.unit().unwrap(), sides);
+    assert!(off(Pt::ORIGIN, right) < 1e-9);
+    assert!((off(Pt::new(0.0, 0.2), right) - 0.5).abs() < 1e-9);
+    assert!((off(Pt::new(0.3, -0.2), -right) - 0.5).abs() < 1e-9);
+    // From the middle at 45° it crosses the long side, half way to its end.
+    assert!((off(Pt::ORIGIN, Pt::new(1.0, 1.0)) - 0.5).abs() < 1e-9);
+    // The pad turned, the same.
+    let turned = (Pt::new(0.0, 1.6), Pt::new(-0.8, 0.0));
+    let up = Pt::new(0.0, 1.0);
+    assert!((super::off_middle(Pt::new(-0.2, 0.0), up, turned) - 0.5).abs() < 1e-9);
+    // A big pad's sides have room all along them.
+    let big = (Pt::new(5.0, 0.0), Pt::new(0.0, 4.0));
+    assert!(super::off_middle(Pt::new(0.0, 1.5), right, big) < 1e-9);
+}
+
+#[test]
 fn a_track_pulled_away_from_its_neighbour_isnt_neater() {
     // Side by side on a slope, then one keeps level till it's past the other.
     let slope = |from: f64, x: f64| {

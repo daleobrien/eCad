@@ -41,7 +41,8 @@ pub struct Neatness {
     pub even: f64,
     /// Short pieces, staircases and bends right by a pad, for each 10 mm.
     pub calm: f64,
-    /// How far tracks are from leaving their pads along an axis.
+    /// How far tracks are from leaving their pads along an axis, by the middle
+    /// of a side.
     pub exits: f64,
     /// The share of track with none beside it running the same way. Without this
     /// a track could be neater for being pulled away from its neighbour, as a
@@ -98,6 +99,8 @@ const NEAR: f64 = 2.0 / 3.0;
 /// Track this far to the side of one on another layer, edge to edge, is clear of
 /// it, millimetres.
 const CLEAR: f64 = 0.2;
+/// A pad's side longer than this needn't be left at its middle, millimetres.
+const WIDE: f64 = 3.0;
 
 /// Tracks joined end to end, from one place that isn't just a bend to another.
 struct Run {
@@ -565,8 +568,9 @@ impl<'a> Looked<'a> {
     }
 
     /// The ends on a pad, and how far each is from leaving along it (45° the
-    /// most), or, for half a mark, out of the long side of a long one. A round
-    /// pad has no axis.
+    /// most), or, for half a mark, out of the long side of a long one or by the
+    /// very end of a side rather than its middle ([`off_middle`]). A round pad
+    /// has no axis.
     fn awkward_exits(&self, counted: &[bool], marks: &mut Marks) {
         for (run, _) in self.runs.iter().zip(counted).filter(|(_, c)| **c) {
             let back = || run.points.iter().rev().copied().collect::<Vec<_>>();
@@ -578,7 +582,8 @@ impl<'a> Looked<'a> {
                     continue;
                 };
                 let out = points.windows(2).find(|w| !pad.contains(w[1]));
-                let Some(way) = out.and_then(|w| (w[1] - w[0]).unit()) else {
+                let Some((from, way)) = out.and_then(|w| Some((w[0], (w[1] - w[0]).unit()?)))
+                else {
                     continue;
                 };
                 let (u, v) = (corners[1] - corners[0], corners[3] - corners[0]);
@@ -593,10 +598,34 @@ impl<'a> Looked<'a> {
                 let slant = along.min(across).atan2(along.max(across)) / FRAC_PI_4;
                 let out_of_side = across > along && long.length() > 1.5 * short.length();
                 marks.ends += 1.0;
-                marks.awkward += slant.max(if out_of_side { 0.5 } else { 0.0 });
+                let off = off_middle(from - pad.center, way, (long, short));
+                let half = (0.5 * off).max(if out_of_side { 0.5 } else { 0.0 });
+                marks.awkward += slant.max(half);
             }
         }
     }
+}
+
+/// How far from the middle of a pad's side a track going `way` from `at` inside
+/// it, as seen from its centre, crosses that side: 0 at the middle to 1 at
+/// either end. 0 too on a side over [`WIDE`], which has room for a track
+/// anywhere along it. `sides` are the pad's two, as long as they are.
+fn off_middle(at: Pt, way: Pt, sides: (Pt, Pt)) -> f64 {
+    // How far to the sides across `side`, and how far along those that is from
+    // their middle, as a share of half their length.
+    let crossed = |side: Pt, along: Pt| {
+        let (out, along_it) = (side.unit()?, along.unit()?);
+        let (going, half) = (way.dot(out), along.length() / 2.0);
+        if going.abs() < 1e-9 || half < SAME {
+            return None;
+        }
+        let far = (side.length() / 2.0 - at.dot(out) * going.signum()) / going.abs();
+        let off = (at + way * far).dot(along_it).abs() / half;
+        Some((far, if 2.0 * half > WIDE { 0.0 } else { off.min(1.0) }))
+    };
+    let (a, b) = (crossed(sides.0, sides.1), crossed(sides.1, sides.0));
+    let first = a.into_iter().chain(b).min_by(|a, b| a.0.total_cmp(&b.0));
+    first.map_or(0.0, |(_, off)| off)
 }
 
 impl Corner {

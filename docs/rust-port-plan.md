@@ -254,3 +254,10 @@ Entries up to 2026-12-19 are in
 
 - `the_layer_button_takes_the_mouse` clicked where the button is on a Mac. Linux has a menu button before it, so the click missed, and the failed job held back the release and the website. The test now allows for that button.
 - Only the test changed. No saved field.
+
+### 2027-01-01 — Neatness counts how centred a pad's exit is
+
+- The neatness score only asked whether a track leaves its pad along an axis. `neat::off_middle` also says how far from the middle of the pad's side it crosses, worth up to half a mark at the very end of a side. A side over 3 mm has room for a track anywhere, so it isn't asked.
+- The designers' boards on `core` read 0.268 for exits, from 0.251.
+- Found while planning better exits: what Maze finds only says which side of things a route goes. The route is pulled tight and drawn again at 45° (`band::diagonal`), so a price on exits in Maze's search would be lost. Exits are to be put right where tracks are drawn and laid neatly.
+- No saved field. Tests: `neat/tests.rs`.

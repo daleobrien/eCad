@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use crate::board::Board;
 use crate::board_edge::{flat, flat_side, Corner, Cutout};
-use crate::board_shape::ring_sides;
+use crate::board_shape::{ring_sides, BoardShape};
 use crate::copper_edit::{mm, parse_mm};
 use crate::edge_curve;
 use crate::geometry::{segment_distance, Pt, Rect};
@@ -185,6 +185,44 @@ pub fn circle(centre: Pt, radius: f64) -> Vec<Corner> {
             bend: 1.0,
         })
         .to_vec()
+}
+
+/// The slot a cutter `width` across makes from `a` to `b`, its ends round:
+/// half its width past each.
+pub fn slot(a: Pt, b: Pt, width: f64) -> Vec<Corner> {
+    let Some(along) = (b - a).unit() else {
+        return circle(a, width / 2.0);
+    };
+    let side = Pt::new(along.y, -along.x) * (width / 2.0);
+    let corner = |at, bend| Corner { at, bend };
+    vec![
+        corner(a + side, 0.0),
+        corner(b + side, 1.0),
+        corner(b - side, 0.0),
+        corner(a - side, 1.0),
+    ]
+}
+
+/// What a change of edge left off `board`, whose area it `was`: "Now off the
+/// board: 1 part, 3 tracks." What was off it already isn't counted.
+pub fn off_board(was: &BoardShape, board: &Board) -> Option<String> {
+    let now = board.area();
+    // With no outline before, nothing was on it or off it.
+    let at = |p: Pt| (was.contains(p) || !was.is_area()) && !now.contains(p);
+    let on = |points: &[Pt]| was.leaves(points).is_none() || !was.is_area();
+    let way = |points: &[Pt]| on(points) && now.leaves(points).is_some();
+    let parts = board.placements.iter().filter(|p| at(p.offset)).count();
+    let tracks = board.tracks.iter().filter(|t| way(&t.points)).count();
+    let vias = board.vias.iter().filter(|v| at(v.at)).count();
+    let named: Vec<String> = [(parts, "part"), (tracks, "track"), (vias, "via")]
+        .iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, one)| match n {
+            1 => format!("1 {one}"),
+            n => format!("{n} {one}s"),
+        })
+        .collect();
+    (!named.is_empty()).then(|| format!("Now off the board: {}.", named.join(", ")))
 }
 
 /// `corners` with corner `index` at `to`, its sides as bent as they were.
@@ -444,5 +482,39 @@ mod tests {
         assert_eq!(board.set_edge(EdgeId::Outline, out), Ok(false));
         let gone = EdgeId::Cutout(Uuid::new_v4());
         assert_eq!(board.set_edge(gone, before), Err(EdgeRefused::Missing));
+    }
+
+    #[test]
+    fn a_slot_is_as_wide_as_its_cutter_and_round_at_its_ends() {
+        let slot = slot(Pt::new(2.0, 5.0), Pt::new(8.0, 5.0), 2.0);
+        assert_eq!(check(&slot), Ok(()));
+        let box_round = edge_curve::bounds(&slot);
+        assert!((box_round.w - 8.0).abs() < 0.02 && (box_round.h - 2.0).abs() < 0.02);
+        let area = edge_curve::area(&slot).abs();
+        assert!((area - 12.0 - std::f64::consts::PI).abs() < 0.05, "{area}");
+        // From a point to itself, it's the hole the cutter drills.
+        let drilled = super::slot(Pt::ORIGIN, Pt::ORIGIN, 2.0);
+        assert_eq!(drilled, circle(Pt::ORIGIN, 1.0));
+    }
+
+    #[test]
+    fn only_what_a_change_leaves_off_the_board_is_said() {
+        let rect = |w: f64| ring(&[(0.0, 0.0), (w, 0.0), (w, 9.0), (0.0, 9.0)]);
+        let track = |a: f64, b: f64| {
+            let way = vec![Pt::new(a, 2.0), Pt::new(b, 2.0)];
+            crate::board::Track::new(crate::CopperLayer::Top, 0.2, way)
+        };
+        let mut board = Board::default();
+        board.set_corners(rect(20.0));
+        // On it, cut off by the change, and off it all along.
+        board.tracks = vec![track(1.0, 5.0), track(5.0, 15.0), track(30.0, 35.0)];
+        let was = board.area();
+        assert_eq!(off_board(&was, &board), None);
+        board.set_corners(rect(10.0));
+        let said = off_board(&was, &board);
+        assert_eq!(said.as_deref(), Some("Now off the board: 1 track."));
+        let none = Board::default().area();
+        let said = off_board(&none, &board);
+        assert_eq!(said.as_deref(), Some("Now off the board: 2 tracks."));
     }
 }

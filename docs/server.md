@@ -139,7 +139,7 @@ only. A `path` to a KiCad board doesn't work; import it first.
 
 ## Commands
 
-All 41 commands, in groups. Names are exact: they're the MCP tool names,
+All 45 commands, in groups. Names are exact: they're the MCP tool names,
 the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 `read_written` (see [Large replies over MCP](#large-replies-over-mcp)).
 
@@ -152,7 +152,7 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Files | `close` | End a session. Refused with unsaved changes unless `discard`. |
 | Files | `sessions` | The open sessions, with their dirty flag, revision and job. |
 | Files | `import_kicad_board` | Open a KiCad board as a session. |
-| Reading | `info` | The pages, parts, board size, layers and copper counts. |
+| Reading | `info` | The pages, parts, and the board: its outline and cut-outs, size, layers and copper counts. |
 | Reading | `parts` | Each part, with its place on the board. |
 | Reading | `nets` | The nets and how many pins each joins. |
 | Reading | `net` | One net: its pins, class, limits and track width. |
@@ -177,7 +177,11 @@ the HTTP routes after `/v1/`, and the `call` names. MCP has one more tool,
 | Edits | `flip_part` | Put parts on the other side, or a given side. |
 | Edits | `set_field` | Set a part's reference, value, footprint and so on. |
 | Edits | `set_net_property` | Set a net's or a net class's properties. |
-| Edits | `delete` | Delete tracks, vias, drafts and text by id. |
+| Edits | `delete` | Delete tracks, vias, drafts, text and cut-outs by id. |
+| Edits | `set_outline` | Give the board another outline, by its corners. |
+| Edits | `add_cutout` | Cut a hole: a circle, a slot or any shape. |
+| Edits | `set_cutout` | Change a cut-out's shape or name. |
+| Edits | `import_outline` | Take the outline and cut-outs from a DXF. |
 | Edits | `add_track` | Draw a track through points on one layer. |
 | Edits | `remove_copper` | Remove some nets' copper, or trim dead copper. |
 | Edits | `swap_pins` | Make a swap `swaps` suggests, by its key, and lay its routes too if asked. |
@@ -284,6 +288,34 @@ with more to route than before).
 
 The other edits work the same way. Their arguments are in
 [the spec](api/openapi.json), and in each MCP tool's own schema.
+
+## The board's edge
+
+`info` gives the board's `outline` and its `cutouts`, each a list of corners
+in order. A corner is `[x, y]`, or `[x, y, bend]` where the side on to the
+next is an arc. The bend is the tangent of a quarter of the arc's turn, more
+than 0 for anticlockwise: 1 is a half circle, 0.4142 a quarter.
+
+- **`set_outline`** takes `corners` the same way. To round them, give `round`,
+  a radius:
+  `{"session": "<id>", "corners": [[0, 0], [60, 0], [60, 40], [0, 40]], "round": 4}`.
+- **`add_cutout`** takes a `shape`, and a `name` if you like. The reply's
+  `cutout` is its id. A shape is one of:
+  - `{"circle": {"at": [30, 20], "diameter": 8}}`
+  - `{"slot": {"from": [10, 5], "to": [20, 5], "width": 3}}`, as a 3 mm cutter
+    going from one point to the other makes it, so it's 13 mm long
+  - `{"corners": {"corners": [[5, 5], [15, 5], [15, 12]], "round": 1}}`
+- **`set_cutout`** takes the `id` and a new `shape`, `name`, or both. `delete`
+  takes one away.
+- **`import_outline`** takes the `path` of a text DXF under a root. Its largest
+  loop is the outline and the loops inside it are cut-outs, in place of all
+  the board had. If more than one `layer` could be it, or the file doesn't say
+  its `units`, the call is refused, and the message says what there is to
+  choose from and how big each would be.
+
+An edge that crosses or touches itself is refused. Parts and copper stay where
+they are: the reply's `notes` say what's now off the board. Run `check` for the
+rest, such as a hole too narrow to mill or copper too near an edge.
 
 ## Exports
 

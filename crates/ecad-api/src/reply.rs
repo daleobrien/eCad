@@ -74,6 +74,11 @@ pub struct BoardInfo {
     /// The outline's bounds.
     pub width: f64,
     pub height: f64,
+    /// Its corners in order, `[x, y]` each, or `[x, y, bend]` where the side on
+    /// to the next is an arc: the tangent of a quarter of its turn, more than 0
+    /// for anticlockwise. `set_outline` takes the same.
+    pub outline: Vec<Vec<f64>>,
+    pub cutouts: Vec<CutoutRow>,
     pub layers: u32,
     pub thickness: f64,
     pub placements: usize,
@@ -84,6 +89,15 @@ pub struct BoardInfo {
     /// Footprints the board names that neither the drawing nor the parts
     /// library has.
     pub missing_footprints: Vec<String>,
+}
+
+/// A hole cut in the board.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CutoutRow {
+    pub id: String,
+    pub name: Option<String>,
+    /// Its corners, as the outline's.
+    pub corners: Vec<Vec<f64>>,
 }
 
 /// The schematic's parts.
@@ -691,6 +705,15 @@ pub struct DeletedItems {
     pub vias: usize,
     pub drafts: usize,
     pub texts: usize,
+    pub cutouts: usize,
+}
+
+/// A cut-out made.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct AddedCutout {
+    pub edit: Edited,
+    /// Its id.
+    pub cutout: String,
 }
 
 /// What `remove_copper` took.

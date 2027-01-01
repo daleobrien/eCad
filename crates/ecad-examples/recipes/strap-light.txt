@@ -1,0 +1,29 @@
+title Strap Light
+board 74 32
+round 5
+slot 3.5 5 8 5 24
+slot 3.5 69 8 69 24
+power 3V
+width 3V=0.5
+
+group Cell
+note One CR2032. Take it out before programming.
+BT1 Battery/CR2032 Holder @ 30 16 : 3V GND
+C1 cel = 47µF : 3V GND
+
+group ATtiny
+note Sleeps until the button is pressed.
+U1 ICs/Microcontrollers/ATtiny85.SOIC-8W : VCC=3V GND=GND PB0/SDA=MOSI PB1=MISO PB2/SCL=SCK PB3=LEFT PB4=RIGHT PB5//RESET=RESET
+C2 c0603 = 100nF near U1.VCC : 3V GND
+R1 r0603 = 10kΩ near U1.#1 : 3V RESET
+SW1 tiny-button : MISO GND
+
+group Programming
+J1 Connectors/Pin Header 2.54mm/2x03 : MISO 3V SCK MOSI RESET GND
+
+group Lights
+note One at each end, so a strap can't hide both.
+R2 r0603 = 330Ω : LEFT A1
+D1 Diodes/LED/LED Red.0603 @ 10.5 27 : GND A1
+R3 r0603 = 330Ω : RIGHT A2
+D2 Diodes/LED/LED Red.0603 @ 63.5 27 : GND A2

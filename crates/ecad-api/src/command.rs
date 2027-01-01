@@ -117,7 +117,8 @@ commands! {
     /// the `.kicad_pro` and `.kicad_dru` beside it. Its footprints go in the
     /// drawing; the parts library isn't written.
     import_kicad_board => ImportKicadBoard(OpenArgs) -> Opened;
-    /// The drawing's pages, parts and board: size, layers, and copper counts.
+    /// The drawing's pages, parts and board: its outline and cut-outs, size,
+    /// layers, and copper counts.
     info => Info(Target) -> Info;
     /// The parts on the schematic, with where each is placed on the board.
     parts => Parts(Target) -> PartList;
@@ -206,9 +207,29 @@ commands! {
     /// priority, pair, lengths, track width or clearance), or a net class's
     /// track width or clearance.
     set_net_property => SetNetProperty(SetNetPropertyArgs) -> Edited;
-    /// Delete tracks, vias, drafts and text, by the ids `copper` gives. A part
-    /// leaves the board only with the schematic's part.
+    /// Delete tracks, vias, drafts and text, by the ids `copper` gives, and
+    /// cut-outs, by the ids `info` gives. A part leaves the board only with the
+    /// schematic's part.
     delete => Delete(DeleteArgs) -> DeletedItems;
+    /// Give the board another outline, by its corners. Parts, copper and
+    /// cut-outs stay where they are; the notes say what's now off the board.
+    /// Refused if it would cross or touch itself.
+    set_outline => SetOutline(SetOutlineArgs) -> Edited;
+    /// Cut a hole in the board: a circle, a slot, or any shape by its corners.
+    /// Routes and pours keep the fab's edge gap from it, and copper already
+    /// there stays, to be routed again. `check` says if it crosses the outline
+    /// or another hole, or is too narrow to mill.
+    add_cutout => AddCutout(AddCutoutArgs) -> AddedCutout;
+    /// Change a cut-out's shape, its name, or both. To take one away, use
+    /// `delete`.
+    set_cutout => SetCutout(SetCutoutArgs) -> Edited;
+    /// Take the board's edge from a mechanical drawing, a text DXF: its largest
+    /// loop is the outline and those inside it are cut-outs, in place of all the
+    /// board had. Its lower left goes where the old outline's was. Refused,
+    /// saying what there is to choose from, when the file leaves the layer or
+    /// the units open. The notes say what was left out and what's now off the
+    /// board.
+    import_outline => ImportOutline(ImportOutlineArgs) -> Edited;
     /// Draw a track on one layer through the points given, on the net of the
     /// copper it starts (or ends) on. It goes exactly there: it's refused where
     /// it would come too close to another net's copper. Drawn between two points

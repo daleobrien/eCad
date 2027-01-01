@@ -1,6 +1,6 @@
 //! The edits: what an agent changes in a drawing, each as one undo step or
 //! not at all, through the same core calls as the app's keys and cards.
-//! `board` has those that change the board, `schematic` those that change
+//! `board` has those that change the board, `edge` its outline and holes, `schematic` those that change
 //! parts and nets, and `names` finds what a call names.
 //!
 //! Here is what they share: the checks before (no job running, the
@@ -8,6 +8,7 @@
 //! to the board's routing.
 
 mod board;
+mod edge;
 mod names;
 mod schematic;
 

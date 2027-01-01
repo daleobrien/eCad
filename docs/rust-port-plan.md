@@ -369,3 +369,12 @@ Entries up to 2026-12-19 are in
 - Joining is the KiCad importer's (`edge_join`), but the ends that are the same go first (`join_fine`), as a curve may be cut into lines shorter than the 0.01 mm two ends join at. KiCad imports don't use that, and all 235 of the corpus's edges are unchanged. A loop or line drawn twice counts once.
 - Checked against KiCad 10's DXF export of 64 corpus boards, half in inches: 63 have the area, holes and arcs the KiCad import reads from the same board. The last, `jade`, differs only in 5 holes of no area, left out. FreeCAD, LibreCAD, Fusion and Inkscape aren't on this machine, so their files weren't tried; KiCad's have no polylines, splines, ellipses or blocks, which only our own tests cover.
 - No saved field. Tests: `dxf/tests.rs`, `dxf_import/tests.rs`. Seen in the app: a drawing of our own with two layers and no units brought in on the macro pad, both questions asked. The web build type-checks; it wasn't tried in a browser.
+
+### 2027-01-01 — The server's commands for the edge, and the outline plan closed (O7)
+
+- `ecad-api`: `set_outline`, `add_cutout`, `set_cutout` and `import_outline` (45 commands), and `delete` takes cut-outs (`editing/edge.rs`). `info` gives the outline's corners and the cut-outs with their ids. A hole is a circle, a slot or corners, with `round` to round them. An import that needs a layer or units is refused, saying what there is and how big each would be. The spec was regenerated.
+- In core, shared with the app: `edge_edit::slot`, `Dxf::only_layer`, and `edge_edit::off_board`, which now says only what the change left off the board, not what was off it already. That holds for the app's DXF import too. `Board::delete_items` takes cut-outs.
+- Example recipes can say `round` and `slot`. A new one, **Strap Light**, has rounded corners and a slot for a strap at each end.
+- Its Gerbers and drill file looked at in KiCad's GerbView 10: the rounded edge and both slots are there as arcs, and the pours keep back from them. Not looked at in a fab's preview.
+- `outline-plan.md` is deleted; what's left is under Later in the roadmap.
+- No saved field. Tests: `ecad-api/tests/edge.rs`, `edge_edit.rs`, `placement_edit.rs`, `recipe.rs`.

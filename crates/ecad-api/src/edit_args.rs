@@ -186,7 +186,7 @@ pub struct SetNetPropertyArgs {
 #[serde(deny_unknown_fields)]
 pub struct DeleteArgs {
     pub session: String,
-    /// Their ids, as `copper` gives them.
+    /// Their ids, as `copper` gives them, or `info` for cut-outs.
     pub ids: Vec<String>,
     /// Refused if the drawing has moved on from this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -275,6 +275,106 @@ pub struct ApplyFixArgs {
     pub session: String,
     /// The problem's `fix_key`, as `check` gives it.
     pub fix_key: String,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
+/// Giving the board another outline.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetOutlineArgs {
+    pub session: String,
+    /// Its corners in order, either way round: `[x, y]`, or `[x, y, bend]`
+    /// where the side on to the next is an arc, as `info` gives them.
+    #[schemars(inner(length(min = 2, max = 3)))]
+    pub corners: Vec<Vec<f64>>,
+    /// Round every corner between straight sides by this radius.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<f64>,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
+/// A hole's shape.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum HoleShape {
+    Circle {
+        /// Its middle, `[x, y]`.
+        at: [f64; 2],
+        diameter: f64,
+    },
+    /// What a cutter going from one point to another takes out: `width` across
+    /// with round ends, half of that past each point.
+    Slot {
+        from: [f64; 2],
+        to: [f64; 2],
+        width: f64,
+    },
+    Corners {
+        /// As `set_outline`'s.
+        #[schemars(inner(length(min = 2, max = 3)))]
+        corners: Vec<Vec<f64>>,
+        /// Round every corner between straight sides by this radius.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        round: Option<f64>,
+    },
+}
+
+/// Cutting a hole in the board.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddCutoutArgs {
+    pub session: String,
+    pub shape: HoleShape,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
+/// Changing a cut-out: give `shape`, `name`, or both.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetCutoutArgs {
+    pub session: String,
+    /// The cut-out's id, as `info` gives it.
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<HoleShape>,
+    /// Empty for none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Refused if the drawing has moved on from this revision.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base_revision: Option<u64>,
+}
+
+/// What a DXF's numbers are in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DxfUnits {
+    Millimetres,
+    Inches,
+}
+
+/// Taking the board's edge from a DXF.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ImportOutlineArgs {
+    pub session: String,
+    /// The DXF, under the server's folders.
+    pub path: String,
+    /// The layer the edge is on, or "*" for every layer together. Needed only
+    /// when more than one could be it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
+    /// Default: what the file says. Needed when it doesn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units: Option<DxfUnits>,
     /// Refused if the drawing has moved on from this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base_revision: Option<u64>,

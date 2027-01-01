@@ -7,13 +7,15 @@ use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{ensure, Context, Result};
 use ecad_core::board::{Board, BoardPlacement, Track, Via, Zone};
+use ecad_core::edge_curve::with_all_rounded;
+use ecad_core::edge_edit::{check, slot};
 use ecad_core::footprint::Footprint;
 use ecad_core::geometry::{Pt, Rect};
 use ecad_core::keepout::Keepout;
 use ecad_core::model::{Drawing, Page, PrimitiveKind};
 use ecad_core::net_props::NetProps;
 use ecad_core::random::Random;
-use ecad_core::{document, footprints, CopperLayer};
+use ecad_core::{document, footprints, CopperLayer, Cutout};
 use ecad_library::library_folder;
 
 use crate::recipe::{Along, At, Item, Recipe};
@@ -48,6 +50,8 @@ pub fn place(recipe: &Recipe, drawing: &mut Drawing, seed: u64) -> Result<()> {
         outline: Board::rectangle(size, Pt::ORIGIN),
         ..Board::default()
     };
+    let mut keepouts = Vec::new();
+    cut(recipe, &mut board, edge, &mut keepouts)?;
     for pour in &recipe.pours {
         let mut zone = Zone::new(&pour.net, pour.layer);
         zone.outline = pour.at.map_or(Vec::new(), corners);
@@ -80,7 +84,6 @@ pub fn place(recipe: &Recipe, drawing: &mut Drawing, seed: u64) -> Result<()> {
         let track = Track::new(*layer, width, points.clone());
         board.tracks.push(track);
     }
-    let mut keepouts = Vec::new();
     for keepout in &recipe.keepouts {
         let [x, y, w, h] = keepout.at;
         if !keepout.top {
@@ -152,6 +155,29 @@ pub fn place(recipe: &Recipe, drawing: &mut Drawing, seed: u64) -> Result<()> {
     let mut page = Page::new("Board");
     page.board = Some(board);
     drawing.pages.push(page);
+    Ok(())
+}
+
+/// Round the board's corners and cut its slots. Parts keep to where it's
+/// still a board by `keepouts`.
+fn cut(recipe: &Recipe, board: &mut Board, edge: Rect, keepouts: &mut Vec<Rect>) -> Result<()> {
+    if recipe.round > 0.0 {
+        let corners = with_all_rounded(&board.corners(), recipe.round)?;
+        board.set_corners(corners);
+        // As far in as a part's corner goes before it's too near the arc.
+        let side = recipe.round - (recipe.round - EDGE).max(0.0) / 2f64.sqrt();
+        for x in [edge.x, edge.max_x() - side] {
+            for y in [edge.y, edge.max_y() - side] {
+                keepouts.push(Rect::new(x, y, side, side));
+            }
+        }
+    }
+    for &(width, a, b) in &recipe.slots {
+        let corners = slot(a, b, width);
+        check(&corners)?;
+        board.cutouts.push(Cutout::of(corners));
+        keepouts.push(Rect::from_corners(a, b).inset(width / 2.0 + EDGE));
+    }
     Ok(())
 }
 

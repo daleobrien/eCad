@@ -16,7 +16,7 @@ use anyhow::{bail, Result};
 use crate::board::Board;
 use crate::board_edge::{flat, Corner, Cutout, WITHIN};
 use crate::edge_curve::{area, bounds};
-use crate::edge_edit::{check, moved};
+use crate::edge_edit::{check, moved, off_board};
 use crate::edge_join::{join_fine, reversed, Joined, Piece};
 use crate::geometry::{polygon_contains, Geometry, Pt, Rect};
 use tags::Tag;
@@ -112,6 +112,16 @@ impl Dxf {
         let mut found: Vec<Layer> = self.pieces.keys().filter_map(layer).collect();
         found.sort_by(|a, b| (b.size.0 * b.size.1).total_cmp(&(a.size.0 * a.size.1)));
         found
+    }
+
+    /// The layer to use where the file leaves no doubt, out of its `layers`:
+    /// `Some(None)` is all of them together, and `None` that it's to be asked.
+    pub fn only_layer(&self, layers: &[Layer]) -> Option<Option<String>> {
+        match layers {
+            [] => Some(None),
+            [only] if self.size(None) == Some(only.size) => Some(Some(only.name.clone())),
+            _ => None,
+        }
     }
 
     /// How wide and high the largest loop on `layer` is, or on every layer
@@ -276,6 +286,7 @@ fn unit_of(tags: &[Tag]) -> Option<Unit> {
 /// place of its outline and cut-outs. Everything else stays where it is; what
 /// that leaves off the board is said.
 pub fn place(board: &mut Board, edge: &Edge) -> Vec<String> {
+    let was = board.area();
     let old = match board.outline.is_empty() {
         true => Rect::new(0.0, 0.0, 0.0, 0.0),
         false => board.outline_bounds(),
@@ -293,42 +304,5 @@ pub fn place(board: &mut Board, edge: &Edge) -> Vec<String> {
     };
     board.set_corners(tidy(&edge.outline));
     board.cutouts = edge.cutouts.iter().map(|c| Cutout::of(tidy(c))).collect();
-    off_board(board)
-}
-
-/// What isn't on `board` any more.
-fn off_board(board: &Board) -> Vec<String> {
-    let area = board.area();
-    let crosses =
-        |points: &[Pt]| points.iter().any(|p| !area.contains(*p)) || area.leaves(points).is_some();
-    let found = [
-        (
-            board
-                .placements
-                .iter()
-                .filter(|p| !area.contains(p.offset))
-                .count(),
-            "part",
-        ),
-        (
-            board.tracks.iter().filter(|t| crosses(&t.points)).count(),
-            "track",
-        ),
-        (
-            board.vias.iter().filter(|v| !area.contains(v.at)).count(),
-            "via",
-        ),
-    ];
-    let named: Vec<String> = found
-        .iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, one)| match n {
-            1 => format!("1 {one}"),
-            n => format!("{n} {one}s"),
-        })
-        .collect();
-    match named.is_empty() {
-        true => Vec::new(),
-        false => vec![format!("Now off the board: {}.", named.join(", "))],
-    }
+    off_board(&was, board).into_iter().collect()
 }

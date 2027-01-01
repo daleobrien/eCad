@@ -1,6 +1,38 @@
 {
   "components": {
     "schemas": {
+      "AddCutoutArgs": {
+        "additionalProperties": false,
+        "description": "Cutting a hole in the board.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "type": "string"
+          },
+          "shape": {
+            "$ref": "#/components/schemas/HoleShape"
+          }
+        },
+        "required": [
+          "session",
+          "shape"
+        ],
+        "type": "object"
+      },
       "AddTrackArgs": {
         "additionalProperties": false,
         "description": "Drawing a track.",
@@ -47,6 +79,23 @@
           "session",
           "layer",
           "points"
+        ],
+        "type": "object"
+      },
+      "AddedCutout": {
+        "description": "A cut-out made.",
+        "properties": {
+          "cutout": {
+            "description": "Its id.",
+            "type": "string"
+          },
+          "edit": {
+            "$ref": "#/components/schemas/Edited"
+          }
+        },
+        "required": [
+          "edit",
+          "cutout"
         ],
         "type": "object"
       },
@@ -262,6 +311,12 @@
       "BoardInfo": {
         "description": "The board in outline.",
         "properties": {
+          "cutouts": {
+            "items": {
+              "$ref": "#/components/schemas/CutoutRow"
+            },
+            "type": "array"
+          },
           "height": {
             "format": "double",
             "type": "number"
@@ -275,6 +330,17 @@
             "description": "Footprints the board names that neither the drawing nor the parts\nlibrary has.",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "outline": {
+            "description": "Its corners in order, `[x, y]` each, or `[x, y, bend]` where the side on\nto the next is an arc: the tangent of a quarter of its turn, more than 0\nfor anticlockwise. `set_outline` takes the same.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "array"
             },
             "type": "array"
           },
@@ -323,6 +389,8 @@
           "page",
           "width",
           "height",
+          "outline",
+          "cutouts",
           "layers",
           "thickness",
           "placements",
@@ -747,6 +815,36 @@
         ],
         "type": "object"
       },
+      "CutoutRow": {
+        "description": "A hole cut in the board.",
+        "properties": {
+          "corners": {
+            "description": "Its corners, as the outline's.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "corners"
+        ],
+        "type": "object"
+      },
       "DeleteArgs": {
         "additionalProperties": false,
         "description": "Deleting tracks, vias, drafts and text.",
@@ -761,7 +859,7 @@
             ]
           },
           "ids": {
-            "description": "Their ids, as `copper` gives them.",
+            "description": "Their ids, as `copper` gives them, or `info` for cut-outs.",
             "items": {
               "type": "string"
             },
@@ -780,6 +878,11 @@
       "DeletedItems": {
         "description": "What `delete` took.",
         "properties": {
+          "cutouts": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
           "drafts": {
             "format": "uint",
             "minimum": 0,
@@ -809,7 +912,8 @@
           "tracks",
           "vias",
           "drafts",
-          "texts"
+          "texts",
+          "cutouts"
         ],
         "type": "object"
       },
@@ -897,6 +1001,14 @@
           "bounds"
         ],
         "type": "object"
+      },
+      "DxfUnits": {
+        "description": "What a DXF's numbers are in.",
+        "enum": [
+          "millimetres",
+          "inches"
+        ],
+        "type": "string"
       },
       "Edited": {
         "description": "What an edit did. It's one undo step, or none when nothing changed.",
@@ -1222,6 +1334,171 @@
           "session",
           "undo",
           "redo"
+        ],
+        "type": "object"
+      },
+      "HoleShape": {
+        "description": "A hole's shape.",
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "circle": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "Its middle, `[x, y]`.",
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "diameter": {
+                    "format": "double",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "at",
+                  "diameter"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "circle"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "What a cutter going from one point to another takes out: `width` across\nwith round ends, half of that past each point.",
+            "properties": {
+              "slot": {
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "to": {
+                    "items": {
+                      "format": "double",
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "width": {
+                    "format": "double",
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "from",
+                  "to",
+                  "width"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "slot"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "corners": {
+                "additionalProperties": false,
+                "properties": {
+                  "corners": {
+                    "description": "As `set_outline`'s.",
+                    "items": {
+                      "items": {
+                        "format": "double",
+                        "type": "number"
+                      },
+                      "maxItems": 3,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  "round": {
+                    "description": "Round every corner between straight sides by this radius.",
+                    "format": "double",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "corners"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "corners"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ImportOutlineArgs": {
+        "additionalProperties": false,
+        "description": "Taking the board's edge from a DXF.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "layer": {
+            "description": "The layer the edge is on, or \"*\" for every layer together. Needed only\nwhen more than one could be it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "The DXF, under the server's folders.",
+            "type": "string"
+          },
+          "session": {
+            "type": "string"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DxfUnits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Default: what the file says. Needed when it doesn't."
+          }
+        },
+        "required": [
+          "session",
+          "path"
         ],
         "type": "object"
       },
@@ -2680,6 +2957,50 @@
         ],
         "type": "object"
       },
+      "SetCutoutArgs": {
+        "additionalProperties": false,
+        "description": "Changing a cut-out: give `shape`, `name`, or both.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "The cut-out's id, as `info` gives it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Empty for none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "session": {
+            "type": "string"
+          },
+          "shape": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HoleShape"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "session",
+          "id"
+        ],
+        "type": "object"
+      },
       "SetFieldArgs": {
         "additionalProperties": false,
         "description": "Setting a field of parts: give one of `field` and `own_field`.",
@@ -2783,6 +3104,50 @@
         "required": [
           "session",
           "property"
+        ],
+        "type": "object"
+      },
+      "SetOutlineArgs": {
+        "additionalProperties": false,
+        "description": "Giving the board another outline.",
+        "properties": {
+          "base_revision": {
+            "description": "Refused if the drawing has moved on from this revision.",
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "corners": {
+            "description": "Its corners in order, either way round: `[x, y]`, or `[x, y, bend]`\nwhere the side on to the next is an arc, as `info` gives them.",
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "round": {
+            "description": "Round every corner between straight sides by this radius.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "session": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session",
+          "corners"
         ],
         "type": "object"
       },
@@ -3303,6 +3668,115 @@
           }
         },
         "summary": "This document"
+      }
+    },
+    "/v1/add_cutout": {
+      "post": {
+        "description": "Cut a hole in the board: a circle, a slot, or any shape by its corners. Routes and pours keep the fab's edge gap from it, and copper already there stays, to be routed again. `check` says if it crosses the outline or another hole, or is too narrow to mill.",
+        "operationId": "add_cutout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddCutoutArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedCutout"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Cut a hole in the board: a circle, a slot, or any shape by its corners"
       }
     },
     "/v1/add_track": {
@@ -4288,7 +4762,7 @@
     },
     "/v1/delete": {
       "post": {
-        "description": "Delete tracks, vias, drafts and text, by the ids `copper` gives. A part leaves the board only with the schematic's part.",
+        "description": "Delete tracks, vias, drafts and text, by the ids `copper` gives, and cut-outs, by the ids `info` gives. A part leaves the board only with the schematic's part.",
         "operationId": "delete",
         "requestBody": {
           "content": {
@@ -4392,7 +4866,7 @@
             "description": "`failed`: the work itself failed."
           }
         },
-        "summary": "Delete tracks, vias, drafts and text, by the ids `copper` gives"
+        "summary": "Delete tracks, vias, drafts and text, by the ids `copper` gives, and cut-outs, by the ids `info` gives"
       }
     },
     "/v1/diff": {
@@ -4940,6 +5414,115 @@
         "summary": "Import a KiCad board (`.kicad_pcb`) as a new session, with the rules of the `.kicad_pro` and `.kicad_dru` beside it"
       }
     },
+    "/v1/import_outline": {
+      "post": {
+        "description": "Take the board's edge from a mechanical drawing, a text DXF: its largest loop is the outline and those inside it are cut-outs, in place of all the board had. Its lower left goes where the old outline's was. Refused, saying what there is to choose from, when the file leaves the layer or the units open. The notes say what was left out and what's now off the board.",
+        "operationId": "import_outline",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportOutlineArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Take the board's edge from a mechanical drawing, a text DXF: its largest loop is the outline and those inside it are cut-outs, in place of all the board had"
+      }
+    },
     "/v1/improve": {
       "post": {
         "description": "Improve the board, as the app's Improve button does: route what's open, then swap pins and lay routes again, over and over, keeping what makes the whole board better. Only copper the router laid is taken up; parts never move. It runs as a job, as `route` does: follow it with `job_wait` or `job_status`, whose `improved` has the best board so far beside the one it was given, and put that on with `lay`, even from a job stopped early. A large board takes many minutes; `effort: \"thorough\"` tries harder, for longer.",
@@ -5051,7 +5634,7 @@
     },
     "/v1/info": {
       "post": {
-        "description": "The drawing's pages, parts and board: size, layers, and copper counts.",
+        "description": "The drawing's pages, parts and board: its outline and cut-outs, size, layers, and copper counts.",
         "operationId": "info",
         "requestBody": {
           "content": {
@@ -5155,7 +5738,7 @@
             "description": "`failed`: the work itself failed."
           }
         },
-        "summary": "The drawing's pages, parts and board: size, layers, and copper counts"
+        "summary": "The drawing's pages, parts and board: its outline and cut-outs, size, layers, and copper counts"
       }
     },
     "/v1/job_resume": {
@@ -7120,6 +7703,115 @@
         "summary": "The open sessions"
       }
     },
+    "/v1/set_cutout": {
+      "post": {
+        "description": "Change a cut-out's shape, its name, or both. To take one away, use `delete`.",
+        "operationId": "set_cutout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCutoutArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Change a cut-out's shape, its name, or both"
+      }
+    },
     "/v1/set_field": {
       "post": {
         "description": "Set a field of parts: their reference, value, footprint and so on, or one of their own. Every unit of a part takes it, and a footprint changes on the board too.",
@@ -7336,6 +8028,115 @@
           }
         },
         "summary": "Set or clear a property of a named net (its class, current, voltage, priority, pair, lengths, track width or clearance), or a net class's track width or clearance"
+      }
+    },
+    "/v1/set_outline": {
+      "post": {
+        "description": "Give the board another outline, by its corners. Parts, copper and cut-outs stay where they are; the notes say what's now off the board. Refused if it would cross or touch itself.",
+        "operationId": "set_outline",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOutlineArgs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Edited"
+                }
+              }
+            },
+            "description": "The command's reply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: not JSON, or arguments that don't fit the command."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`unauthorized`: the bearer token is missing or wrong."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`outside_root`: a path outside the server's folders; or `unauthorized`: a `Host` the server won't answer."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`not_found`: no such session, job, net, part, page, file, track or problem."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`conflict`: the drawing has moved on or has unsaved changes, the file was changed outside the session or is there already, a routing job is running, a part is locked, the swap or fix a key names has changed, or there's nothing to undo or redo."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: the body is over the size limit."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`bad_argument`: `Content-Type` isn't `application/json`."
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "`failed`: the work itself failed."
+          }
+        },
+        "summary": "Give the board another outline, by its corners"
       }
     },
     "/v1/swap_pins": {

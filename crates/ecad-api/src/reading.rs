@@ -7,7 +7,7 @@ use ecad_core::checks::{Issue, Place};
 use ecad_core::cost::{self, Features, Hints};
 use ecad_core::net_props::Priority;
 use ecad_core::units::group_id;
-use ecad_core::{diff, document, rules, BoardPlacement, Netlist};
+use ecad_core::{diff, document, rules, BoardPlacement, Corner, Cutout, Netlist};
 use uuid::Uuid;
 
 use crate::error::{ApiError, ApiResult};
@@ -15,6 +15,23 @@ use crate::paths::Roots;
 use crate::reply::*;
 use crate::session::Session;
 use crate::xy;
+
+/// `corners` as replies give them, a straight side's with no bend.
+fn corner_rows(corners: &[Corner]) -> Vec<Vec<f64>> {
+    let row = |c: &Corner| match c.bend {
+        0.0 => vec![c.at.x, c.at.y],
+        bend => vec![c.at.x, c.at.y, bend],
+    };
+    corners.iter().map(row).collect()
+}
+
+fn cutout_row(cutout: &Cutout) -> CutoutRow {
+    CutoutRow {
+        id: cutout.id.to_string(),
+        name: Some(cutout.name.clone()).filter(|name| !name.is_empty()),
+        corners: corner_rows(&cutout.corners()),
+    }
+}
 
 pub(crate) fn info(session: &mut Session, _: &Roots) -> ApiResult<Info> {
     let derived = session.derived();
@@ -45,6 +62,8 @@ pub(crate) fn info(session: &mut Session, _: &Roots) -> ApiResult<Info> {
             page,
             width: bounds.w,
             height: bounds.h,
+            outline: corner_rows(&board.corners()),
+            cutouts: board.cutouts.iter().map(cutout_row).collect(),
             layers: board.layer_count,
             thickness: board.thickness,
             placements: board.placements.len(),

@@ -5,6 +5,8 @@
 //! ```text
 //! title Four-Relay Board
 //! board 90 60                 its size, millimetres
+//! round 4                     its corners rounded by this radius
+//! slot 3 4 8 4 26             a slot cut in it: how wide, and its ends' middles
 //! holes M3 4                  one in each corner, that far in
 //! power 5V 3V3                nets drawn as supplies
 //! width 5V=1.5 VIN=2          tracks wider than usual
@@ -55,6 +57,10 @@ pub struct Recipe {
     pub id: String,
     pub title: String,
     pub board: Size,
+    /// The radius its corners are rounded by.
+    pub round: f64,
+    /// Slots cut in it: how wide, and the middles of their ends.
+    pub slots: Vec<(f64, Pt, Pt)>,
     /// The mounting holes' name (`M3`) and how far in they are.
     pub holes: Option<(String, f64)>,
     pub power: Vec<String>,
@@ -259,6 +265,14 @@ fn read_line(recipe: &mut Recipe, line: &str) -> Result<()> {
             ensure!(size.len() == 2, "a width and a height");
             recipe.board = Size::new(size[0], size[1]);
         }
+        "round" => recipe.round = rest.parse()?,
+        "slot" => {
+            let (width, ends) = rest.split_once(' ').context("how wide, and its ends")?;
+            let [a, b] = points(ends)?[..] else {
+                bail!("two ends: x y x y");
+            };
+            recipe.slots.push((width.parse()?, a, b));
+        }
         "holes" => {
             let (name, inset) = rest.split_once(' ').context("a size and how far in")?;
             recipe.holes = Some((name.to_string(), inset.parse()?));
@@ -462,6 +476,16 @@ mod tests {
         assert_eq!((&last.pin, last.net.as_str()), (&Pin::Number(2), "GND"));
         assert!(parse("t", "title T\nboard 4 3\nC1 c0805 : A B").is_err());
     }
+    #[test]
+    fn a_boards_edge_can_be_said() {
+        let text = "title T\nboard 40 30\nround 4\nslot 3 5 8 5 22\n";
+        let recipe = parse("t", text).unwrap();
+        assert_eq!(recipe.round, 4.0);
+        let ends = (Pt::new(5.0, 8.0), Pt::new(5.0, 22.0));
+        assert_eq!(recipe.slots, [(3.0, ends.0, ends.1)]);
+        assert!(parse("t", "title T\nboard 40 30\nslot 3 5 8\n").is_err());
+    }
+
     #[test]
     fn copper_and_sheets_can_be_said() {
         let text = "title T\nboard 40 30\napart 8 L N\nvia 5V 1 2 3 4\n\

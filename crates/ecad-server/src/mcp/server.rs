@@ -37,7 +37,8 @@ const INSTRUCTIONS: &str = "eCad: open a drawing (`open`, a path under the serve
     lays routes again to make the whole board better: `improved` in its status says what it \
     has, and `lay` puts it on. To edit: `move_part`, `rotate_part`, \
     `flip_part`, `set_field`, `set_net_property`, `annotate`, `add_track`, `remove_copper`, \
-    `delete` (ids from `copper`), `swap_pins` (a key from `swaps`) and `apply_fix` (a \
+    `set_outline`, `add_cutout`, `set_cutout` and `import_outline` (a DXF) for the board's edge, \
+    `delete` (ids from `copper`, or `info` for cut-outs), `swap_pins` (a key from `swaps`) and `apply_fix` (a \
     `fix_key` from `check`). Each is one undo step; pass the `revision` you last saw as \
     `base_revision` to be refused if the drawing has changed since. `undo` and `redo` step through changes, \
     and `save` writes them. A reply too big to send whole says what it `left_out` and is \

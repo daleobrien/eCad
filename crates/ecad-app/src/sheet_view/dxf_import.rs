@@ -113,12 +113,10 @@ async fn bring_in(this: &WeakEntity<SheetView>, path: &Path, cx: &mut AsyncWindo
 /// all of them together, and `None` that the user cancels.
 async fn ask_layer(file: &Dxf, cx: &mut AsyncWindowContext) -> Option<Option<String>> {
     let layers = file.layers();
-    let together = file.size(None);
-    match layers.as_slice() {
-        [] => return Some(None),
-        [only] if together == Some(only.size) => return Some(Some(only.name.clone())),
-        _ => {}
+    if let Some(only) = file.only_layer(&layers) {
+        return Some(only);
     }
+    let together = file.size(None);
     let shown = &layers[..layers.len().min(LAYERS)];
     let unit = match file.unit {
         Some(_) => " mm",

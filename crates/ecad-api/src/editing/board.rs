@@ -139,6 +139,7 @@ impl Api {
             vias: deleted.vias,
             drafts: deleted.drafts,
             texts: deleted.texts,
+            cutouts: deleted.cutouts,
         })
     }
 
@@ -281,7 +282,7 @@ fn off_board(drawing: &Drawing, ids: &HashSet<Uuid>) -> ApiResult<Vec<String>> {
         .collect())
 }
 
-/// The tracks, vias, drafts and texts with `ids`, each of them on the board.
+/// The tracks, vias, drafts, texts and cut-outs with `ids`, each of them on the board.
 fn item_ids(drawing: &Drawing, ids: &[String]) -> ApiResult<HashSet<Uuid>> {
     if ids.is_empty() {
         return Err(ApiError::bad_argument("`ids` is empty: give one or more"));
@@ -291,6 +292,7 @@ fn item_ids(drawing: &Drawing, ids: &[String]) -> ApiResult<HashSet<Uuid>> {
         .chain(board.vias.iter().map(|v| v.id))
         .chain(board.drafts.iter().map(|d| d.id))
         .chain(board.texts.iter().map(|t| t.id))
+        .chain(board.cutouts.iter().map(|c| c.id))
         .collect();
     let mut found = HashSet::new();
     for text in ids {
@@ -302,7 +304,7 @@ fn item_ids(drawing: &Drawing, ids: &[String]) -> ApiResult<HashSet<Uuid>> {
             )));
         }
         if !known.contains(&id) {
-            let message = format!("no track, via or draft {text}");
+            let message = format!("no track, via, draft, text or cut-out {text}");
             return Err(ApiError::not_found(message));
         }
         found.insert(id);

@@ -6,8 +6,7 @@ evals (K, E), the part store (L), the server (A), the demand map (D),
 breeding boards (G), the web (W), the starter library (M), neat
 tracks (N), choosing tries (T), refactoring (F) and the board's outline (O).
 Stages 1 to 13 are done and their plans deleted (they are in git history, as
-are those since: D, F, G, M, N, T and W). One is open: O, in
-[`outline-plan.md`](outline-plan.md). What's left over is
+are those since: D, F, G, M, N, O, T and W); none is open. What's left over is
 under [Later](#later). What each step
 did is in the progress log in [`rust-port-plan.md`](rust-port-plan.md), and
 how the evals work is in [`evals.md`](evals.md). S and P depended on each
@@ -239,8 +238,8 @@ never waits on it, and existing tracks stay as pinned routes throughout.
 - [x] **O4:** corners added and taken away.
 - [x] **O5:** curved edges, kept as arcs from KiCad to the Gerbers.
 - [x] **O6:** an outline brought in from a DXF.
-- [ ] **O7:** the server's commands for the edge, and closing. The plan is
-  [`outline-plan.md`](outline-plan.md).
+- [x] **O7:** the server's commands for the edge, and an example board with a
+  rounded edge and slots. Done 2027-01-01 and its plan deleted.
 
 ## Later
 
@@ -265,6 +264,12 @@ Left over from the finished plans, each to be planned when wanted:
   HTTP API; `ecad-eval` run through the server instead of its own child
   processes.
 - **Board:** editing its thickness, copper, mask colour and finish, which the details only show.
+- **Outline:** DXF export, and a DXF onto the silkscreen or copper; DXFs from
+  FreeCAD, LibreCAD, Fusion and Inkscape tried, as only KiCad's and our own
+  have been; plated cut-outs and castellated edges; curved pours and keep-outs,
+  and adding corners to them; V-scores, tabs and panels; more than one board in
+  a drawing; a narrowest cut for a custom fab, which has none to go by; a board
+  with slots looked at in a fab's own preview.
 - **Library:** boards and parts left out for want of a maker's drawing or
   pinout that could be read (30-pin ESP32 DevKit V1, ESP32-C3 SuperMini,
   NodeMCU-32S, Arduino Pro Mini, relay and MP1584 modules, Grove socket); the

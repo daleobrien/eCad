@@ -21,6 +21,7 @@ pub struct Deleted {
     pub vias: usize,
     pub drafts: usize,
     pub texts: usize,
+    pub cutouts: usize,
 }
 
 impl Deleted {
@@ -104,21 +105,23 @@ impl Board {
         changed
     }
 
-    /// Delete the tracks, vias, drafts and texts of `ids` (a placement goes with
+    /// Delete the tracks, vias, drafts, texts and cut-outs of `ids` (a placement goes with
     /// its part). The record of a route that loses copper stays, and is no
     /// longer [`intact`](crate::laid::LaidRoute::intact).
     pub fn delete_items(&mut self, ids: &HashSet<Uuid>) -> Deleted {
         let before = (self.tracks.len(), self.vias.len(), self.drafts.len());
-        let texts = self.texts.len();
+        let (texts, cutouts) = (self.texts.len(), self.cutouts.len());
         self.tracks.retain(|t| !ids.contains(&t.id));
         self.vias.retain(|v| !ids.contains(&v.id));
         self.drafts.retain(|d| !ids.contains(&d.id));
         self.texts.retain(|t| !ids.contains(&t.id));
+        self.cutouts.retain(|c| !ids.contains(&c.id));
         Deleted {
             tracks: before.0 - self.tracks.len(),
             vias: before.1 - self.vias.len(),
             drafts: before.2 - self.drafts.len(),
             texts: texts - self.texts.len(),
+            cutouts: cutouts - self.cutouts.len(),
         }
     }
 }
@@ -206,12 +209,16 @@ mod tests {
             id: Uuid::new_v4(),
             ..track
         });
+        let hole = crate::Cutout::new(vec![Pt::ORIGIN, Pt::new(1.0, 0.0), Pt::new(0.0, 1.0)]);
+        ids.insert(hole.id);
+        board.cutouts.push(hole);
         let deleted = board.delete_items(&ids);
         let wanted = Deleted {
             tracks: 1,
             vias: 0,
             drafts: 1,
             texts: 1,
+            cutouts: 1,
         };
         assert_eq!(deleted, wanted);
         assert_eq!((board.placements.len(), board.tracks.len()), (2, 1));

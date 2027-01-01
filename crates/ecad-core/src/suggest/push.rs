@@ -13,6 +13,7 @@ use std::collections::HashMap;
 
 use super::{setup, style_of, Request, Why};
 use crate::board_copper::layer_bit;
+use crate::checks::check_shove;
 use crate::engine::{
     blocked_for, find_path, lay_runs, no_vias, runs_of, Job, Ready, Run, Steps, Toll, Window,
     NO_WAY,
@@ -23,7 +24,7 @@ use crate::laid::{record_again, Laying};
 use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::route::Router;
-use crate::shove::{check_shove, shove, Pushable};
+use crate::shove::{shove, Pushable};
 use crate::topo::NoWay;
 use crate::tuning;
 

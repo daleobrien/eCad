@@ -75,13 +75,13 @@ A module uses its own layer and those above it in this table, never below.
 |---|---|---|
 | 0 Base | Knows nothing of drawings (19) | `geometry`, `fast_hash`, `threads`, `tuning`, `pad_polygon` |
 | 1 Data | What's saved, and simple questions and edits of it (24) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
-| 2 Reading | What a drawing means, and edits that go by it (30) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
+| 2 Reading | What a drawing means, and edits that go by it (31) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
 | 3 Finish | Copper worked out from copper, and what it comes to (10) | `pour`, `corners`, `teardrop`, `trim`, `expand` |
 | 4 Routing | One route at a time (10) | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
 | 5 Checks | What's wrong (6) | `checks`, `design_check`, `dfm`, `courtyard` |
 | 6 Jobs | Whole runs and tools, suggestions, files in and out (24) | `suggest`, `swaps`, `gerber`, `document`, `tidy_sheet` |
 
-`tests/it/layers.rs` has where each of the 123 is. When F2a placed them,
+`tests/it/layers.rs` has where each of the 124 is. When F2a placed them,
 **33 links, 50 references,** went the wrong way: 9 for F2b, 8 for F2c, 7 for
 F2d and 9 for F2e.
 
@@ -102,20 +102,24 @@ F2d and 9 for F2e.
   `board_copper` and `topo` all use them. `board_copper` needs `Fill` in
   Reading as well. The stroke font, and what flattens a silkscreen drawing, go
   from `gerber` to where `board_text`, `reference_spot` and `dfm` can use them.
-- [ ] **F2e: the rest,** until the list is empty. Most are a reference or
-  two; the biggest is `route`'s `Router`, which Finish uses to ask what's in the
-  way, so that half goes to Reading. Then the files go into a folder per layer, in a commit that only
-  moves them. `lib.rs` keeps today's names with `pub use`, so the app,
-  server and eval don't change, and `layers.rs` learns to read the folders.
+- [x] **F2e, first half: the rest,** until the list is empty. Most were a
+  reference or two; the biggest was `route`'s `Router`, which Finish uses to ask
+  what's in the way. That half is now `clearance/`, in Reading; steps and
+  laying stay in `route`.
+- [ ] **F2e, second half: folders.** The files go into a folder per layer, in a
+  commit that only moves them. `lib.rs` keeps today's names with `pub use`, so
+  the app, server and eval don't change, and `layers.rs` learns to read the
+  folders.
 
 `#[serde]` names and attributes move with their types untouched;
 `tests/format.rs` and its fixtures show that no file changed. Every part is
 compared with F1's routing run. A difference means a mistake: put it right, don't accept it.
 
-**Gate for another crate.** With the list empty, routing (layers 4 to 6)
-could be a crate of its own. Do it only if F1's timings show it would take a good
-part off everyday builds. Otherwise stop here: the test gives the order
-without the cost of a crate.
+**Gate for another crate: decided, not done.** With the list empty, routing
+(layers 4 to 6) could be a crate of its own, if F1's timings showed it would take
+a good part off everyday builds. They don't: after an edit in core a rebuild
+takes 3–4 s (roughly, with the machine shared). The test gives the order without
+the cost of a crate.
 
 ### F3: `SheetView`
 

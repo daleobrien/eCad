@@ -33,12 +33,12 @@ use uuid::Uuid;
 
 use crate::board::{Board, CopperLayer, Track, Via};
 use crate::board_copper::{tracks_overlap, BoardCopper, PadSite};
+use crate::clearance::Router;
 use crate::footprint::Footprint;
 use crate::geometry::polygon_contains;
 use crate::geometry::{Geometry, Pt};
 use crate::model::Drawing;
 use crate::netlist::{Netlist, TOLERANCE};
-use crate::route::Router;
 use crate::rules::NetLimits;
 
 /// What [`trim_dead_copper`] took away.

@@ -2191,3 +2191,24 @@ Entries up to 2026-12-19 are in
 - No saved field. The manufacturing files, PDF and first SVG page of the four
   `Samples` are the same, byte for byte. Tests: no new ones;
   `dashed_silk_is_split_into_dashes` is in `silk/drawing.rs`.
+
+### 2027-01-01 — F2e, first half: no link in core goes the wrong way
+
+- `clearance/` (Reading) holds `Router` and `Start`, from `route`: the board's
+  copper and rules, what's in the way of a track or via, and the gap each needs.
+  `corners`, `own_pad`, `square_entry`, `teardrop` and `trim` use it with no
+  `route`. `Router`'s fields are still private.
+- `route` keeps a second `impl Router`: `step`, `guide`, `lay` and `too_near`,
+  which ask by `copper()`, `index()` and `limits()`. `route::Router` and
+  `route::Start` still work by `pub use`.
+- `check_shove` is in `checks/shoved.rs`, as `checks::check_shove`: `shove` can't
+  pass on what a later layer has, so its three callers (`suggest/push.rs`,
+  the app's `shove_route.rs`, `tests/it/shove.rs`) say so.
+- `TOLERANCE` is in `geometry.rs`, and a bus's `WIDTH`, `name_centre` and
+  `name_box` in `primitive/bus.rs`; `netlist` and `bus` still have them by
+  `pub use`.
+- `tests/it/layers.rs`: the last 9 exceptions are gone. The list is kept, empty,
+  and still works. Routing won't be a crate of its own: a rebuild after an
+  edit in core takes 3–4 s as it is.
+- No saved field. Tests: no new ones; 10 of `route/tests.rs` are in
+  `clearance/tests.rs`, and one of `bus.rs` in `primitive/bus.rs`.

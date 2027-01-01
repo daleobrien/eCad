@@ -6,8 +6,8 @@
 
 use crate::board::Track;
 use crate::board_copper::PadSite;
+use crate::clearance::Router;
 use crate::geometry::{path_length, Pt};
-use crate::route::Router;
 use crate::track_style::Style;
 
 /// How much longer a way counts as no longer, millimetres: rounding.

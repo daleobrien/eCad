@@ -5,8 +5,10 @@ use uuid::Uuid;
 
 use crate::board::{CopperLayer, PadShape, Track, Via};
 use crate::board_copper::{layer_bit, BoardCopper, PadSite};
+use crate::clearance::Router;
 use crate::geometry::Pt;
 use crate::model::Size;
+use crate::rules::{FabLimits, NetLimits};
 
 /// A round top-layer pad 1 mm across at (`x`, `y`) on net `net`, its
 /// placement named by `reference`.
@@ -89,4 +91,20 @@ pub(crate) fn copper(
         keepouts: Vec::new(),
         vias_in_pads: true,
     }
+}
+
+/// GND pads R1 (start) and R3 (far end), a +3V3 pad R2 between; a 0.2 mm
+/// gap everywhere.
+pub(crate) fn router(r2: (f64, f64)) -> Router {
+    let c = copper(
+        vec![
+            pad("R1", 0.0, 0.0, 0),
+            pad("R2", r2.0, r2.1, 1),
+            pad("R3", 20.0, 0.0, 0),
+        ],
+        Vec::new(),
+        Vec::new(),
+    );
+    let limits = NetLimits::uniform(0.2, FabLimits::default());
+    Router::from_parts(c, limits, vec!["GND".into(), "+3V3".into()])
 }

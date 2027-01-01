@@ -1,8 +1,8 @@
 //! The layers of `ecad-core` (`docs/refactor_plan.md`, F2): every module at
 //! the top of the crate is in one of seven, and uses its own and those above
-//! it in [`LAYERS`], never those below. Links that still go the wrong way
-//! are in [`EXCEPTIONS`], which only gets shorter: one that's no longer
-//! needed fails the test too.
+//! it in [`LAYERS`], never those below. Links that go the wrong way would be
+//! in [`EXCEPTIONS`]. It's empty, and should stay so: put what's used in an
+//! earlier layer instead. One that's no longer needed fails the test too.
 //!
 //! The source is read, not compiled: `crate::…`, and `super::…` where it
 //! climbs to the top of the crate, outside comments, text and test code. A
@@ -74,6 +74,7 @@ const LAYERS: [(&str, &[&str]); 7] = [
             "bom",
             "bus",
             "calc",
+            "clearance",
             "connections",
             "copper_index",
             "cost",
@@ -175,17 +176,8 @@ const LAYERS: [(&str, &[&str]); 7] = [
 ];
 
 /// Links to a later layer not yet put right: the module, and what it uses.
-const EXCEPTIONS: &[(&str, &str)] = &[
-    ("corners", "route"),
-    ("own_pad", "route"),
-    ("path_tidy", "netlist"),
-    ("primitive", "bus"),
-    ("shove", "checks"),
-    ("square_entry", "route"),
-    ("teardrop", "route"),
-    ("track_edit", "netlist"),
-    ("trim", "route"),
-];
+/// None are left.
+const EXCEPTIONS: &[(&str, &str)] = &[];
 
 #[test]
 fn modules_use_only_their_own_layer_and_those_before() {

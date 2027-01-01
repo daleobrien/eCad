@@ -7,8 +7,7 @@
 use uuid::Uuid;
 
 use crate::board::{Board, CopperLayer, Track};
-use crate::geometry::{Geometry, Pt};
-use crate::netlist::TOLERANCE;
+use crate::geometry::{Geometry, Pt, TOLERANCE};
 use crate::path_tidy::straighten;
 
 /// Where along `path` a point is: the piece it's on, and how far along that

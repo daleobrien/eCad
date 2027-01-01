@@ -10,10 +10,12 @@
 //! lists them.
 
 pub(crate) mod keepout;
+mod shoved;
 #[cfg(test)]
 mod tests;
 
 pub use crate::findings::{Fix, Rule};
+pub use shoved::check_shove;
 
 use std::collections::{HashMap, HashSet};
 

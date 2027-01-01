@@ -4,6 +4,8 @@
 //! or on a net label; wires that merely cross do not connect. Net labels with
 //! the same name join their nets, across pages too.
 
+pub use crate::geometry::TOLERANCE;
+
 use std::collections::HashMap;
 
 use crate::fast_hash::FastMap;
@@ -12,9 +14,6 @@ use uuid::Uuid;
 
 use crate::geometry::{Geometry, Pt, Rect};
 use crate::model::{Drawing, PrimitiveKind};
-
-/// How close two points must be to count as the same point, in millimetres.
-pub const TOLERANCE: f64 = 0.01;
 
 /// One item inside a part.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]

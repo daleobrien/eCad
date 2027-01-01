@@ -6,13 +6,14 @@ use std::collections::{HashMap, HashSet};
 
 use crate::common::*;
 use ecad_core::band::Style;
+use ecad_core::checks::check_shove;
 use ecad_core::connections::Connections;
 use ecad_core::footprint::Footprint;
 use ecad_core::laid::{lay_drawn, reflow_routes};
 use ecad_core::model::Drawing;
 use ecad_core::net_props::NetProps;
 use ecad_core::route::Router;
-use ecad_core::shove::{check_shove, shove, Pushable, Shoved};
+use ecad_core::shove::{shove, Pushable, Shoved};
 use ecad_core::suggest::{put, Why};
 use ecad_core::{BoardCopper, CopperLayer, Pt, Track};
 use uuid::Uuid;

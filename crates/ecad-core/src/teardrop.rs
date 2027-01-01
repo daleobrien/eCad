@@ -17,9 +17,9 @@
 
 use crate::board::CopperLayer;
 use crate::board_copper::BoardCopper;
+use crate::clearance::{Router, Start};
 use crate::corners::clear_of_edge;
 use crate::geometry::{polygon_contains, Pt};
-use crate::route::{Router, Start};
 use crate::wedge::{wedges, Piece};
 
 /// How much of the pad's width the wedge takes where it starts.

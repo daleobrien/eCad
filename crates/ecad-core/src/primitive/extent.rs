@@ -40,7 +40,7 @@ impl Extent for Primitive {
                 if self.points.len() < 2 || self.text.trim().is_empty() {
                     r
                 } else {
-                    r.union(crate::bus::name_box(&self.points, self.text.trim()))
+                    r.union(super::bus::name_box(&self.points, self.text.trim()))
                 }
             }
             PrimitiveKind::Pin => {

@@ -5,6 +5,9 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::ops::{Add, AddAssign, Mul, Neg, Sub};
 
+/// How close two points must be to count as the same point, in millimetres.
+pub const TOLERANCE: f64 = 0.01;
+
 /// A point in sheet millimetres. Serialises as `[x, y]`, matching the file
 /// format written by the Swift app and by `Tools/make_starter_library.py`.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]

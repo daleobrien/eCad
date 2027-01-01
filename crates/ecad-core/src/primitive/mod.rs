@@ -9,6 +9,7 @@
 //! - `template` — new items, sized to the grid
 //! - `edit` — control points and wire tidying
 //! - `arc` — circles and arcs
+//! - `bus` — how thick a bus is, and where its name goes
 //! - `labels` — pins, net-label symbols, styling flags
 //! - `extent`, `transform` — the trait implementations
 //! - `part` — parts: labels, pins, reference point
@@ -17,6 +18,7 @@
 //! without a window; the app draws with real font metrics.
 
 mod arc;
+pub(crate) mod bus;
 mod edit;
 mod extent;
 mod labels;

@@ -10,8 +10,9 @@ use std::cell::RefCell;
 
 use super::route_plan::Pushed;
 use super::*;
+use ecad_core::checks::check_shove;
 use ecad_core::laid::Reflowed;
-use ecad_core::shove::{check_shove, shove_step, Shoved};
+use ecad_core::shove::{shove_step, Shoved};
 use ecad_core::suggest::Why;
 
 /// What a shove was worked out for: the corners pending, the last of

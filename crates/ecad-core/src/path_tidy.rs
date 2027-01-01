@@ -6,8 +6,7 @@
 //! leads nowhere (unless something connects to that part), and two paths
 //! that duplicate, overlap or meet end to end become one.
 
-use crate::geometry::{Geometry, Pt};
-use crate::netlist::TOLERANCE;
+use crate::geometry::{Geometry, Pt, TOLERANCE};
 
 /// Something a path can connect to, which tidying mustn't cut it away from:
 /// a pin, net label, pad or via (a point, or a disc), or another wire or

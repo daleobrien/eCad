@@ -23,9 +23,9 @@ use uuid::Uuid;
 use crate::arc_path::{ArcPath, Piece};
 use crate::board::Board;
 use crate::board_copper::{layer_bit, BoardCopper};
+use crate::clearance::{Router, Start};
 use crate::copper_index::{CopperIndex, Item};
 use crate::geometry::{segment_distance, Pt, Rect};
-use crate::route::{Router, Start};
 use crate::rules::NetLimits;
 use crate::teardrop::landing;
 

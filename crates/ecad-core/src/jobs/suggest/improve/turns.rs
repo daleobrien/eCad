@@ -469,7 +469,7 @@ pub fn suggestions_with_fewer_turns(
 }
 
 /// `way` of routing the board `judge` judges, with its needless turns gone.
-pub(in crate::suggest) fn way_with_fewer_turns(
+pub(in crate::jobs::suggest) fn way_with_fewer_turns(
     judge: &mut Judge,
     on: (&Drawing, &HashMap<String, Footprint>),
     way: &Candidate,
@@ -531,7 +531,7 @@ fn from_board(drawing: &Drawing, suggestions: &[Suggestion]) -> Vec<Suggestion> 
 
 /// The board in `drawing` with its needless turns gone from the routes that
 /// aren't on the one in `before`: those a run has just laid.
-pub(in crate::suggest) fn new_with_fewer_turns(
+pub(in crate::jobs::suggest) fn new_with_fewer_turns(
     before: &Drawing,
     drawing: Drawing,
     footprints: &HashMap<String, Footprint>,

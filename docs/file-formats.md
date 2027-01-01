@@ -3,8 +3,8 @@
 eCad keeps its own work in three kinds of file, writes a handful of small
 text files for itself, and exports the usual formats for other tools. This
 page describes them all. The code that reads and writes the eCad files is in
-`crates/ecad-core/src/document.rs`; the data structures are in
-`crates/ecad-core/src/model/` and `board.rs`.
+`crates/ecad-core/src/jobs/document.rs`; the data structures are in
+`crates/ecad-core/src/data/model/` and `data/board.rs`.
 
 | File | What it holds | Where |
 | ---- | ------------- | ----- |

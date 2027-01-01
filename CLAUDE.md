@@ -23,7 +23,10 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   (`document.rs`; shapes copies share, saved once, in `part_store.rs`;
   `file_mark.rs` tells a file changed by something else),
   netlist, board and copper, routing, checks, exports. Tested (`tests/it/`
-  is one program of modules).
+  is one program of modules). In `src/`, a folder a layer, in order: `base/`, `data/`,
+  `reading/`, `finish/`, `routing/`, `checking/`, `jobs/`. A module uses its own layer and
+  those before it (`tests/it/layers.rs`), and is named without the folder: `crate::pour`
+  is `finish/pour/`. Names of core's files below leave the folder out too.
 - `crates/ecad-app/` — the GPUI app (binary `ecad`). `main.rs` has actions
   and keys; `windows.rs` opens each file in a window of its own and places it; `sheet_view/` is the editor (one `SheetView`, split by
   feature; `state_groups.rs` has its `file`, `pcb` and `routing` fields; `tool.rs` is the tool in hand, `history.rs` has `edit`, the way to
@@ -80,7 +83,7 @@ must pass with no warnings: `cargo fmt`, `clippy -D warnings`, tests.
   Its own workspace, on stable Rust. `.github/workflows/build.yml` runs as well,
   and puts the Linux and Mac packages (`make linux`, `make macos`) of each push to main
   on the GitHub release `latest`, and the web app at ecad.do.id.au.
-- `crates/ecad-font/` — makes the silkscreen's stroke font, `ecad-core/src/silk/glyphs.rs`,
+- `crates/ecad-font/` — makes the silkscreen's stroke font, `ecad-core/src/data/silk/glyphs.rs`,
   from NewStroke, fitting arcs to it (`fit_arcs.rs`); `silk/font.rs` lays text out.
 - `scripts/record_routing.swift` films the app clearing and routing 36Keys (`make record-routing`).
 - `scripts/aws/` — `eval_ec2.sh` runs `ecad-eval run` on an EC2 spot box

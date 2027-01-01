@@ -17,7 +17,7 @@ when it's the user's choice or can't be recovered.
 A field that has a default and is left out of the file while it has it
 (`#[serde(default, skip_serializing_if = "…")]`) is a new revision:
 
-1. **Bump** the kind's revision in `crates/ecad-core/src/document.rs`:
+1. **Bump** the kind's revision in `crates/ecad-core/src/jobs/document.rs`:
    `DRAWING_REVISION`, `PART_REVISION` or `FOOTPRINT_REVISION`.
 2. **Fixture**: copy the newest fixture in `crates/ecad-core/tests/fixtures`
    (e.g. `drawing-v2-r20.json` → `drawing-v2-r21.json`), set its `revision`,

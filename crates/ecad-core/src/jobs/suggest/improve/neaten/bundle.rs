@@ -51,7 +51,7 @@ const SAME_LENGTH: f64 = 1e-3;
 /// The board in `drawing` with the routes `whole` lets a run take up lying in
 /// bundles, and its score; `None` when none can be neater. `go_on` hears how
 /// much is done, 0 to 1, and says whether to: if not, `None` too.
-pub(in crate::suggest::improve) fn bundled(
+pub(in crate::jobs::suggest::improve) fn bundled(
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     whole: &Whole,

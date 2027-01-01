@@ -2212,3 +2212,22 @@ Entries up to 2026-12-19 are in
   edit in core takes 3–4 s as it is.
 - No saved field. Tests: no new ones; 10 of `route/tests.rs` are in
   `clearance/tests.rs`, and one of `bus.rs` in `primitive/bus.rs`.
+
+### 2027-01-01 — F2e, second half: a folder for each of core's layers
+
+- `crates/ecad-core/src` has `base/`, `data/`, `reading/`, `finish/`, `routing/`,
+  `checking/` and `jobs/`, with every module moved into its layer's. Each has a
+  `mod.rs` saying what it holds and which layers it may use. Checks' is
+  `checking/`, as `checks` is a module in it.
+- The folders are private, and `lib.rs` passes on all that's in them
+  (`pub use base::*`), so `crate::geometry` and `ecad_core::geometry` are as they
+  were, and a module private to the crate still is. In the moved files only six
+  lines changed, in four files of `suggest/improve/`, from `pub(in crate::suggest…)` to `pub(in crate::jobs::suggest…)`:
+  Rust reads those before it knows what's passed on.
+- `tests/it/layers.rs`: a module's layer is the folder it's in, so the table of
+  modules is now only the order of the layers. It follows `crate::base::x` and
+  `super::x` within a folder, and fails on a folder that's no layer, a name in two
+  layers, a whole folder being used, and anything but modules in a layer's `mod.rs`.
+- Paths in `CLAUDE.md`, the docs and the skills say the folder.
+- No saved field. Tests: `reads_through_the_folders` and
+  `says_what_is_in_no_one_layer` are new.

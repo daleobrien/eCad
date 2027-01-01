@@ -3,7 +3,7 @@
 How routing is measured: real KiCad boards imported, routed by each
 router and judged, so a change to routing is kept or dropped on numbers
 from many boards, not one. The code is `crates/ecad-eval` (binary
-`ecad-eval`) and the importer in `ecad-core/src/kicad/board/`.
+`ecad-eval`) and the importer in `ecad-core/src/jobs/kicad/board/`.
 
 The step names used in module docs and the progress log come from the
 plan this page replaced: **K1–K5** built the KiCad board import, **E1**

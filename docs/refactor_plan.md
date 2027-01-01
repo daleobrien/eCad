@@ -71,22 +71,22 @@ ECAD_CORPUS=~/Code/pcb-corpus ecad-eval run --name <name> --split quick \
 
 A module uses its own layer and those above it in this table, never below.
 
-| Layer | Holds | Such as |
-|---|---|---|
-| 0 Base | Knows nothing of drawings (19) | `geometry`, `fast_hash`, `threads`, `tuning`, `pad_polygon` |
-| 1 Data | What's saved, and simple questions and edits of it (24) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
-| 2 Reading | What a drawing means, and edits that go by it (31) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
-| 3 Finish | Copper worked out from copper, and what it comes to (10) | `pour`, `corners`, `teardrop`, `trim`, `expand` |
-| 4 Routing | One route at a time (10) | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
-| 5 Checks | What's wrong (6) | `checks`, `design_check`, `dfm`, `courtyard` |
-| 6 Jobs | Whole runs and tools, suggestions, files in and out (24) | `suggest`, `swaps`, `gerber`, `document`, `tidy_sheet` |
+| Layer | Folder | Holds | Such as |
+|---|---|---|---|
+| 0 Base | `base/` | Knows nothing of drawings (19) | `geometry`, `fast_hash`, `threads`, `tuning`, `pad_polygon` |
+| 1 Data | `data/` | What's saved, and simple questions and edits of it (24) | `model`, `board`, `footprint`, `keepout`, `track_edit` |
+| 2 Reading | `reading/` | What a drawing means, and edits that go by it (31) | `netlist`, `rules`, `board_copper`, `knowledge`, `wire_route` |
+| 3 Finish | `finish/` | Copper worked out from copper, and what it comes to (10) | `pour`, `corners`, `teardrop`, `trim`, `expand` |
+| 4 Routing | `routing/` | One route at a time (10) | `band`, `topo`, `route`, `engine`, `laid`, `shove` |
+| 5 Checks | `checking/` | What's wrong (6) | `checks`, `design_check`, `dfm`, `courtyard` |
+| 6 Jobs | `jobs/` | Whole runs and tools, suggestions, files in and out (24) | `suggest`, `swaps`, `gerber`, `document`, `tidy_sheet` |
 
-`tests/it/layers.rs` has where each of the 124 is. When F2a placed them,
+Each of the 124 is in its layer's folder in `crates/ecad-core/src`. When F2a placed them,
 **33 links, 50 references,** went the wrong way: 9 for F2b, 8 for F2c, 7 for
 F2d and 9 for F2e.
 
 - [x] **F2a: the test.** `tests/it/layers.rs` has the table with every
-  module in it, reads the source, and fails on a link the wrong way
+  module in it (since F2e, the folders in order), reads the source, and fails on a link the wrong way
   that isn't in its list of exceptions, or an exception no longer needed. So
   the list only shrinks. Modules in one layer may use each other.
 - [x] **F2b: types to where they're saved.** `Style` out of `band`;
@@ -106,10 +106,11 @@ F2d and 9 for F2e.
   reference or two; the biggest was `route`'s `Router`, which Finish uses to ask
   what's in the way. That half is now `clearance/`, in Reading; steps and
   laying stay in `route`.
-- [ ] **F2e, second half: folders.** The files go into a folder per layer, in a
-  commit that only moves them. `lib.rs` keeps today's names with `pub use`, so
-  the app, server and eval don't change, and `layers.rs` learns to read the
-  folders.
+- [x] **F2e, second half: folders.** The files are in a folder per layer, in a
+  commit that only moves them. `lib.rs` keeps the names as they were with
+  `pub use base::*` and so on, so the app, server and eval didn't change, and
+  `layers.rs` reads the folders. Checks' folder is `checking/`, as
+  `checks` is a module in it.
 
 `#[serde]` names and attributes move with their types untouched;
 `tests/format.rs` and its fixtures show that no file changed. Every part is

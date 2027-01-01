@@ -280,7 +280,7 @@ fn may_route(drawing: &Drawing, netlist: &Netlist, copper: &BoardCopper) -> Vec<
 }
 
 /// The nets with a pair or a length to keep, whose routes stay.
-pub(in crate::suggest) fn kept_nets(
+pub(in crate::jobs::suggest) fn kept_nets(
     drawing: &Drawing,
     netlist: &Netlist,
     copper: &BoardCopper,
@@ -292,7 +292,7 @@ pub(in crate::suggest) fn kept_nets(
 /// The copper a move may take up: the routes just as the router laid
 /// them, but for nets with a pair or a length to keep; and the vias at the
 /// ends of their stubs into a pour ([`stub_vias`]).
-pub(in crate::suggest) fn loose(
+pub(in crate::jobs::suggest) fn loose(
     drawing: &Drawing,
     netlist: &Netlist,
     copper: &BoardCopper,

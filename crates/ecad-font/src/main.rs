@@ -1,5 +1,5 @@
 //! `ecad-font`: makes the silkscreen's stroke font, the table in
-//! `ecad-core/src/silk/glyphs.rs`, from a FontoBene font.
+//! `ecad-core/src/data/silk/glyphs.rs`, from a FontoBene font.
 //!
 //! `ecad-font FONT.bene GLYPHS.rs [--lines]`
 //!

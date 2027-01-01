@@ -303,3 +303,11 @@ Entries up to 2026-12-19 are in
 - Ten unlabelled pairs, `exits-before` against `exits-rules-core`, always-on neatening only: boards by chance from `core` (not those already seen, nor any with other vias or open connections), each cropped to the 16 mm where the tracks differ most, sides by a coin toss. The new one was picked in 9. That's the change at its strongest, not a typical patch of board.
 - The one lost is `oasis__pcb`: a short wide track between two pads, where going straight out of the upper one put the slant at the lower one.
 - Docs only.
+
+### 2027-01-01 — A price for running alone, tried and left out
+
+- The widest gap to designers' boards is track with none beside it (`alone`: 0.81, theirs 0.65). So a step in Maze's and PathFinder's searches cost 1.05, 1.15 or 1.3 times as much with no other net's track within 0.3 mm of as near as it may go. PathFinder counted the lanes it was settling too. The topological engine and the push had no such price.
+- On `quick`, 1,000 steps, M3 Pro, `beside-off` against the three. Plain Maze did as asked: `alone` 0.771 → 0.754, 0.733, 0.703, neatness ratio 0.978, 0.989, 0.971, and open 496 → 454, 452, 459.
+- It didn't last through the rest. Neatness ratio for `improve` 1.034, 0.991, 1.011 (`alone` 0.808 → 0.812, 0.793, 0.807) and for `route` 1.002, 1.001, 0.987.
+- Open for `improve` 257 → 262, 253, 257 and for `route` 164 → 163, 155, 173: more at 1.05 and 1.3, in one or the other. At 1.15 fewer in both, and no board worse with `route` (clean 19 → 22), but as 1.05 and 1.3 either side don't agree it may be chance. That's in the roadmap's Later. No rules broken in any. The code wasn't kept.
+- Docs only.

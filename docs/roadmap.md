@@ -281,10 +281,13 @@ Left over from the finished plans, each to be planned when wanted:
   whole boards (N4's other half; each must be neatened before it's judged, and
   it may choose only what's handed over); a Neaten action on tracks drawn by
   hand; symmetry, and copying one part's routes to its
-  twin; prices in the engines' searches for running beside a neighbour.
+  twin.
 - **A direction for each layer:** tried for looks and left out, but Improve left fewer
   connections open with it on `quick` (257 → 241 at `maze.against` 1.2, nearly all on one
   board): worth a run on `core` for that. The switch is `evals/dir-off/prefer.patch`.
+- **A price for running alone:** tried for looks and left out, but at 1.15 Route and Improve
+  both left fewer connections open on `quick` (164 → 155 and 257 → 253), and not at 1.3:
+  worth a run on `core` for that. The switch is `evals/beside-off/beside.patch`.
 - **Breeding boards:** a new baseline (G5; see Left for later in
   [`evals.md`](evals.md)); Route first against Improve first on bigger boards,
   and stopping after Improve, neither of which was measured.

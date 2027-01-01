@@ -29,15 +29,32 @@ impl SheetView {
         self.schematic.follow_with(Some(follow));
     }
 
+    /// Move the selection by `d` with the arrow keys, as one undo step: the
+    /// wiring follows as in a drag, but it lands just where it's put.
+    pub(crate) fn nudge_selection(&mut self, d: Pt) {
+        self.edit(|this| {
+            let before = this.drawing.clone();
+            this.begin_follow();
+            this.drag_selection(d);
+            this.finish_follow_within(0.0);
+            this.drawing != before
+        });
+    }
+
     /// End a drag: snap a pin dropped just short of a connection onto it and
     /// tidy the wiring, keeping merged wires selected.
     pub(crate) fn finish_follow(&mut self) {
+        self.finish_follow_within(f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001)));
+    }
+
+    /// [`finish_follow`](Self::finish_follow), snapping a pin dropped within
+    /// `reach` of a connection.
+    fn finish_follow_within(&mut self, reach: f64) {
         let Some(mut follow) = self.schematic.take_follow() else {
             return;
         };
         let selection = self.schematic.selection().clone();
         let (width, color) = self.ink.wire();
-        let reach = f64::from(PICK_PIXELS / self.viewport.zoom.max(0.0001));
         let merged = self
             .page_mut()
             .map(|page| {

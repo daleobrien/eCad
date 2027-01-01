@@ -395,12 +395,82 @@ fn typing_takes_escape_and_return_before_a_fix_offered(cx: &mut TestAppContext) 
         view.update(cx, |view, _| widen(view, track));
         key_then(&view, cx, name, |view| {
             assert!(!view.typing.is_on());
-            // Return's own edit is a change, which drops the fix unmade.
+            // Return's own edit is a change, and this fix is no problem's.
             assert_eq!(view.design_check.offers_fix(), name == "escape");
             assert_eq!(track_width(view), 0.25);
             assert_eq!(title(view), if name == "enter" { "typed" } else { "" });
         });
     }
+}
+
+/// A chip whose supply pin wants a capacitor it hasn't got.
+fn wanting_a_capacitor() -> Drawing {
+    use ecad_core::{knowledge, pin_net};
+    let names = [(1, "VDD".to_string()), (2, "GND".to_string())];
+    let mut items = vec![square(HERE)];
+    for (i, (number, name)) in names.iter().enumerate() {
+        let at = Pt::new(HERE.x + 20.0, HERE.y - 5.0 * i as f64);
+        let mut pin = Primitive::new(PrimitiveKind::Pin, vec![at]);
+        pin.text = name.clone();
+        pin.number = *number;
+        items.push(pin);
+    }
+    let info = PartInfo {
+        prefix: "U".into(),
+        index: Some(1),
+        facts: vec![knowledge::parse("100nF on VDD", &names).unwrap()],
+        ..PartInfo::default()
+    };
+    let (mut drawing, ids) = sheet(vec![Part::new(items, Some(info))]);
+    for (item, net) in [(1, "+3V3"), (2, "GND")] {
+        let style = pin_net::label_style(&drawing, net);
+        pin_net::connect_pin(&mut drawing.pages[0], ids[0], item, net, style);
+    }
+    drawing
+}
+
+#[gpui::test]
+fn a_fix_shown_outlasts_typing_that_leaves_its_problem(cx: &mut TestAppContext) {
+    let (view, cx) = window(wanting_a_capacitor(), cx);
+    let parts = |view: &SheetView| view.drawing.pages[0].parts.len();
+    let (key_of_it, were) = view.update(cx, |view, cx| {
+        let report = view.check_report();
+        let wants = |i: &&ecad_core::checks::Issue| matches!(i.fix, Some(Fix::AddParts { .. }));
+        let issue = report.open.iter().find(wants).expect("a missing capacitor");
+        view.show_issue(&issue.place, &issue.key, issue.fix.as_ref(), cx);
+        (issue.key.clone(), parts(view))
+    });
+    editing(&view, cx);
+    key(&view, cx, "enter");
+    view.update(cx, |view, _| {
+        assert_eq!((title(view).as_str(), parts(view)), ("typed", were));
+        assert!(view.design_check.offers_fix_for(&key_of_it) && view.fix_ghosts().is_some());
+    });
+    // Waived by what's typed, the problem's gone and its fix with it.
+    let before = view.update(cx, |view, cx| {
+        let before = view.drawing.clone();
+        view.start_waive(key_of_it.clone(), cx);
+        *view.typing.text_mut().unwrap() = TextEdit::new("on the module");
+        before
+    });
+    key(&view, cx, "enter");
+    view.update(cx, |view, cx| {
+        assert!(view.drawing.waiver(&key_of_it).is_some());
+        assert!(!view.design_check.offers_fix());
+        // Any other change still puts it away.
+        view.drawing = before;
+        let report = view.check_report();
+        let issue = report.open.iter().find(|i| i.key == key_of_it).unwrap();
+        view.show_issue(&issue.place, &key_of_it, issue.fix.as_ref(), cx);
+        view.push_undo();
+        assert!(!view.design_check.offers_fix());
+        view.show_issue(&issue.place, &key_of_it, issue.fix.as_ref(), cx);
+    });
+    // The next Return adds it.
+    key(&view, cx, "enter");
+    view.update(cx, |view, _| {
+        assert!(parts(view) > were && !view.design_check.offers_fix());
+    });
 }
 
 #[gpui::test]
@@ -1023,6 +1093,84 @@ fn the_sheets_keys_work_on_what_is_selected(cx: &mut TestAppContext) {
     command_key(&view, cx, "a");
     view.update(cx, |view, _| {
         assert_eq!(*view.schematic.selection(), only(ids[1]));
+    });
+}
+
+/// Where the pin of [`pinned`] is now.
+fn pin_end(view: &SheetView, id: Uuid) -> Pt {
+    let mut parts = view.drawing.pages[0].parts.iter();
+    parts.find(|p| p.id == id).unwrap().items[1].points[0]
+}
+
+/// The ends of the only wire on the sheet.
+fn wire_ends(view: &SheetView) -> [Pt; 2] {
+    let parts = view.drawing.pages[0].parts.iter();
+    let mut wires = parts.filter(|p| p.items[0].kind == PrimitiveKind::Wire);
+    let points = &wires.next().expect("a wire").items[0].points;
+    assert!(wires.next().is_none(), "one wire");
+    [points[0], points[points.len() - 1]]
+}
+
+#[gpui::test]
+fn an_arrow_brings_the_wires_along_as_one_undo_step(cx: &mut TestAppContext) {
+    let far = Pt::new(HERE.x + 40.0, HERE.y);
+    let wire = line(PrimitiveKind::Wire, &[(HERE.x, HERE.y), (far.x, far.y)]);
+    let parts = vec![pinned(Pt::new(30.0, 70.0)), Part::new(vec![wire], None)];
+    let (drawing, ids) = sheet(parts);
+    let (view, cx) = window(drawing, cx);
+    let was = view.update(cx, |view, _| {
+        view.schematic.select(only(ids[0]));
+        view.drawing.clone()
+    });
+    let mut at = HERE;
+    let moves = [("up", GRID_PITCH), ("alt-up", 1.0), ("down", -GRID_PITCH)];
+    for (i, (name, dy)) in moves.into_iter().enumerate() {
+        key(&view, cx, name);
+        at.y += dy;
+        view.update(cx, |view, _| {
+            assert!(pin_end(view, ids[0]).distance(at) < 1e-9, "{name}");
+            let [a, b] = wire_ends(view);
+            assert!(a.distance(at) < 1e-9 && b.distance(far) < 1e-9, "{name}");
+            assert_eq!(view.history.undo.len(), i + 1);
+            assert_eq!(*view.schematic.selection(), only(ids[0]));
+        });
+    }
+    view.update(cx, |view, _| {
+        for _ in moves {
+            view.undo();
+        }
+        assert!(view.drawing == was);
+    });
+}
+
+#[gpui::test]
+fn an_arrow_pulls_touching_pins_apart_and_lays_a_wire(cx: &mut TestAppContext) {
+    let (drawing, ids) = sheet(vec![pinned(AWAY), pinned(AWAY)]);
+    let (view, cx) = window(drawing, cx);
+    view.update(cx, |view, _| {
+        // So far out that a drag let go here would snap back.
+        view.viewport.zoom = 1.0;
+        view.schematic.select(only(ids[0]));
+    });
+    key(&view, cx, "alt-right");
+    let to = HERE + Pt::new(1.0, 0.0);
+    view.update(cx, |view, _| {
+        assert!(pin_end(view, ids[0]).distance(to) < 1e-9);
+        let [a, b] = wire_ends(view);
+        assert!(a.distance(HERE) < 1e-9 && b.distance(to) < 1e-9);
+    });
+}
+
+#[gpui::test]
+fn an_arrow_leaves_a_drag_alone(cx: &mut TestAppContext) {
+    let (drawing, ids) = sheet(vec![boxed(HERE)]);
+    let (view, cx) = window(drawing, cx);
+    left(&view, cx, HERE);
+    key(&view, cx, "right");
+    view.update(cx, |view, _| {
+        assert!(matches!(view.schematic.drag(), Drag::Move { .. }));
+        assert_eq!(*view.schematic.selection(), only(ids[0]));
+        assert!(view.history.undo.is_empty());
     });
 }
 

@@ -69,6 +69,11 @@ impl DesignCheck {
         self.offered = None;
     }
 
+    /// The problem whose fix is shown as a ghost, by key.
+    pub(super) fn offered_for(&self) -> Option<String> {
+        self.offered.as_ref().map(|(key, _)| key.clone())
+    }
+
     /// Offer `fix`, whatever it does.
     #[cfg(test)]
     pub(super) fn test_offer(&mut self, key: &str, fix: Fix) {
@@ -169,7 +174,7 @@ impl SheetView {
 
     /// Show problem `key` at `place`; a fix that adds parts is shown there
     /// as a ghost, already wired, until **Return** adds it or **Esc** (or
-    /// any change) dismisses it.
+    /// any change but typing that leaves the problem there) dismisses it.
     pub(crate) fn show_issue(
         &mut self,
         place: &Place,
@@ -179,6 +184,15 @@ impl SheetView {
     ) {
         self.design_check.offer_fix(key, fix);
         self.reveal_issue(place, cx);
+    }
+
+    /// What was typed changed the drawing, with problem `key`'s fix shown:
+    /// show it still, as it is for the drawing now, if the problem's there.
+    pub(super) fn offer_fix_again(&mut self, key: &str) {
+        let report = self.check_report();
+        let fix = report.open.iter().find(|issue| issue.key == key);
+        let fix = fix.and_then(|issue| issue.fix.as_ref());
+        self.design_check.offer_fix(key, fix);
     }
 
     /// Add the ghosted fix. Returns whether there was one.

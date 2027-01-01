@@ -130,7 +130,8 @@ footprint and one line in the BOM.
   just short of a pin, label or wire corner snaps onto it. The wires are
   tidied when you let go.
 - **R** rotates 90°, **F** flips, **L** toggles a filled outline, and the arrow
-  keys nudge. The toolbar's line width and colour restyle the selection (and
+  keys nudge by the grid (with ⌥, 1 mm), the wiring staying connected as in a
+  drag. The toolbar's line width and colour restyle the selection (and
   set the ink for new items).
 - **Group** joins the selected parts into one; **Explode** splits a group back
   into the parts it was made from, so grouping and ungrouping is reversible
@@ -315,7 +316,9 @@ asked for, already wired by name (its top to the pin's net, its bottom to
 ground, or for a pull-up to the rail the part's own supply pins are on),
 standing beside the pin clear of what's on the sheet. **Show** (or a click
 on the problem) puts it on the sheet as a ghost: **Return** adds it, **Esc**
-leaves it, and the fix's own link (**Add 100nF**) adds it straight away. A
+leaves it, and the fix's own link (**Add 100nF**) adds it straight away.
+Typing something else meanwhile (a title, say) leaves the ghost there, unless
+the problem's gone. A
 pin on a net with no name gets a label naming it for the part and pin
 (`U1_NRST`). Added parts are numbered by Annotate as usual. Facts saved with a library part
 reach copies placed before them.

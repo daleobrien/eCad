@@ -455,7 +455,8 @@ impl SheetView {
             "f" if !press.command => self.flip_selection(),
             "l" if !press.command => self.toggle_fill(),
             "left" | "right" | "up" | "down" if !press.command => {
-                if self.schematic.selection().is_empty() {
+                // A drag going on has hold of the wiring.
+                if self.schematic.selection().is_empty() || self.schematic.is_dragging() {
                     return;
                 }
                 let step = if press.modifiers().alt {
@@ -469,8 +470,7 @@ impl SheetView {
                     "up" => Pt::new(0.0, step),
                     _ => Pt::new(0.0, -step),
                 };
-                self.push_undo();
-                self.move_selection(d);
+                self.nudge_selection(d);
             }
             "=" if !press.command => self.zoom_by(1.2),
             "-" if !press.command => self.zoom_by(1.0 / 1.2),

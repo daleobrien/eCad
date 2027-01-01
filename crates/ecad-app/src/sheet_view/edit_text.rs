@@ -72,7 +72,8 @@ impl SheetView {
             return;
         }
         let buffer = edit.buffer.into_text();
-        self.edit(|this| {
+        let offered = self.design_check.offered_for();
+        let changed = self.edit(|this| {
             match edit.target {
                 EditTarget::Item { part, item } => this.commit_item_text(part, item, &buffer),
                 EditTarget::Field { part, field } => {
@@ -133,6 +134,10 @@ impl SheetView {
                 EditTarget::PinNet { part, item } => this.commit_pin_net(part, item, buffer.trim()),
             }
         });
+        // The change put away a fix that was shown.
+        if let Some(key) = offered.filter(|_| changed) {
+            self.offer_fix_again(&key);
+        }
         cx.notify();
     }
 

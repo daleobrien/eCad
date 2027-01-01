@@ -243,3 +243,9 @@ Entries up to 2026-12-19 are in
 - The finished code routes as it did: `quick` on `route`, `pathfinder` and `improve`, 80 of 81 lines comparable, no copper, status or way differs from the run before F2 (`evals/refactor-before`, `evals/f4`). The other, sizif128's `improve`, was killed by its time limit in both.
 - The plan is deleted. Left over, in the roadmap's Later: the library panel, which cards are open and the viewport still have fields all of `SheetView` can change.
 - Docs only. No saved field and no tests.
+
+### 2027-01-01 — Arrow keys bring the wires along, and typing leaves a fix shown
+
+- Nudging parts on the sheet left their wires behind. `SheetView::nudge_selection` (`follow.rs`) stretches the wiring as a drag does, but never snaps the part to a connection close by: it lands where it's put. Each press is one undo step, and an arrow during a drag does nothing.
+- Return in a title, or anything else typed, put away a Design Check fix shown as a ghost. `commit_edit` now shows it again from a new report (`offer_fix_again`), unless the problem has gone. Any other change still puts it away.
+- No saved field. Tests: 4 more in `input_tests.rs`.

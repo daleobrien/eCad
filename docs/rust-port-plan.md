@@ -270,3 +270,9 @@ Entries up to 2026-12-19 are in
 - Times weren't compared, as other jobs were running.
 - Left on a slant: mostly those whose next piece runs along a row of pads, into the one beside.
 - No saved field. Tests: `neaten/tests.rs`, and one in `improve/tests.rs` changed.
+
+### 2027-01-01 — Neater takes tracks straight out across a row of pads
+
+- In a row of pads, a track that goes on along the row can't go straight out that way: the next pad is there. `square_exits` can now take it out across the row, as a person would, which is longer by about 0.6 of how far it goes. Only Neater does it, out of the 1% of length it may spend (`bundle.longer`).
+- Measured by laying 30 `core` boards again in bundles (`exits-b2` against `exits-b3`): exits 0.352 → 0.310, neatness ratio 0.963, none less neat, for 0.4% more track and 2.8% more corners. Not yet picked blind.
+- No saved field. Tests: `neaten/tests.rs`.

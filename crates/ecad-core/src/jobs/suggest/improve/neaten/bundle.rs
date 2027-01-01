@@ -9,7 +9,9 @@
 //!    vias too, in the piece of board round it, then its tracks are tried along
 //!    lanes. It's kept if the board is neater by enough.
 //! 3. Lanes once more near what the second changed, and the moves of
-//!    [`super`] with them.
+//!    [`super`] with them. Then tracks still leaving their pads on a slant go
+//!    straight out across the row of pads instead, a little longer for it
+//!    ([`super::exits`]).
 //!
 //! What's kept has to make the board neater by more than the length and bends
 //! it adds are worth, a bend counting as `bundle.bend_mm` of track. In all the
@@ -188,6 +190,8 @@ impl Pass<'_> {
             let reach = tuning::current().neat.gap_reach;
             near.extend(changes.iter().map(|c| c.inset(reach)));
             neaten.run(Some(&near));
+            let squared = neaten.square_exits(&mut spare.left);
+            neaten.run(Some(&squared));
         }
         // The last board it says yes to is the one that's put on.
         let mut seen = None;

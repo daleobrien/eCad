@@ -70,7 +70,7 @@ pub(super) fn neatened(
     let mut neaten = Neaten::new(drawing, footprints, routes)?;
     let room = neaten.rooms();
     neaten.run(None);
-    let squared = neaten.square_exits();
+    let squared = neaten.square_exits(&mut 0.0);
     neaten.run(Some(&squared));
     let next = put_on(drawing, footprints, &neaten.moved, &room, ok)?;
     let neatness = |d: &Drawing| {

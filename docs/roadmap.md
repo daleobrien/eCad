@@ -280,7 +280,7 @@ Left over from the finished plans, each to be planned when wanted:
 - **Neat tracks:** an allowance, a little quality given up for the neater of two
   whole boards (N4's other half; each must be neatened before it's judged, and
   it may choose only what's handed over); a Neaten action on tracks drawn by
-  hand; better exits from pads; symmetry, and copying one part's routes to its
+  hand; symmetry, and copying one part's routes to its
   twin; prices in the engines' searches for running beside a neighbour.
 - **Breeding boards:** a new baseline (G5; see Left for later in
   [`evals.md`](evals.md)); Route first against Improve first on bigger boards,

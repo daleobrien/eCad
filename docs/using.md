@@ -1973,6 +1973,7 @@ the same control: a grey strip with the chosen option raised in white.
   **Lay when done** on it's kept, as a better one is). Shorten Tracks doesn't.
   Route, when it works on a copy, and Shorten Tracks do the same.
   With **Looks** set to **neater**, it goes on to lay routes again in bundles,
+  takes tracks straight out across a row of pads where they'd leave on a slant,
   and says how much more or less track that took. Stopped in that, it has the
   board from before it.
 - **When Route works on a copy.** Stopping after Route with nothing to take

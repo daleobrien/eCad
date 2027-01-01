@@ -170,7 +170,7 @@ fn a_track_that_leaves_its_pad_on_a_slant_is_laid_square_to_it() {
         laid.routes[0].vias.clear();
         let routes = vec![vec![id]];
         let mut neaten = Neaten::new(&drawing, &footprints, routes.clone()).unwrap();
-        assert_eq!(neaten.square_exits().len(), 1);
+        assert_eq!(neaten.square_exits(&mut 0.0).len(), 1);
         let room = neaten.rooms();
         let moved = &neaten.moved;
         let now = put_on(&drawing, &footprints, moved, &room, &mut |_| true).unwrap();
@@ -188,8 +188,56 @@ fn a_track_that_leaves_its_pad_on_a_slant_is_laid_square_to_it() {
         assert!(exits(&drawing) > 0.1 && exits(&now) < 1e-9);
         // Done once, there's nothing more to do.
         let mut neaten = Neaten::new(&now, &footprints, routes).unwrap();
-        assert!(neaten.square_exits().is_empty());
+        assert!(neaten.square_exits(&mut 0.0).is_empty());
     }
+}
+
+/// Going straight out the way it goes on, a track would go into the pad beside
+/// its own. With length to spend it goes across instead, and no further than it
+/// may.
+#[test]
+fn with_length_to_spend_a_track_goes_straight_out_across_a_row_of_pads() {
+    let (mut drawing, footprints) = routed("crossed");
+    let page = drawing.board_page_index().unwrap();
+    let pads = BoardCopper::new(&drawing, &footprints).pads;
+    let pad = pads[0].clone();
+    // The nearest pad of another net, and the way to it.
+    let next = pads[1..]
+        .iter()
+        .filter(|p| p.net != pad.net)
+        .min_by(|a, b| {
+            let far = |p: &&crate::board_copper::PadSite| p.center.distance(pad.center);
+            far(a).total_cmp(&far(b))
+        })
+        .unwrap();
+    let on = (next.center - pad.center).unit().unwrap();
+    assert!(on.x.abs() < 1e-6 || on.y.abs() < 1e-6, "they're in a row");
+    let across = Pt::new(-on.y, on.x);
+    let corner = pad.center + (on + across) * 2.5;
+    let points = vec![pad.center, corner, corner + on * 35.0];
+    let laid = drawing.pages[page].board.as_mut().unwrap();
+    laid.vias.clear();
+    laid.tracks.truncate(1);
+    laid.routes.truncate(1);
+    laid.outline = [(-60.0, -60.0), (60.0, -60.0), (60.0, 60.0), (-60.0, 60.0)]
+        .map(|(x, y)| pad.center + Pt::new(x, y))
+        .to_vec();
+    (laid.tracks[0].layer, laid.tracks[0].width) = (CopperLayer::Top, 0.2);
+    laid.tracks[0].points.clone_from(&points);
+    let id = laid.tracks[0].id;
+    laid.routes[0].tracks = vec![id];
+    laid.routes[0].vias.clear();
+
+    let mut neaten = Neaten::new(&drawing, &footprints, vec![vec![id]]).unwrap();
+    assert!(neaten.square_exits(&mut 0.0).is_empty());
+    let mut spare = 2.0;
+    assert_eq!(neaten.square_exits(&mut spare).len(), 1);
+    let made = &neaten.moved[&id];
+    let out = (made[1] - made[0]).unit().unwrap();
+    assert!(out.dot(across) > 1.0 - 1e-9 && !pad.contains(made[1]));
+    let longer = path_length(made) - path_length(&points);
+    assert!(longer > 0.0 && (2.0 - longer - spare).abs() < 1e-9);
+    assert_eq!(made.last(), points.last());
 }
 
 #[test]

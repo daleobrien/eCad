@@ -249,3 +249,8 @@ Entries up to 2026-12-19 are in
 - Nudging parts on the sheet left their wires behind. `SheetView::nudge_selection` (`follow.rs`) stretches the wiring as a drag does, but never snaps the part to a connection close by: it lands where it's put. Each press is one undo step, and an arrow during a drag does nothing.
 - Return in a title, or anything else typed, put away a Design Check fix shown as a ghost. `commit_edit` now shows it again from a new report (`offer_fix_again`), unless the problem has gone. Any other change still puts it away.
 - No saved field. Tests: 4 more in `input_tests.rs`.
+
+### 2027-01-01 — The layer button's test passes on Linux
+
+- `the_layer_button_takes_the_mouse` clicked where the button is on a Mac. Linux has a menu button before it, so the click missed, and the failed job held back the release and the website. The test now allows for that button.
+- Only the test changed. No saved field.

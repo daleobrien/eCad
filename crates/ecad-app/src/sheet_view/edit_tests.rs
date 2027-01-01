@@ -968,7 +968,7 @@ fn the_layer_button_switches_two_layers_and_lists_more(cx: &mut TestAppContext) 
 
 #[gpui::test]
 fn the_layer_button_takes_the_mouse(cx: &mut TestAppContext) {
-    use crate::settings::ui::TOOLBAR_HEIGHT;
+    use crate::settings::ui::{TOOLBAR_BUTTON_W, TOOLBAR_HEIGHT};
     let drawing = crossed();
     let page = drawing.board_page_index().unwrap();
     let (view, cx) = cx.add_window_view(|_, cx| {
@@ -977,7 +977,14 @@ fn the_layer_button_takes_the_mouse(cx: &mut TestAppContext) {
         view.in_pcb = true;
         view
     });
-    let at = gpui::point(px(110.0), px(TOOLBAR_HEIGHT / 2.0));
+    // Where there's a menu button (`menu_button.rs`), it and the gap after it
+    // come first.
+    let menu_button = if cfg!(target_os = "macos") {
+        0.0
+    } else {
+        TOOLBAR_BUTTON_W + 8.0
+    };
+    let at = gpui::point(px(110.0 + menu_button), px(TOOLBAR_HEIGHT / 2.0));
     let layer =
         |cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.routing.layer());
     cx.run_until_parked();

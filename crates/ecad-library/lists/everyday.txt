@@ -493,6 +493,31 @@ part Connectors/Audio Jack 3.5mm
   pin 2 RING passive
   pin 3 TIP passive
 
+part Connectors/JST SH/JST SH 2P
+  description JST SH, 2 pins 1 mm apart, the plug going in from the side
+  maker JST
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eSH.pdf
+  checked SM02B-SRSS-TB, its pads against KiCad's footprint
+  prefix J
+  value JST SH 2P
+  like Connectors/Pin Header 2.54mm/1x02
+  in JST SH 2P side as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+
+part Connectors/JST SH/JST SH 3P
+  description JST SH, 3 pins 1 mm apart, the plug going in from the side
+  maker JST
+  datasheet https://www.jst-mfg.com/product/pdf/eng/eSH.pdf
+  checked SM03B-SRSS-TB, its pads against KiCad's footprint
+  prefix J
+  value JST SH 3P
+  like Connectors/Pin Header 2.54mm/1x03
+  in JST SH 3P side as -
+  pin 1 ~ passive
+  pin 2 ~ passive
+  pin 3 ~ passive
+
 part Connectors/JST SH/Qwiic
   description I²C socket for Qwiic and STEMMA QT cables (JST SH, 4 pins), 3.3 V
   maker JST

@@ -39,7 +39,7 @@ on the 10 mm grid:
 | Diodes/LED | red, green, yellow, blue and white in 0603, 3 mm and 5 mm; RGB 5 mm; WS2812B |
 | Transistors, FET | 2N3904, 2N3906, BC547, BC557, SS8050, BC817, BC846AB, BC807AB, BC856; 2N7002, BSS138, AO3400A, AO3401A, IRLZ44N, M15N60 |
 | Switches | push buttons, key switch (MX, in a hot-swap socket), thumbstick, toggle SPST, slide SPDT, rotary encoder, 5 V relay, 5 V 16 A relay for mains |
-| Connectors | 2.54 mm headers, 1x01 to 1x20, 2x02 to 2x10 and 2x20, sockets for them, Cortex SWD 2x05, JST PH, JST XH 2 to 6 pins, JST SH (Qwiic, STEMMA QT), screw terminals, one for mains, barrel jack, 3.5 mm audio, microSD, RJ45 |
+| Connectors | 2.54 mm headers, 1x01 to 1x20, 2x02 to 2x10 and 2x20, sockets for them, Cortex SWD 2x05, JST PH, JST XH 2 to 6 pins, JST SH 2 and 3 pins, and 4 for Qwiic and STEMMA QT, screw terminals, one for mains, barrel jack, 3.5 mm audio, microSD, RJ45 |
 | Connectors/USB | USB-C with USB 2.0, USB-C for power only, micro-USB |
 | ICs/Timers, Op Amps, Comparators | NE555, LM358, MCP6002, TL072H, NE5532, LM393 |
 | ICs/Logic, IO Expanders, Memory | 74HC595, 74HC165, 74AHCT125, 74HC4051, TXS0108E, PCF8574, MCP23017, 24LC256 |

@@ -385,3 +385,9 @@ Entries up to 2026-12-19 are in
 - Our own writer, `step` in core (`step::board`): AP214, no new dependency. Curves are true arcs and cylinders. Holes that meet each other or the board's edge are joined as polygons (`step::cut`), so curves there are short straight sides, and a note says so. A cut-out that splits the board gives a solid for each piece.
 - Read by OpenCASCADE 7.9, KiCad 10's own copy, for the 36 example boards: each has the volume its edge Gerber and drill files give, less the vias, to 0.001 %. So does a board made awkward on purpose, in two pieces with overlapping holes. That caught a misspelt entity, which the reader drops without a word, so a test now holds the names. Its own validity check passes them all, but it mends what it reads and passed a file broken on purpose, so that says little. Fusion, FreeCAD and SolidWorks aren't on this machine and weren't tried.
 - No saved field. Tests: `step/tests.rs`, `ecad-api/tests/api.rs`.
+
+### 2027-01-02 — JST SH with 2 and 3 pins
+
+- `Connectors/JST SH/JST SH 2P` and `3P`, with the footprints `JST SH 2P side` and `JST SH 3P side` (SM02B-SRSS-TB and SM03B-SRSS-TB): surface mount, 1 mm apart, the plug going in from the side. Made from the lists, the same as Qwiic's 4P with fewer pins.
+- The pads' sizes and places were compared with KiCad's footprints for the same two connectors, not with JST's drawing again.
+- No saved field. The library's own tests cover them.

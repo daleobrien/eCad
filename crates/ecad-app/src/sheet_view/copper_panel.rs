@@ -23,11 +23,7 @@ const CORNERS_SHOWN: usize = 5;
 impl SheetView {
     /// The via or track selected on its own, if one is.
     fn lone_copper(&self, board: &Board) -> Option<Uuid> {
-        let mut ids = self.pcb.selection.iter();
-        let id = *ids.next()?;
-        if ids.next().is_some() {
-            return None;
-        }
+        let id = self.pcb.lone_selected()?;
         let known =
             board.vias.iter().any(|v| v.id == id) || board.tracks.iter().any(|t| t.id == id);
         known.then_some(id)
@@ -135,7 +131,7 @@ impl SheetView {
             let y = self.copper_box(board, track.id, CopperField::CornerY(n), cx);
             rows = rows.child(pair_row_after((n + 1).to_string(), CORNER_W, x, ",", y));
         }
-        let handle = &self.pcb.corners_scroll;
+        let handle = &self.pcb.corners_scroll();
         let list = div()
             .id("corners-scroll")
             .max_h(px(CORNERS_H))

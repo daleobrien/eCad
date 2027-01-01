@@ -176,7 +176,7 @@ impl SheetView {
         };
         let changed = Arc::make_mut(&mut self.drawing).change_info(group, change);
         if changed {
-            self.file.dirty = true;
+            self.file.mark_dirty();
         }
         changed
     }

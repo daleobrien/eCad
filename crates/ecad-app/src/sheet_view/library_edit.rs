@@ -189,18 +189,19 @@ impl SheetView {
             self.end_library_edit(cx);
         }
         // Your drawing is saved as it is, before it's put aside.
-        if self.file.path.is_some() && self.file.dirty {
+        if self.file.path().is_some() && self.file.is_dirty() {
             self.autosave();
         }
         self.drawing = self.drawing_to_save();
         let view = self.capture_view();
+        let (path, dirty) = self.file.put_aside();
         let edit = LibraryEdit {
             kind,
             title: title.clone(),
             drawing: std::mem::replace(&mut self.drawing, Arc::new(drawing)),
-            path: self.file.path.take(),
+            path,
             display_name: std::mem::replace(&mut self.display_name, format!("Editing {title}")),
-            dirty: std::mem::take(&mut self.file.dirty),
+            dirty,
             history: std::mem::take(&mut self.history),
             view,
         };
@@ -269,9 +270,8 @@ impl SheetView {
         };
         let edit = *edit;
         self.drawing = edit.drawing;
-        self.file.path = edit.path;
+        self.file.put_back(edit.path, edit.dirty);
         self.display_name = edit.display_name;
-        self.file.dirty = edit.dirty;
         self.history = edit.history;
         self.clear_for_drawing();
         self.apply_view_state(&edit.view);
@@ -282,7 +282,7 @@ impl SheetView {
 
     /// Close, asking first if there are changes not saved.
     pub(crate) fn close_library_edit(&mut self, cx: &mut Context<Self>) {
-        if self.file.dirty {
+        if self.file.is_dirty() {
             self.edit_close_confirm = true;
             cx.notify();
         } else {
@@ -339,16 +339,8 @@ impl SheetView {
                     // Not over changes made to it outside meanwhile: those
                     // are asked about when the edit closes.
                     edit.dirty = true;
-                    let own = edit.path.as_ref();
-                    let safe = own.filter(|p| !ecad_core::file_mark::changed(p, self.file.mark));
-                    let saved = safe.and_then(|path| {
-                        let drawing = edit.drawing.as_ref();
-                        ecad_core::document::save_drawing_as(drawing, path, self.file.as_text).ok()
-                    });
-                    if saved.is_some() {
-                        self.file.mark = saved;
-                        edit.dirty = false;
-                    }
+                    let own = edit.path.as_deref();
+                    edit.dirty = !self.file.save_put_aside(&edit.drawing, own);
                 }
             }
             EditKind::Footprint { file, original, at } => {
@@ -372,7 +364,7 @@ impl SheetView {
                 *original = saved;
             }
         }
-        self.file.dirty = false;
+        self.file.mark_clean();
         self.library.entries = None;
         cx.notify();
     }
@@ -381,7 +373,11 @@ impl SheetView {
     /// Save and Close (or, closing with changes, Discard and Keep Editing).
     pub(crate) fn library_edit_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let edit = self.library_edit.as_ref()?;
-        let state = if self.file.dirty { " (changed)" } else { "" };
+        let state = if self.file.is_dirty() {
+            " (changed)"
+        } else {
+            ""
+        };
         let mut bar = div()
             .absolute()
             .bottom(px(0.0))
@@ -424,7 +420,7 @@ impl SheetView {
                 ));
         } else {
             // Save shows only once there is something to save.
-            if self.file.dirty {
+            if self.file.is_dirty() {
                 bar = bar.child(action_button(cx, "edit-save", "Save", true, |this, cx| {
                     this.save_library_edit(cx)
                 }));
@@ -499,7 +495,7 @@ mod tests {
         view.update(cx, |view, cx| {
             view.load_path(&file, cx);
             assert_eq!(view.display_name, "Editing part Holder");
-            assert_eq!(view.file.path, None);
+            assert_eq!(view.file.path(), None);
 
             let id = view.edited_part().expect("the part is on the sheet");
             view.push_undo();
@@ -507,7 +503,7 @@ mod tests {
             let part = parts.iter_mut().find(|part| part.id == id).unwrap();
             part.info.as_mut().unwrap().value = "changed".into();
             view.save_library_edit(cx);
-            assert!(!view.file.dirty);
+            assert!(!view.file.is_dirty());
             let saved = load_part(&file).unwrap();
             assert_eq!(saved.info.unwrap().value, "changed");
 

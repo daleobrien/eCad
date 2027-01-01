@@ -61,7 +61,7 @@ fn view(drawing: Drawing, cx: &mut TestAppContext) -> Entity<SheetView> {
     let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
     view.update(cx, |view, _| {
         view.page_index = page;
-        view.routing.push_aside = false;
+        view.routing.test_push_aside(false);
         view.viewport.zoom = 10.0;
         view.ensure_board_footprints();
     });
@@ -150,8 +150,8 @@ fn pick(
     view.update(cx, |view, _| {
         let board = view.board_ref().unwrap();
         let ids = picked.iter().map(|&i| board.placements[i].id);
-        view.pcb.selection = ids.chain(more.iter().copied()).collect();
-        view.pcb.selection.clone()
+        view.pcb.select(ids.chain(more.iter().copied()).collect());
+        view.pcb.selection().clone()
     })
 }
 
@@ -205,19 +205,19 @@ fn a_view_comes_back_on_its_layer_with_the_others_in_grey(cx: &mut TestAppContex
     let (drawing, _) = locked_and_draft();
     let view = view(drawing, cx);
     view.update(cx, |view, _cx| {
-        view.pcb.layers.mode = LayerMode::Grey;
+        view.pcb.show_others(LayerMode::Grey);
         for layer in [
             BoardLayer::Copper(CopperLayer::Bottom),
             BoardLayer::Back(FootprintLayer::Silk),
         ] {
             view.set_active_layer(layer);
             let saved = view.capture_view();
-            view.pcb.layers.mode = LayerMode::Show;
+            view.pcb.show_others(LayerMode::Show);
             view.set_active_layer(BoardLayer::Front(FootprintLayer::Fab));
             view.set_active_layer(BoardLayer::Copper(CopperLayer::Top));
             view.apply_view_state(&saved);
             assert_eq!(view.active_layer(), layer);
-            assert_eq!(view.pcb.layers.mode, LayerMode::Grey);
+            assert_eq!(view.pcb.layers().mode, LayerMode::Grey);
         }
     });
 }
@@ -315,8 +315,8 @@ fn a_drag_takes_its_step_at_the_first_real_move(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         let sheet = on_sheet(view, G2);
         view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
-        assert!(matches!(view.pcb.drag, BoardDrag::Move { .. }));
-        assert_eq!(view.pcb.selection, ids);
+        assert!(matches!(view.pcb.drag(), BoardDrag::Move { .. }));
+        assert_eq!(*view.pcb.selection(), ids);
     });
     // Less than the grid: nothing moves yet.
     drag_to(&view, cx, G2 + Pt::new(0.1, 0.1));
@@ -388,7 +388,7 @@ fn a_click_on_the_handle_changes_nothing(cx: &mut TestAppContext) {
     turn_by_handle(&view, cx, 0.0);
     assert_eq!(steps(&view, cx), 0);
     assert_eq!(drawing_of(&view, cx), before);
-    view.update(cx, |view, _| assert_eq!(view.pcb.selection, ids));
+    view.update(cx, |view, _| assert_eq!(*view.pcb.selection(), ids));
 }
 
 #[gpui::test]
@@ -648,7 +648,7 @@ fn deleting_takes_tracks_vias_and_drafts_but_not_parts(cx: &mut TestAppContext) 
     let only = pick(&view, cx, &[R2], &[]);
     view.update(cx, |view, cx| view.delete_board_selection(cx));
     assert_eq!(steps(&view, cx), 0);
-    view.update(cx, |view, _| assert_eq!(view.pcb.selection, only));
+    view.update(cx, |view, _| assert_eq!(*view.pcb.selection(), only));
     assert_eq!(drawing_of(&view, cx), before);
 
     pick(&view, cx, &[R2], &[draft, via_id, track]);
@@ -661,7 +661,7 @@ fn deleting_takes_tracks_vias_and_drafts_but_not_parts(cx: &mut TestAppContext) 
     board.drafts.clear();
     assert_eq!(drawing_of(&view, cx), wanted);
     view.update(cx, |view, _| {
-        assert!(view.pcb.selection.is_empty());
+        assert!(view.pcb.selection().is_empty());
         view.undo();
     });
     assert_eq!(drawing_of(&view, cx), before);
@@ -673,7 +673,7 @@ fn click(view: &Entity<SheetView>, cx: &mut TestAppContext, bp: Pt) -> HashSet<U
         let sheet = on_sheet(view, bp);
         view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
         view.board_mouse_up(cx);
-        view.pcb.selection.clone()
+        view.pcb.selection().clone()
     })
 }
 
@@ -724,9 +724,9 @@ fn a_second_click_picks_the_via_in_a_pad(cx: &mut TestAppContext) {
     drag_to(&view, cx, G2 + Pt::new(1.0, 0.0));
     view.update(cx, |view, cx| {
         view.board_mouse_up(cx);
-        assert_eq!(view.pcb.selection, HashSet::from([r2]));
+        assert_eq!(*view.pcb.selection(), HashSet::from([r2]));
         view.undo();
-        view.pcb.selection = HashSet::from([r2]);
+        view.pcb.select(HashSet::from([r2]));
     });
     assert_eq!(click(&view, cx, G2), HashSet::from([via]));
     view.update(cx, |view, cx| view.delete_board_selection(cx));
@@ -770,7 +770,7 @@ fn clicking_again_goes_through_everything_there(cx: &mut TestAppContext) {
     });
     let picked = |cx: &mut TestAppContext| {
         click(&view, cx, here);
-        view.update(cx, |view, _| view.board_picked())
+        view.update(cx, |view, _| view.pcb.picked())
     };
     for _ in 0..2 {
         for (i, &pick) in through.iter().enumerate() {
@@ -787,7 +787,7 @@ fn clicking_again_goes_through_everything_there(cx: &mut TestAppContext) {
     let aside = here + Pt::new(0.5, 0.0);
     click(&view, cx, aside);
     view.update(cx, |view, _| {
-        assert_eq!(view.board_picked(), Some(through[0]))
+        assert_eq!(view.pcb.picked(), Some(through[0]))
     });
     assert_eq!(&drawing_of(&view, cx), &before);
 }
@@ -805,7 +805,7 @@ fn a_part_clicked_through_to_is_dragged(cx: &mut TestAppContext) {
     let view = view(before, cx);
     let here = at + Pt::new(0.2, 0.0);
     click(&view, cx, here);
-    view.update(cx, |view, _| view.pcb.selection = HashSet::from([r1]));
+    view.update(cx, |view, _| view.pcb.select(HashSet::from([r1])));
     view.update(cx, |view, cx| {
         let sheet = on_sheet(view, here);
         view.board_mouse_down(sheet, &MouseDownEvent::default(), cx);
@@ -813,7 +813,7 @@ fn a_part_clicked_through_to_is_dragged(cx: &mut TestAppContext) {
     drag_to(&view, cx, here + Pt::new(2.0, 0.0));
     view.update(cx, |view, cx| {
         view.board_mouse_up(cx);
-        assert_eq!(view.pcb.selection, HashSet::from([r1]));
+        assert_eq!(*view.pcb.selection(), HashSet::from([r1]));
         let board = view.board_ref().unwrap();
         assert!(board.placements[R1].offset.x > at.x);
         assert_eq!(board.tracks, tracks);
@@ -837,10 +837,10 @@ fn clicking_again_picks_the_part_on_the_other_side(cx: &mut TestAppContext) {
     let view = view(before.clone(), cx);
     let at = board_of(&before).placements[R1].offset;
     drag_to(&view, cx, at);
-    view.update(cx, |view, _| assert_eq!(view.pcb.hover, Some(top)));
+    view.update(cx, |view, _| assert_eq!(view.pcb.hover(), Some(top)));
     assert_eq!(click(&view, cx, at), HashSet::from([top]));
     // The next click's is outlined.
-    view.update(cx, |view, _| assert_eq!(view.pcb.hover, Some(bottom)));
+    view.update(cx, |view, _| assert_eq!(view.pcb.hover(), Some(bottom)));
     assert_eq!(click(&view, cx, at), HashSet::from([bottom]));
     // Dragged, it's the one selected that moves, though it's underneath.
     view.update(cx, |view, cx| {
@@ -850,12 +850,12 @@ fn clicking_again_picks_the_part_on_the_other_side(cx: &mut TestAppContext) {
     drag_to(&view, cx, at + Pt::new(2.0, 0.0));
     view.update(cx, |view, cx| {
         view.board_mouse_up(cx);
-        assert_eq!(view.pcb.selection, HashSet::from([bottom]));
+        assert_eq!(*view.pcb.selection(), HashSet::from([bottom]));
         let placements = &view.board_ref().unwrap().placements;
         assert_eq!(placements[R1].offset, at);
         assert!(placements[R2].offset.x > at.x);
         view.undo();
-        view.pcb.selection = HashSet::from([bottom]);
+        view.pcb.select(HashSet::from([bottom]));
     });
     assert_eq!(click(&view, cx, at), HashSet::from([top]));
     // A click elsewhere on the one selected keeps it.
@@ -865,14 +865,14 @@ fn clicking_again_picks_the_part_on_the_other_side(cx: &mut TestAppContext) {
     assert_eq!(click(&view, cx, at), HashSet::from([bottom]));
     // Shift adds the one on top to the one underneath.
     view.update(cx, |view, cx| {
-        view.pcb.selection = HashSet::from([bottom]);
+        view.pcb.select(HashSet::from([bottom]));
         let shift = MouseDownEvent {
             modifiers: gpui::Modifiers::shift(),
             ..Default::default()
         };
         view.board_mouse_down(on_sheet(view, at), &shift, cx);
         view.board_mouse_up(cx);
-        assert_eq!(view.pcb.selection, HashSet::from([top, bottom]));
+        assert_eq!(*view.pcb.selection(), HashSet::from([top, bottom]));
     });
 }
 
@@ -889,11 +889,11 @@ fn the_side_that_stands_out_is_picked_first(cx: &mut TestAppContext) {
         view.set_active_layer(BoardLayer::Copper(CopperLayer::Bottom));
         assert_eq!(order(view), [bottom, top]);
         for mode in [LayerMode::Dim, LayerMode::Grey, LayerMode::Hide] {
-            view.pcb.layers.mode = mode;
+            view.pcb.show_others(mode);
             assert_eq!(order(view), [bottom, top]);
         }
-        view.pcb.layers.mode = LayerMode::Show;
-        view.pcb.from_below = true;
+        view.pcb.show_others(LayerMode::Show);
+        view.pcb.turn_over();
         assert_eq!(order(view), [bottom, top]);
         view.set_active_layer(BoardLayer::Copper(CopperLayer::Top));
         assert_eq!(order(view), [top, bottom]);
@@ -917,7 +917,7 @@ fn turning_the_board_over_works_on_the_face_looked_at(cx: &mut TestAppContext) {
         view.set_active_layer(BoardLayer::Front(FootprintLayer::Fab));
         view.toggle_view_from_below();
         assert_eq!(view.active_layer(), BoardLayer::Back(FootprintLayer::Fab));
-        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert_eq!(view.routing.layer(), CopperLayer::Bottom);
         view.toggle_view_from_below();
         // A route going stays on its layer.
         begin(view, &gnd_way()[..2]);
@@ -942,9 +942,9 @@ fn the_layer_button_switches_two_layers_and_lists_more(cx: &mut TestAppContext) 
     view.update(cx, |view, cx| {
         view.press_layer_button(cx);
         // Nothing till it's let go, as it may be held.
-        assert_eq!(view.routing.layer, CopperLayer::Top);
+        assert_eq!(view.routing.layer(), CopperLayer::Top);
         view.release_layer_button(cx);
-        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert_eq!(view.routing.layer(), CopperLayer::Bottom);
         assert_eq!(view.toolbar_popup, None);
         view.press_layer_button(cx);
     });
@@ -955,17 +955,17 @@ fn the_layer_button_switches_two_layers_and_lists_more(cx: &mut TestAppContext) 
         // Letting go leaves the menu up, and the layer as it was.
         view.release_layer_button(cx);
         assert_eq!(view.toolbar_popup, menu);
-        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert_eq!(view.routing.layer(), CopperLayer::Bottom);
         view.choose_layer(CopperLayer::Top, cx);
         assert_eq!(view.toolbar_popup, None);
-        assert_eq!(view.routing.layer, CopperLayer::Top);
+        assert_eq!(view.routing.layer(), CopperLayer::Top);
         view.set_layer_count(4, cx);
         view.press_layer_button(cx);
         view.release_layer_button(cx);
         assert_eq!(view.toolbar_popup, menu);
-        assert_eq!(view.routing.layer, CopperLayer::Top);
+        assert_eq!(view.routing.layer(), CopperLayer::Top);
         view.choose_layer(CopperLayer::Inner(2), cx);
-        assert_eq!(view.routing.layer, CopperLayer::Inner(2));
+        assert_eq!(view.routing.layer(), CopperLayer::Inner(2));
     });
 }
 
@@ -981,7 +981,8 @@ fn the_layer_button_takes_the_mouse(cx: &mut TestAppContext) {
         view
     });
     let at = gpui::point(px(110.0), px(TOOLBAR_HEIGHT / 2.0));
-    let layer = |cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.routing.layer);
+    let layer =
+        |cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.routing.layer());
     cx.run_until_parked();
     assert_eq!(layer(cx), CopperLayer::Top);
     cx.simulate_click(at, Modifiers::default());
@@ -1009,7 +1010,7 @@ fn a_layer_picked_while_routing_is_reached_by_one_via(cx: &mut TestAppContext) {
         };
         // With no route going it's only a choice.
         pick(view, CopperLayer::Bottom, cx);
-        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert_eq!(view.routing.layer(), CopperLayer::Bottom);
         assert!(board_of(&view.drawing).vias.is_empty());
         begin(view, &[G1, at]);
         // The layer it's on already.
@@ -1033,7 +1034,7 @@ fn a_layer_picked_while_routing_is_reached_by_one_via(cx: &mut TestAppContext) {
 
 fn begin(view: &mut SheetView, points: &[Pt]) {
     view.take_up(Tool::Route(Stroke::default()));
-    view.routing.layer = CopperLayer::Top;
+    view.routing.route_on(CopperLayer::Top);
     view.begin_route(points[0]);
     view.tool.route_mut().unwrap().points = points.to_vec();
 }
@@ -1054,7 +1055,7 @@ fn a_route_drawn_is_a_track_with_its_record(cx: &mut TestAppContext) {
         // A corner on top of the last says nothing.
         points.insert(1, G1 + Pt::new(0.0005, 0.0));
         begin(view, &points);
-        let session = view.routing.session.as_ref().unwrap();
+        let session = view.routing.session().unwrap();
         let made = (session.track, session.width);
         view.finish_route(cx);
         assert!(view.tool.route_points().is_empty() && view.tool.route_cursor().is_none());
@@ -1122,7 +1123,7 @@ fn a_route_with_no_session_is_a_plain_track_and_joins(cx: &mut TestAppContext) {
     let view = view(before.clone(), cx);
     view.update(cx, |view, cx| {
         begin(view, &[g1, a, Pt::new(10.0, 8.0)]);
-        view.routing.session = None;
+        view.routing.begin_session(None);
         view.finish_route(cx);
     });
     let after = drawing_of(&view, cx);
@@ -1155,10 +1156,10 @@ fn a_route_that_pushed_copper_aside_moves_it_as_one_step(cx: &mut TestAppContext
     board_in(&mut before).tracks.push(stub);
     let view = view(before.clone(), cx);
     let (track, points) = view.update(cx, |view, cx| {
-        view.routing.push_aside = true;
+        view.routing.test_push_aside(true);
         begin(view, &[G1, Pt::new(5.0, 7.0)]);
         assert!(view.try_shove(Pt::new(9.0, 7.8)));
-        let session = view.routing.session.as_ref().unwrap();
+        let session = view.routing.session().unwrap();
         assert_eq!(session.pushed.len(), 1);
         let made = (session.track, view.tool.route_points().to_vec());
         view.finish_route(cx);
@@ -1187,9 +1188,9 @@ fn a_via_finishes_the_route_and_starts_the_next_layer(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         begin(view, &[G1, at]);
         view.add_via(cx);
-        assert_eq!(view.routing.layer, CopperLayer::Bottom);
+        assert_eq!(view.routing.layer(), CopperLayer::Bottom);
         assert_eq!(view.tool.route_points(), [at]);
-        assert!(view.routing.session.is_some());
+        assert!(view.routing.session().is_some());
         went = Some((*view.drawing).clone());
     });
     let after = went.unwrap();
@@ -1288,17 +1289,17 @@ fn an_edit_that_changes_nothing_leaves_redo_and_the_saved_mark(cx: &mut TestAppC
                     .is_some_and(|board| !std::mem::replace(&mut board.teardrops, true))
             })
         };
-        assert!(turn(view) && view.file.dirty);
+        assert!(turn(view) && view.file.is_dirty());
         view.undo();
         assert_eq!(*view.drawing, before);
-        view.file.dirty = false;
+        view.file.mark_clean();
         // Changed, but said not to be: put back as it was.
         assert!(!view.edit(|this| {
             this.board_mut().unwrap().teardrops = true;
             false
         }));
         assert_eq!(*view.drawing, before);
-        assert!(!view.file.dirty);
+        assert!(!view.file.is_dirty());
         view.redo();
         assert!(view.board_ref().unwrap().teardrops);
     });
@@ -1335,7 +1336,7 @@ fn deleting_all_copper_is_one_step(cx: &mut TestAppContext) {
         view.delete_all_copper(cx);
         let board = view.board_ref().unwrap();
         assert!(board.tracks.is_empty() && board.vias.is_empty());
-        assert!(view.file.dirty && view.routing.lay_note.is_some());
+        assert!(view.file.is_dirty() && view.routing.note().is_some());
     });
     assert_eq!(steps(&view, cx), 1);
     view.update(cx, |view, _| view.undo());
@@ -1436,7 +1437,7 @@ fn a_new_pour_is_picked_and_its_suggestion_goes_with_its_fill(cx: &mut TestAppCo
     let id = view.update(cx, |view, cx| {
         view.add_pour(cx);
         let id = view.board_ref().unwrap().zones[0].id;
-        assert_eq!(view.pcb.picked_pour, Some(id));
+        assert_eq!(view.pcb.picked_pour(), Some(id));
         assert!(view.activity == crate::activity::Activity::Pours && view.show_left);
         id
     });
@@ -1456,20 +1457,20 @@ fn a_new_pour_is_picked_and_its_suggestion_goes_with_its_fill(cx: &mut TestAppCo
             .flat_map(|x| steps(board.y, board.h).map(move |y| Pt { x, y }))
             .find(|&at| fills[0].contains(at))
             .expect("some copper");
-        view.pcb.picked_pour = None;
+        view.pcb.unpick_areas();
         view.open_activity(crate::activity::Activity::Layers);
-        view.pcb.drag = BoardDrag::Band {
+        view.pcb.begin_drag(BoardDrag::Band {
             origin: at,
             current: at,
-        };
+        });
         view.board_mouse_up(cx);
-        assert_eq!(view.pcb.picked_pour, Some(id));
+        assert_eq!(view.pcb.picked_pour(), Some(id));
         assert!(view.activity == crate::activity::Activity::Pours);
     });
     view.update(cx, |view, cx| {
         assert!(view.stitch_shown().is_none(), "from the last fill");
         view.remove_pour(id, cx);
-        assert_eq!(view.pcb.picked_pour, None);
+        assert_eq!(view.pcb.picked_pour(), None);
     });
 }
 
@@ -1488,13 +1489,8 @@ fn swap_all_is_one_step(cx: &mut TestAppContext) {
     assert_eq!(steps(&view, cx), 1);
     view.update(cx, |view, _| {
         assert_eq!(view.routability().crossings, 0);
-        assert!(view
-            .routing
-            .lay_note
-            .as_deref()
-            .unwrap()
-            .starts_with("Made "));
-        assert!(view.file.dirty && !view.drawing.swapped.is_empty());
+        assert!(view.routing.note().unwrap().starts_with("Made "));
+        assert!(view.file.is_dirty() && !view.drawing.swapped.is_empty());
         view.undo();
         assert!(*view.drawing == *before);
     });
@@ -1577,18 +1573,13 @@ fn routes_are_laid_again_to_match_the_options_as_one_undo(cx: &mut TestAppContex
         assert!(counts(view).1 > 0);
         assert!(view.rematch_button(cx).is_some());
         view.start_improve(cx);
-        assert!(view.routing.improving.is_some());
+        assert!(view.routing.improving().is_some());
         assert!(view.rematch_button(cx).is_some(), "still there, dimmed");
-        view.dismiss_improve();
+        view.routing.dismiss_improve();
     });
     run(cx);
     let any = view.update(cx, |view, cx| {
-        assert!(view
-            .routing
-            .lay_note
-            .as_deref()
-            .unwrap()
-            .starts_with("Re-routed "));
+        assert!(view.routing.note().unwrap().starts_with("Re-routed "));
         assert_eq!(counts(view), (0, 0), "offered once");
         view.choose_board_style(Style::Diagonal, cx);
         assert!(counts(view).0 > 0);
@@ -1657,14 +1648,14 @@ fn swap_all_shows_its_list_and_a_tab_change_drops_the_nudge(cx: &mut TestAppCont
     let view = view(crossed(), cx);
     view.update(cx, |view, cx| {
         assert_eq!(view.connections_tab, Tab::Open);
-        view.pcb.nudge_shown = Some(Uuid::new_v4());
+        view.pcb.toggle_nudge(Uuid::new_v4());
         view.show_connections_tab(Tab::Open, cx);
-        assert!(view.pcb.nudge_shown.is_some(), "the same tab");
+        assert!(view.pcb.nudge_shown().is_some(), "the same tab");
         view.start_swap_all(cx);
         assert_eq!(view.connections_tab, Tab::Swaps);
         assert_eq!(view.swaps_count(cx), "…");
-        assert!(view.pcb.nudge_shown.is_none());
-        view.stop_routing();
+        assert!(view.pcb.nudge_shown().is_none());
+        view.routing.stop();
     });
 }
 
@@ -1724,8 +1715,8 @@ fn the_history_activity_has_a_card_without_the_menu(cx: &mut TestAppContext) {
 fn an_import_leaves_nothing_of_the_drawing_before_it(cx: &mut TestAppContext) {
     let view = view(crossed(), cx);
     view.update(cx, |view, cx| {
-        view.file.as_text = true;
-        view.file.changed = true;
+        view.file.save_as_text(true);
+        view.file.pretend_changed();
         view.tool = Tool::Via { cursor: None };
         view.push_undo();
         view.undo();
@@ -1733,7 +1724,7 @@ fn an_import_leaves_nothing_of_the_drawing_before_it(cx: &mut TestAppContext) {
         assert!(!view.branches.0.is_empty());
         view.show_unsaved(crossed(), "imported".into(), cx);
         assert!(view.branches.0.is_empty());
-        assert!(!view.file.as_text && !view.file.changed && view.file.dirty);
+        assert!(!view.file.as_text() && !view.file.changed_outside() && view.file.is_dirty());
         assert!(view.history.undo.is_empty() && matches!(view.tool, Tool::Select));
         assert_eq!(view.display_name, "imported");
     });

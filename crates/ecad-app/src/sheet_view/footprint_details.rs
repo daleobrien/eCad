@@ -20,7 +20,7 @@ impl SheetView {
         let mut selected = board
             .placements
             .iter()
-            .filter(|p| self.pcb.selection.contains(&p.id));
+            .filter(|p| self.pcb.selection().contains(&p.id));
         let placement = selected.next()?;
         if selected.next().is_some() {
             return None;
@@ -125,7 +125,7 @@ impl SheetView {
         board
             .placements
             .iter()
-            .any(|p| self.pcb.selection.contains(&p.id))
+            .any(|p| self.pcb.selection().contains(&p.id))
             .then(|| {
                 let now = self.routability();
                 let folded = format!("{} to route", now.unrouted);

@@ -139,7 +139,7 @@ impl SheetView {
                 board
                     .placements
                     .iter()
-                    .filter(|p| self.pcb.selection.contains(&p.id))
+                    .filter(|p| self.pcb.selection().contains(&p.id))
                     .map(|p| p.part)
                     .collect()
             })
@@ -339,21 +339,21 @@ impl SheetView {
         };
         BoardScene {
             labels,
-            selection: self.pcb.selection.clone(),
+            selection: self.pcb.selection().clone(),
             linked,
             unfitted,
-            hover: self.pcb.hover,
+            hover: self.pcb.hover(),
             track_edit,
             turn: self.turn_handle(),
-            outline_selected: self.pcb.outline_selected,
-            outline_hover: self.pcb.outline_hover,
-            from_below: self.pcb.from_below,
+            outline_selected: self.pcb.outline_selected(),
+            outline_hover: self.pcb.outline_hover(),
+            from_below: self.pcb.seen_from_below(),
             look: self.copper_look(),
-            bundle_ratsnest: self.routing.bundle_ratsnest,
-            show_congestion: self.routing.show_congestion,
+            bundle_ratsnest: self.routing.bundles_ratsnest(),
+            show_congestion: self.routing.shows_congestion(),
             layers: self.shown_layers(),
             lit: lit.unwrap_or_default(),
-            picked_pad: self.pcb.pad,
+            picked_pad: self.pcb.pad(),
             draft_preview: self.draft_preview(),
             draft_layer: self.draft.layer,
             text_preview: self.board_text_preview(),
@@ -372,7 +372,7 @@ impl SheetView {
             sketch_brush: self.brush_shown(),
             pour_outline: self.pour_outline_shown(),
             pour_cursor: self.tool.outline().and_then(|line| line.cursor),
-            picked_keepout: self.pcb.picked_keepout,
+            picked_keepout: self.pcb.picked_keepout(),
             stitching: self.stitch_shown().or_else(|| self.via_shown()),
         }
     }
@@ -387,7 +387,7 @@ impl SheetView {
         };
         RouteScene {
             points,
-            layer: self.routing.layer,
+            layer: self.routing.layer(),
             width: self.route_session_width(),
             cursor,
             blocked,

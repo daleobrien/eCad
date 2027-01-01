@@ -110,12 +110,12 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) {
         let Some(done) = done else {
-            self.routing.lay_note = Some(already.into());
+            self.routing.say(already.into());
             cx.notify();
             return;
         };
         if done.tuned.is_empty() {
-            self.routing.lay_note = Some(format!(
+            self.routing.say(format!(
                 "No room beside {} for meanders to add {:.2} mm.",
                 done.net, done.short_by
             ));
@@ -124,7 +124,7 @@ impl SheetView {
         }
         self.push_undo();
         ecad_core::tune::apply(Arc::make_mut(&mut self.drawing), &done.tuned);
-        self.routing.lay_note = Some(if done.added + 0.01 >= done.short_by {
+        self.routing.say(if done.added + 0.01 >= done.short_by {
             format!("Added {:.2} mm of meanders to {}.", done.added, done.net)
         } else {
             format!(
@@ -142,8 +142,8 @@ impl SheetView {
         let derived = self.derived();
         let pairs = pair::matched(&derived.connections.list, a, b);
         if pairs.is_empty() {
-            self.routing.lay_note =
-                Some("The pair's nets have no connections beside each other to route.".into());
+            self.routing
+                .say("The pair's nets have no connections beside each other to route.".into());
             cx.notify();
             return;
         }
@@ -151,7 +151,7 @@ impl SheetView {
         let footprints = derived.footprints.clone();
         // The partner follows the first track, steered along it.
         let (engine, note) = self.steering_engine("Pair routing");
-        self.routing.lay_note = None;
+        self.routing.clear_note();
         self.run_routing(
             "Routing pair",
             pairs.len() * 2,
@@ -178,8 +178,8 @@ impl SheetView {
                   current,
                   cx| {
                 if !current {
-                    view.routing.lay_note =
-                        Some("The board changed while routing, so nothing was laid.".into());
+                    view.routing
+                        .say("The board changed while routing, so nothing was laid.".into());
                     cx.notify();
                     return;
                 }
@@ -197,7 +197,7 @@ impl SheetView {
                         layings.len() + failed.len()
                     ),
                 };
-                view.routing.lay_note = Some(super::guide::with_note(said, note));
+                view.routing.say(super::guide::with_note(said, note));
                 cx.notify();
             },
             cx,

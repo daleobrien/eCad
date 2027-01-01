@@ -47,7 +47,7 @@ impl SheetView {
     pub(super) fn add_net_class(&mut self) {
         self.push_undo();
         Arc::make_mut(&mut self.drawing).add_net_class(BaseClass::Signal);
-        self.file.dirty = true;
+        self.file.mark_dirty();
     }
 
     /// Remove the drawing's own class `index`; its nets go back to the class
@@ -72,7 +72,7 @@ impl SheetView {
                 drawing.set_net_props(&net, props);
             }
         }
-        self.file.dirty = true;
+        self.file.mark_dirty();
     }
 
     pub(super) fn set_class_base(&mut self, index: usize, base: BaseClass) {
@@ -83,7 +83,7 @@ impl SheetView {
         if let Some(class) = Arc::make_mut(&mut self.drawing).net_classes.get_mut(index) {
             class.base = base;
         }
-        self.file.dirty = true;
+        self.file.mark_dirty();
     }
 
     /// Switch class `row` (the built-in ones, then the drawing's own)
@@ -106,7 +106,7 @@ impl SheetView {
             let base_style = class_style(drawing, base.name());
             drawing.net_classes[row - builtin].style = (next != base_style).then_some(next);
         }
-        self.file.dirty = true;
+        self.file.mark_dirty();
     }
 
     /// Switch whether class `row`'s tracks may be narrow at tight pads. A
@@ -128,7 +128,7 @@ impl SheetView {
             }
         };
         drawing.set_class_narrow_ends(pick, (next != usual).then_some(next));
-        self.file.dirty = true;
+        self.file.mark_dirty();
     }
 
     /// Start typing a value of the Rules card.
@@ -210,7 +210,7 @@ impl SheetView {
                 } else {
                     props.track_width = value;
                 }
-                self.file.dirty = true;
+                self.file.mark_dirty();
                 Arc::make_mut(&mut self.drawing).set_net_props(&name, props)
             }
             EditTarget::RuleClass { row, field } => self.commit_class_value(row, field, text),

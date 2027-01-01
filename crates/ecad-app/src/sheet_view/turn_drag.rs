@@ -32,7 +32,7 @@ impl SheetView {
     fn turnable(&self) -> Option<&ecad_core::BoardPlacement> {
         let busy = self.tool != Tool::Select
             || self.pan_mode
-            || self.routing.sketch.is_some()
+            || self.routing.sketch().is_some()
             || self.library_edit.is_some();
         let id = self.lone_placement().filter(|_| !busy)?;
         let board = self.board_ref()?;
@@ -57,7 +57,7 @@ impl SheetView {
 
     /// The handle as it's drawn: at rest, or being dragged.
     pub(super) fn turn_handle(&self) -> Option<crate::render::TurnHandle> {
-        if let BoardDrag::Turn { id, at, .. } = self.pcb.drag {
+        if let BoardDrag::Turn { id, at, .. } = self.pcb.drag() {
             let placements = &self.board_ref()?.placements;
             let placement = placements.iter().find(|p| p.id == id)?;
             return Some(crate::render::TurnHandle {
@@ -68,7 +68,7 @@ impl SheetView {
                 )),
             });
         }
-        if !matches!(self.pcb.drag, BoardDrag::Idle) {
+        if self.pcb.is_dragging() {
             return None;
         }
         let at = self.turn_handle_at_rest()?;
@@ -85,13 +85,14 @@ impl SheetView {
         let Some(placement) = self.turnable() else {
             return false;
         };
-        self.pcb.drag = BoardDrag::Turn {
+        let turn = BoardDrag::Turn {
             id: placement.id,
             grab: bp,
             from: placement.rotation,
             at: bp,
             recorded: false,
         };
+        self.pcb.begin_drag(turn);
         true
     }
 
@@ -101,9 +102,9 @@ impl SheetView {
             id,
             grab,
             from,
-            mut recorded,
+            recorded,
             ..
-        } = self.pcb.drag
+        } = self.pcb.drag()
         else {
             return false;
         };
@@ -127,21 +128,15 @@ impl SheetView {
                 // What the turn changes shows against how it was.
                 let before = self.routability();
                 self.push_undo();
-                self.routing.routability_before = Some(before);
-                recorded = true;
+                self.routing.move_began(before);
+                self.pcb.drag_recorded();
             }
             let placements = self.board_mut().map(|board| &mut board.placements);
             if let Some(p) = placements.and_then(|all| all.iter_mut().find(|p| p.id == id)) {
                 p.rotation = to;
             }
         }
-        self.pcb.drag = BoardDrag::Turn {
-            id,
-            grab,
-            from,
-            at: bp,
-            recorded,
-        };
+        self.pcb.turned_to(bp);
         true
     }
 }

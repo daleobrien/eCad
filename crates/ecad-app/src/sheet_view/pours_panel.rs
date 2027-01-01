@@ -37,7 +37,7 @@ impl SheetView {
 
     /// The picked pour, while it's still on `board`.
     pub(super) fn picked_zone<'a>(&self, board: &'a Board) -> Option<&'a Zone> {
-        let id = self.pcb.picked_pour?;
+        let id = self.pcb.picked_pour()?;
         board.zones.iter().find(|z| z.id == id)
     }
 
@@ -280,13 +280,13 @@ impl SheetView {
                 MouseButton::Left,
                 cx.listener(move |this, _ev: &MouseDownEvent, _window, cx| {
                     this.commit_edit(cx);
-                    this.pcb.selection.clear();
-                    this.pcb.outline_selected = false;
+                    this.pcb.deselect();
+                    this.pcb.deselect_outline();
                     this.pick_pour(id);
                     cx.notify();
                 }),
             );
-        if self.pcb.picked_pour == Some(id) {
+        if self.pcb.picked_pour() == Some(id) {
             row.bg(rgb(palette::ACTIVE_BG_ALT))
         } else {
             row.hover(|style| style.bg(rgb(palette::HOVER_BG)))

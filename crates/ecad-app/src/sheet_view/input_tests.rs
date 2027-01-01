@@ -35,9 +35,9 @@ fn window(drawing: Drawing, cx: &mut TestAppContext) -> (Entity<SheetView>, &mut
         view.mini_toolbar_on = false;
         // A library already read, so nothing goes looking for one.
         view.library.entries = Some(Vec::new());
-        view.routing.engine = "topo";
-        view.routing.push_aside = false;
-        view.routing.lay_when_done = false;
+        view.routing.test_engine("topo");
+        view.routing.test_push_aside(false);
+        view.routing.test_lay_when_done(false);
         view.viewport.fits = false;
         view.viewport.restore_centre = None;
         view.viewport.zoom = 10.0;
@@ -170,7 +170,7 @@ fn across_body() -> [Pt; 2] {
 fn suggest(view: &Entity<SheetView>, cx: &mut Cx) {
     view.update(cx, |view, cx| view.start_suggest(cx));
     settle(cx);
-    view.update(cx, |view, _| assert!(view.routing.suggesting.is_some()));
+    view.update(cx, |view, _| assert!(view.routing.suggesting().is_some()));
 }
 
 fn candidates(view: &Entity<SheetView>, cx: &mut Cx) {
@@ -184,7 +184,7 @@ fn candidates(view: &Entity<SheetView>, cx: &mut Cx) {
 /// An Improve run come to its end, with a better board to keep.
 fn improved(view: &Entity<SheetView>, cx: &mut Cx) {
     view.update(cx, |view, cx| {
-        view.routing.choice = RouteChoice {
+        *view.routing.test_choice() = RouteChoice {
             until: Until::Improve,
             pins: true,
             ..RouteChoice::default()
@@ -394,13 +394,13 @@ fn a_fix_offered_takes_escape_and_return_before_a_tool(cx: &mut TestAppContext) 
     let (view, cx) = board(drawing, cx);
     view.update(cx, |view, _| {
         view.take_up(Tool::BoardText { cursor: None });
-        view.pcb.selection = only(track);
+        view.pcb.select(only(track));
         widen(view, track);
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
         assert!(view.offered_fix.is_none() && view.tool.is_board_text());
-        assert_eq!(view.pcb.selection, only(track));
+        assert_eq!(*view.pcb.selection(), only(track));
         widen(view, track);
     });
     key(&view, cx, "enter");
@@ -416,14 +416,14 @@ fn escape_leaves_the_text_tool_before_the_selection(cx: &mut TestAppContext) {
     let id = view.update(cx, |view, cx| {
         view.toggle_board_text_tool(cx);
         let id = placement(view, R1);
-        view.pcb.selection = only(id);
-        view.routing.sketch = Some(Default::default());
+        view.pcb.select(only(id));
+        view.routing.arm_sketch();
         id
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(!view.tool.is_board_text() && view.routing.sketch.is_some());
-        assert_eq!(view.pcb.selection, only(id));
+        assert!(!view.tool.is_board_text() && view.routing.sketch().is_some());
+        assert_eq!(*view.pcb.selection(), only(id));
     });
 }
 
@@ -434,7 +434,7 @@ fn escape_works_a_drawing_tool_before_a_stroke_armed(cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
         view.toggle_keepout_tool(cx);
         view.tool.outline_mut().unwrap().points = vec![BODY, G1];
-        view.routing.sketch = Some(Default::default());
+        view.routing.arm_sketch();
     });
     key(&view, cx, "backspace");
     view.update(cx, |view, _| {
@@ -443,25 +443,25 @@ fn escape_works_a_drawing_tool_before_a_stroke_armed(cx: &mut TestAppContext) {
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
         assert!(view.tool.outline_mut().unwrap().points.is_empty());
-        assert!(view.routing.sketch.is_some());
+        assert!(view.routing.sketch().is_some());
     });
     key(&view, cx, "escape");
     view.update(cx, |view, cx| {
         assert_eq!(view.tool, Tool::Select);
-        assert!(view.routing.sketch.is_some());
+        assert!(view.routing.sketch().is_some());
         view.set_draft_tool(Some(DraftTool::Shape(PrimitiveKind::Line)), cx);
         view.tool.draft_mut().unwrap().points = vec![BODY];
-        view.routing.sketch = Some(Default::default());
+        view.routing.arm_sketch();
     });
     // A footprint's shape: the same.
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.tool.draft().is_some() && view.routing.sketch.is_some());
+        assert!(view.tool.draft().is_some() && view.routing.sketch().is_some());
         assert!(view.tool.draft_mut().unwrap().points.is_empty());
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.tool.draft().is_none() && view.routing.sketch.is_some());
+        assert!(view.tool.draft().is_none() && view.routing.sketch().is_some());
     });
 }
 
@@ -469,10 +469,10 @@ fn escape_works_a_drawing_tool_before_a_stroke_armed(cx: &mut TestAppContext) {
 fn escape_puts_a_stroke_away_before_the_candidates(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
     candidates(&view, cx);
-    view.update(cx, |view, _| view.routing.sketch = Some(Default::default()));
+    view.update(cx, |view, _| view.routing.arm_sketch());
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.routing.sketch.is_none() && view.candidates_listed());
+        assert!(view.routing.sketch().is_none() && view.candidates_listed());
     });
 }
 
@@ -480,16 +480,16 @@ fn escape_puts_a_stroke_away_before_the_candidates(cx: &mut TestAppContext) {
 fn escape_puts_the_candidates_away_before_improve(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
     candidates(&view, cx);
-    let list = view.update(cx, |view, _| view.routing.candidates.take());
+    let list = view.update(cx, |view, _| view.routing.take_candidates());
     improved(&view, cx);
-    view.update(cx, |view, _| view.routing.candidates = list);
+    view.update(cx, |view, _| view.routing.list_candidates(list.unwrap()));
     view.update(cx, |view, _| assert!(view.candidates_listed()));
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.routing.candidates.is_none() && view.routing.improving.is_some());
+        assert!(view.routing.candidates().is_none() && view.routing.improving().is_some());
     });
     key(&view, cx, "escape");
-    view.update(cx, |view, _| assert!(view.routing.improving.is_none()));
+    view.update(cx, |view, _| assert!(view.routing.improving().is_none()));
 }
 
 #[gpui::test]
@@ -497,12 +497,12 @@ fn return_and_escape_go_to_improve_before_suggestions(cx: &mut TestAppContext) {
     for name in ["escape", "enter"] {
         let (view, cx) = board(crossed(), cx);
         suggest(&view, cx);
-        let shown = view.update(cx, |view, _| view.routing.suggesting.take());
+        let shown = view.update(cx, |view, _| view.routing.take_suggestions());
         improved(&view, cx);
-        view.update(cx, |view, _| view.routing.suggesting = shown);
+        view.update(cx, |view, _| view.routing.suggest(shown.unwrap()));
         key_then(&view, cx, name, |view| {
-            assert!(view.routing.improving.is_none());
-            assert!(view.routing.suggesting.is_some());
+            assert!(view.routing.improving().is_none());
+            assert!(view.routing.suggesting().is_some());
             let laid = !view.board_ref().unwrap().tracks.is_empty();
             assert_eq!(laid, name == "enter", "Return keeps the better board");
         });
@@ -516,13 +516,14 @@ fn return_and_escape_go_to_suggestions_before_the_picked_connections(cx: &mut Te
         suggest(&view, cx);
         view.update(cx, |view, _| {
             let first = view.derived().connections.list[0].clone();
-            view.routing.picked_connections = vec![connections_panel::picked(&first)];
-            view.pcb.selection = only(placement(view, R1));
+            view.routing
+                .pick_connections(&[connections_panel::picked(&first)], false);
+            view.pcb.select(only(placement(view, R1)));
         });
         key_then(&view, cx, name, |view| {
-            assert!(view.routing.suggesting.is_none());
-            assert_eq!(view.routing.picked_connections.len(), 1);
-            assert_eq!(view.pcb.selection.len(), 1);
+            assert!(view.routing.suggesting().is_none());
+            assert_eq!(view.routing.picked_connections().len(), 1);
+            assert_eq!(view.pcb.selection().len(), 1);
             let tracks = view.board_ref().unwrap().tracks.len();
             assert_eq!(tracks > 0, name == "enter", "Return lays them all");
         });
@@ -534,12 +535,13 @@ fn escape_lets_go_of_connections_before_the_route_tool(cx: &mut TestAppContext) 
     let (view, cx) = board(crossed(), cx);
     view.update(cx, |view, _| {
         let first = view.derived().connections.list[0].clone();
-        view.routing.picked_connections = vec![connections_panel::picked(&first)];
+        view.routing
+            .pick_connections(&[connections_panel::picked(&first)], false);
         view.take_up(Tool::Route(Stroke::default()));
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.routing.picked_connections.is_empty() && view.tool.is_route());
+        assert!(view.routing.picked_connections().is_empty() && view.tool.is_route());
     });
 }
 
@@ -551,11 +553,11 @@ fn the_route_tool_takes_escape_and_return_before_routing_cards_and_selection(
     suggest(&view, cx);
     let id = view.update(cx, |view, _| {
         view.take_up(Tool::Route(Stroke::default()));
-        view.routing.layer = CopperLayer::Top;
+        view.routing.route_on(CopperLayer::Top);
         view.begin_route(G1);
         view.tool.route_mut().unwrap().points = vec![G1, Pt::new(5.0, 8.0)];
         let id = placement(view, R2);
-        view.pcb.selection = only(id);
+        view.pcb.select(only(id));
         id
     });
     key_then(&view, cx, "enter", |view| {
@@ -566,16 +568,16 @@ fn the_route_tool_takes_escape_and_return_before_routing_cards_and_selection(
     view.update(cx, |view, _| {
         view.take_up(Tool::Route(Stroke::default()));
         view.tool.route_mut().unwrap().points = vec![G1];
-        view.pcb.selection = only(id);
+        view.pcb.select(only(id));
     });
     key_then(&view, cx, "escape", |view| {
         assert!(view.tool.is_route() && view.tool.route_points().is_empty());
-        assert!(view.routing.suggesting.is_some());
+        assert!(view.routing.suggesting().is_some());
     });
     key_then(&view, cx, "escape", |view| {
         assert_eq!(view.tool, Tool::Select);
-        assert!(view.routing.suggesting.is_some());
-        assert_eq!(view.pcb.selection, only(id));
+        assert!(view.routing.suggesting().is_some());
+        assert_eq!(*view.pcb.selection(), only(id));
     });
 }
 
@@ -585,13 +587,13 @@ fn escape_puts_the_via_tool_away_before_the_selection(cx: &mut TestAppContext) {
     let id = view.update(cx, |view, cx| {
         view.toggle_via_tool(cx);
         let id = placement(view, R1);
-        view.pcb.selection = only(id);
+        view.pcb.select(only(id));
         id
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
         assert_eq!(view.tool, Tool::Select);
-        assert_eq!(view.pcb.selection, only(id));
+        assert_eq!(*view.pcb.selection(), only(id));
     });
 }
 
@@ -601,7 +603,7 @@ fn escape_lets_go_of_the_board_before_the_sheet(cx: &mut TestAppContext) {
     let part = view.update(cx, |view, cx| {
         view.set_wire_mode(true, cx);
         view.tool.wire_mut().unwrap().points = vec![Pt::ORIGIN];
-        view.pcb.selection = only(placement(view, R1));
+        view.pcb.select(only(placement(view, R1)));
         let part = view.drawing.pages[view.page_index]
             .parts
             .first()
@@ -611,7 +613,7 @@ fn escape_lets_go_of_the_board_before_the_sheet(cx: &mut TestAppContext) {
     });
     key(&view, cx, "escape");
     view.update(cx, |view, _| {
-        assert!(view.pcb.selection.is_empty() && view.tool.is_wire());
+        assert!(view.pcb.selection().is_empty() && view.tool.is_wire());
         assert_eq!(view.selection, part);
         assert_eq!(view.tool.wire_mut().unwrap().points.len(), 1);
     });
@@ -671,11 +673,11 @@ fn return_finishes_a_wire_and_otherwise_does_nothing(cx: &mut TestAppContext) {
 fn a_stroke_armed_takes_the_press_before_anything(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
     suggest(&view, cx);
-    view.update(cx, |view, _| view.routing.sketch = Some(Default::default()));
+    view.update(cx, |view, _| view.routing.arm_sketch());
     on_board(&view, cx, G1);
     view.update(cx, |view, _| {
-        assert!(view.routing.sketch.as_ref().unwrap().drawing);
-        assert!(view.pcb.selection.is_empty());
+        assert!(view.routing.sketch().unwrap().drawing);
+        assert!(view.pcb.selection().is_empty());
         assert!(view.board_ref().unwrap().tracks.is_empty());
     });
 }
@@ -686,7 +688,7 @@ fn the_turn_handle_is_over_copper_unless_shift_is_held(cx: &mut TestAppContext) 
     let (id, handle) = view.update(cx, |view, _| {
         view.viewport.zoom = 10.0;
         let id = placement(view, R2);
-        view.pcb.selection = only(id);
+        view.pcb.select(only(id));
         (id, view.turn_handle().unwrap().at)
     });
     let track = view.update(cx, |view, _| {
@@ -698,14 +700,14 @@ fn the_turn_handle_is_over_copper_unless_shift_is_held(cx: &mut TestAppContext) 
     });
     on_board(&view, cx, handle);
     view.update(cx, |view, _| {
-        assert!(matches!(view.pcb.drag, BoardDrag::Turn { .. }));
-        assert_eq!(view.pcb.selection, only(id));
-        view.pcb.drag = BoardDrag::Idle;
+        assert!(matches!(view.pcb.drag(), BoardDrag::Turn { .. }));
+        assert_eq!(*view.pcb.selection(), only(id));
+        view.pcb.end_drag();
     });
     board_press(&view, cx, handle, Modifiers::shift());
     view.update(cx, |view, _| {
-        assert!(!matches!(view.pcb.drag, BoardDrag::Turn { .. }));
-        assert_eq!(view.pcb.selection, HashSet::from([id, track]));
+        assert!(!matches!(view.pcb.drag(), BoardDrag::Turn { .. }));
+        assert_eq!(*view.pcb.selection(), HashSet::from([id, track]));
     });
 }
 
@@ -720,8 +722,8 @@ fn a_suggestions_ghost_is_laid_before_what_is_under_it(cx: &mut TestAppContext) 
     on_board(&view, cx, G1);
     view.update(cx, |view, _| {
         assert!(!view.board_ref().unwrap().tracks.is_empty());
-        assert!(view.pcb.selection.is_empty());
-        assert!(matches!(view.pcb.drag, BoardDrag::Idle));
+        assert!(view.pcb.selection().is_empty());
+        assert!(!view.pcb.is_dragging());
     });
 }
 
@@ -744,21 +746,21 @@ fn on_route(view: &mut SheetView) -> (Uuid, Pt) {
 fn a_laid_route_is_dragged_before_a_piece_of_the_selected_track(cx: &mut TestAppContext) {
     let (view, cx) = board(routed(), cx);
     let (track, at) = view.update(cx, |view, _| on_route(view));
-    view.update(cx, |view, _| view.pcb.selection = only(track));
+    view.update(cx, |view, _| view.pcb.select(only(track)));
     on_board(&view, cx, at);
     view.update(cx, |view, _| {
-        assert!(matches!(view.pcb.drag, BoardDrag::Nudge { .. }));
-        assert_eq!(view.pcb.selection, only(track));
-        assert!(view.pcb.track_piece.is_none());
-        view.pcb.drag = BoardDrag::Idle;
-        view.pcb.selection.clear();
-        view.pcb.last_press = None;
+        assert!(matches!(view.pcb.drag(), BoardDrag::Nudge { .. }));
+        assert_eq!(*view.pcb.selection(), only(track));
+        assert!(view.pcb.track_piece().is_none());
+        view.pcb.end_drag();
+        view.pcb.deselect();
+        view.pcb.forget_press();
     });
     // Shift leaves the route where it is and only selects.
     board_press(&view, cx, at, Modifiers::shift());
     view.update(cx, |view, _| {
-        assert!(matches!(view.pcb.drag, BoardDrag::Idle));
-        assert_eq!(view.pcb.selection, only(track));
+        assert!(!view.pcb.is_dragging());
+        assert_eq!(*view.pcb.selection(), only(track));
     });
 }
 
@@ -767,9 +769,9 @@ fn a_pad_is_picked_before_the_route_on_it(cx: &mut TestAppContext) {
     let (view, cx) = board(routed(), cx);
     on_board(&view, cx, G1);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(placement(view, R1)));
-        assert!(matches!(view.pcb.drag, BoardDrag::Move { .. }));
-        assert!(view.pcb.pad.is_some());
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
+        assert!(matches!(view.pcb.drag(), BoardDrag::Move { .. }));
+        assert!(view.pcb.pad().is_some());
     });
 }
 
@@ -780,18 +782,18 @@ fn the_selected_tracks_piece_or_corner_is_over_the_footprint(cx: &mut TestAppCon
     let (view, cx) = board(drawing, cx);
     for (at, corner) in [(BODY, false), (b, true)] {
         view.update(cx, |view, _| {
-            view.pcb.selection = only(track);
-            view.pcb.last_press = None;
-            view.pcb.drag = BoardDrag::Idle;
+            view.pcb.select(only(track));
+            view.pcb.forget_press();
+            view.pcb.end_drag();
         });
         on_board(&view, cx, at);
         view.update(cx, |view, _| {
-            match view.pcb.drag {
+            match view.pcb.drag() {
                 BoardDrag::TrackCorner { index, .. } => assert!(corner && index == 1),
                 BoardDrag::TrackPiece { index, .. } => assert!(!corner && index == 0),
                 _ => panic!("no track drag at {at:?}"),
             }
-            assert_eq!(view.pcb.selection, only(track));
+            assert_eq!(*view.pcb.selection(), only(track));
         });
     }
 }
@@ -804,21 +806,21 @@ fn the_picked_pours_corner_is_over_a_footprint(cx: &mut TestAppContext) {
     let id = zone.id;
     board_in(&mut drawing).zones.push(zone);
     let (view, cx) = board(drawing, cx);
-    view.update(cx, |view, _| view.pcb.picked_pour = Some(id));
+    view.update(cx, |view, _| view.pcb.pick_pour(id));
     on_board(&view, cx, BODY);
     view.update(cx, |view, _| {
         assert!(matches!(
-            view.pcb.drag,
+            view.pcb.drag(),
             BoardDrag::PourCorner { index: 0, .. }
         ));
-        assert!(view.pcb.selection.is_empty());
-        view.pcb.picked_pour = None;
-        view.pcb.last_press = None;
+        assert!(view.pcb.selection().is_empty());
+        view.pcb.unpick_areas();
+        view.pcb.forget_press();
     });
     // Not picked, its corner is no different.
     on_board(&view, cx, BODY);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(placement(view, R1)));
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
     });
 }
 
@@ -828,18 +830,21 @@ fn the_selected_outlines_corner_is_over_a_footprint(cx: &mut TestAppContext) {
     let corner = board_of(&drawing).outline[0];
     board_in(&mut drawing).placements[R1].offset = corner;
     let (view, cx) = board(drawing, cx);
-    view.update(cx, |view, _| view.pcb.outline_selected = true);
+    view.update(cx, |view, _| view.pcb.select_outline());
     on_board(&view, cx, corner);
     view.update(cx, |view, _| {
-        assert!(matches!(view.pcb.drag, BoardDrag::Corner { index: 0, .. }));
-        assert!(view.pcb.outline_selected && view.pcb.selection.is_empty());
-        view.pcb.outline_selected = false;
-        view.pcb.last_press = None;
+        assert!(matches!(
+            view.pcb.drag(),
+            BoardDrag::Corner { index: 0, .. }
+        ));
+        assert!(view.pcb.outline_selected() && view.pcb.selection().is_empty());
+        view.pcb.deselect_outline();
+        view.pcb.forget_press();
     });
     on_board(&view, cx, corner);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(placement(view, R1)));
-        assert!(!view.pcb.outline_selected);
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
+        assert!(!view.pcb.outline_selected());
     });
 }
 
@@ -858,15 +863,15 @@ fn a_draft_is_picked_before_a_text_and_both_before_copper(cx: &mut TestAppContex
     let (view, cx) = board(drawing, cx);
     on_board(&view, cx, BODY);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(draft_id));
+        assert_eq!(*view.pcb.selection(), only(draft_id));
         view.board_mut().unwrap().drafts.clear();
-        view.pcb.selection.clear();
-        view.pcb.last_press = None;
+        view.pcb.deselect();
+        view.pcb.forget_press();
     });
     on_board(&view, cx, BODY);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(text_id));
-        assert!(!view.pcb.selection.contains(&track));
+        assert_eq!(*view.pcb.selection(), only(text_id));
+        assert!(!view.pcb.selection().contains(&track));
     });
 }
 
@@ -876,14 +881,14 @@ fn copper_is_over_a_footprint_except_on_its_pads(cx: &mut TestAppContext) {
     let (view, cx) = board(drawing, cx);
     on_board(&view, cx, BODY);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(track));
-        assert!(matches!(view.pcb.drag, BoardDrag::Idle));
+        assert_eq!(*view.pcb.selection(), only(track));
+        assert!(!view.pcb.is_dragging());
     });
     let (drawing, _) = with_track(&[Pt::new(2.0, G1.y), Pt::new(8.0, G1.y)]);
     let (view, cx) = board(drawing, &mut cx.cx);
     on_board(&view, cx, G1);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(placement(view, R1)));
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
     });
 }
 
@@ -903,17 +908,17 @@ fn a_via_over_a_footprint_is_picked_and_ready_to_drag(cx: &mut TestAppContext) {
     let (view, cx) = board(drawing, cx);
     on_board(&view, cx, BODY);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(id));
-        assert!(matches!(view.pcb.drag, BoardDrag::Via { .. }));
-        view.pcb.selection.clear();
-        view.pcb.last_press = None;
-        view.pcb.drag = BoardDrag::Idle;
+        assert_eq!(*view.pcb.selection(), only(id));
+        assert!(matches!(view.pcb.drag(), BoardDrag::Via { .. }));
+        view.pcb.deselect();
+        view.pcb.forget_press();
+        view.pcb.end_drag();
     });
     // With Shift it's only added.
     board_press(&view, cx, BODY, Modifiers::shift());
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(id));
-        assert!(matches!(view.pcb.drag, BoardDrag::Idle));
+        assert_eq!(*view.pcb.selection(), only(id));
+        assert!(!view.pcb.is_dragging());
     });
 }
 
@@ -924,39 +929,39 @@ fn the_edge_gives_way_to_copper_and_footprints(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
     on_board(&view, cx, edge);
     view.update(cx, |view, _| {
-        assert!(view.pcb.outline_selected && matches!(view.pcb.drag, BoardDrag::Idle));
+        assert!(view.pcb.outline_selected() && !view.pcb.is_dragging());
     });
     let mut drawing = crossed();
     board_in(&mut drawing).placements[R1].offset = edge;
     let (view, cx) = board(drawing, &mut cx.cx);
     on_board(&view, cx, edge);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(placement(view, R1)));
-        assert!(!view.pcb.outline_selected);
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
+        assert!(!view.pcb.outline_selected());
     });
     let along = (outline[1] - outline[0]) * 0.1;
     let (drawing, track) = with_track(&[edge - along, edge + along]);
     let (view, cx) = board(drawing, &mut cx.cx);
     on_board(&view, cx, edge);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(track));
-        assert!(!view.pcb.outline_selected);
+        assert_eq!(*view.pcb.selection(), only(track));
+        assert!(!view.pcb.outline_selected());
     });
 }
 
 #[gpui::test]
 fn bare_board_starts_a_box_and_off_it_moves_the_board(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
-    view.update(cx, |view, _| view.pcb.selection = only(placement(view, R1)));
+    view.update(cx, |view, _| view.pcb.select(only(placement(view, R1))));
     on_board(&view, cx, Pt::new(10.0, 2.0));
     view.update(cx, |view, _| {
-        assert!(matches!(view.pcb.drag, BoardDrag::Band { .. }));
-        assert!(view.pcb.selection.is_empty());
-        view.pcb.drag = BoardDrag::Idle;
+        assert!(matches!(view.pcb.drag(), BoardDrag::Band { .. }));
+        assert!(view.pcb.selection().is_empty());
+        view.pcb.end_drag();
     });
     on_board(&view, cx, Pt::new(-4.0, -4.0));
     view.update(cx, |view, _| {
-        assert!(matches!(view.pcb.drag, BoardDrag::AreaMove { .. }));
+        assert!(matches!(view.pcb.drag(), BoardDrag::AreaMove { .. }));
     });
 }
 
@@ -1198,24 +1203,24 @@ fn a_board_tool_takes_a_press_on_a_footprint(cx: &mut TestAppContext) {
     left(&view, cx, at);
     view.update(cx, |view, _| {
         assert_eq!(view.board_ref().unwrap().vias.len(), 1);
-        assert!(view.pcb.selection.is_empty());
+        assert!(view.pcb.selection().is_empty());
         view.take_up(Tool::Select);
-        view.pcb.selection.clear();
+        view.pcb.deselect();
         view.board_mut().unwrap().vias.clear();
     });
     left(&view, cx, at);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.selection, only(placement(view, R1)));
+        assert_eq!(*view.pcb.selection(), only(placement(view, R1)));
     });
 }
 
 #[gpui::test]
 fn a_press_off_the_board_lets_the_boards_selection_go(cx: &mut TestAppContext) {
     let (view, cx) = board(crossed(), cx);
-    view.update(cx, |view, _| view.pcb.selection = only(placement(view, R1)));
+    view.update(cx, |view, _| view.pcb.select(only(placement(view, R1))));
     left(&view, cx, Pt::new(-40.0, -40.0));
     view.update(cx, |view, _| {
-        assert!(view.pcb.selection.is_empty() && !view.in_pcb);
+        assert!(view.pcb.selection().is_empty() && !view.in_pcb);
     });
 }
 
@@ -1288,12 +1293,12 @@ fn a_move_goes_to_the_board_tool_before_the_hover(cx: &mut TestAppContext) {
     moved(&view, cx, at);
     view.update(cx, |view, _| {
         assert!(matches!(view.tool, Tool::Via { cursor: Some(_) }));
-        assert!(view.pcb.hover.is_none() && view.hover.is_none());
+        assert!(view.pcb.hover().is_none() && view.hover.is_none());
         view.take_up(Tool::Select);
     });
     moved(&view, cx, at);
     view.update(cx, |view, _| {
-        assert_eq!(view.pcb.hover, Some(placement(view, R1)));
+        assert_eq!(view.pcb.hover(), Some(placement(view, R1)));
         assert!(view.hover.is_none());
     });
 }
@@ -1347,7 +1352,7 @@ fn a_drag_on_the_board_carries_on_off_it(cx: &mut TestAppContext) {
     moved(&view, cx, off);
     view.update(cx, |view, _| {
         assert!(matches!(
-            view.pcb.drag,
+            view.pcb.drag(),
             BoardDrag::Move { recorded: true, .. }
         ));
         assert!(view.hover.is_none());

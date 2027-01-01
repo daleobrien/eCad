@@ -2231,3 +2231,22 @@ Entries up to 2026-12-19 are in
 - Paths in `CLAUDE.md`, the docs and the skills say the folder.
 - No saved field. Tests: `reads_through_the_folders` and
   `says_what_is_in_no_one_layer` are new.
+
+### 2027-01-01 — F3, first half: the editor's three groups guard their fields
+
+- `state_groups.rs` is gone. `sheet_view/state/` has a file for each group:
+  `file.rs` (`DrawingFile`), `routing.rs` (`Routing`) and `board_view.rs`
+  (`BoardView`, the `pcb` field). Their fields are private, so only their own
+  methods change them.
+- Fields that change together do so in one method. Of a file: `opened`, `saved`,
+  `saved_at`, `reloaded`, `put_aside` and `put_back`. Of routing: `begin_job`,
+  `stop`, `dismiss_suggestions`, `choose_engine`, `take_up_sketch`, `time_note`.
+  Of the board: `press`, `put_down`, `look_away`, `unpick_all`, `begin_drag`,
+  `drag_recorded`, `end_drag`, `toggle_solo`.
+- `SheetView` lost the methods that only touched a group, such as
+  `stop_routing` (now `routing.stop()`), `would_lose_changes` and
+  `dismiss_candidates`.
+- What has a type and file of its own (the candidates, Improve, the route going,
+  the ghosts of a nudge and a reflow, Arrange's settings) is handed out whole.
+- No saved field. Tests: no new ones; they use the same methods, and a few
+  kept for tests (`test_engine`, `forget_press`).

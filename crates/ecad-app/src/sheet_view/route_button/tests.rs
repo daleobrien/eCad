@@ -20,9 +20,9 @@ fn view(cx: &mut TestAppContext) -> Entity<SheetView> {
     drawing.footprints = imported.footprints.into_iter().collect();
     let view = cx.new(|cx| SheetView::new(drawing, "crossed".into(), None, cx));
     view.update(cx, |view, _| {
-        view.routing.engine = "topo";
-        view.routing.lay_when_done = false;
-        view.routing.choice = RouteChoice::default();
+        view.routing.test_engine("topo");
+        view.routing.test_lay_when_done(false);
+        *view.routing.test_choice() = RouteChoice::default();
         view.ensure_board_footprints();
     });
     view
@@ -39,14 +39,14 @@ fn settle(cx: &mut TestAppContext) {
 /// Route all of it and keep that.
 fn route_all(view: &Entity<SheetView>, cx: &mut TestAppContext) {
     view.update(cx, |view, cx| {
-        view.routing.choice.until = Until::Improve;
+        view.routing.test_choice().until = Until::Improve;
         view.start_route(cx);
     });
     settle(cx);
     view.update(cx, |view, cx| {
         view.keep_improved(cx);
         assert!(view.derived().connections.list.is_empty());
-        view.routing.choice.until = Until::Route;
+        view.routing.test_choice().until = Until::Route;
     });
 }
 
@@ -57,14 +57,14 @@ fn picking_a_connection_routes_only_it_and_open_lets_go(cx: &mut TestAppContext)
         assert_eq!(view.route_what(), What::Open);
         assert_eq!(view.route_label().as_deref(), Some("Route 2"));
         let one = super::super::connections_panel::picked(&view.derived().connections.list[0]);
-        view.routing.picked_connections = vec![one];
+        view.routing.pick_connections(&[one], false);
         // As a click on its row does, which lights the pad it starts at.
         let from = view.derived().connections.list[0].from.clone();
-        view.pcb.pad = Some((from.placement, from.pad));
+        view.pcb.pick_pad(Some((from.placement, from.pad)));
         assert_eq!(view.route_what(), What::Selected);
         assert_eq!(view.route_label().as_deref(), Some("Route 1"));
-        view.routing.choice.until = Until::Improve;
-        view.routing.choice.pins = true;
+        view.routing.test_choice().until = Until::Improve;
+        view.routing.test_choice().pins = true;
         let scope = view.route_scope();
         assert_eq!(scope.wanted.as_ref().map(Vec::len), Some(1));
         assert_eq!(scope.routes, Some(HashSet::new()));
@@ -78,13 +78,13 @@ fn picking_a_connection_routes_only_it_and_open_lets_go(cx: &mut TestAppContext)
         // The one picked is routed, so what's left is open again, even with
         // more open on the net of the pad its row lit.
         let other = view.derived().connections.list[0].from.clone();
-        view.pcb.pad = Some((other.placement, other.pad));
+        view.pcb.pick_pad(Some((other.placement, other.pad)));
         assert_eq!(view.route_what(), What::Open);
-        view.routing.choice.what = What::Selected;
+        view.routing.test_choice().what = What::Selected;
         assert_eq!(view.route_label(), None);
-        view.routing.choice.what = What::Selected;
+        view.routing.test_choice().what = What::Selected;
         view.choose_what(What::Open, cx);
-        assert!(view.routing.picked_connections.is_empty());
+        assert!(view.routing.picked_connections().is_empty());
     });
 }
 
@@ -93,24 +93,24 @@ fn stopping_after_route_lists_the_ways_unless_routes_are_taken_up(cx: &mut TestA
     let view = view(cx);
     view.update(cx, |view, cx| {
         view.start_route(cx);
-        assert!(view.candidates_listed() && view.routing.improving.is_none());
-        view.dismiss_candidates();
+        assert!(view.candidates_listed() && view.routing.improving().is_none());
+        view.routing.dismiss_candidates();
     });
     route_all(&view, cx);
     view.update(cx, |view, cx| {
         assert_eq!(view.route_label(), None, "nothing open");
         assert!(view.route_why_not().starts_with("To better"));
-        view.routing.choice.until = Until::Combine;
+        view.routing.test_choice().until = Until::Combine;
         assert_eq!(view.route_label().as_deref(), Some("Improve"));
-        view.routing.choice.laid = false;
+        view.routing.test_choice().laid = false;
         assert_eq!(view.route_label(), None);
-        view.routing.choice.until = Until::Route;
-        view.routing.choice.what = What::Board;
+        view.routing.test_choice().until = Until::Route;
+        view.routing.test_choice().what = What::Board;
         assert_eq!(view.route_label().as_deref(), Some("Route board"));
         assert!(view.may(May::Laid) && !view.may_matters(May::Laid));
         view.start_route(cx);
-        assert!(!view.candidates_listed() && view.routing.improving.is_some());
-        view.dismiss_improve();
+        assert!(!view.candidates_listed() && view.routing.improving().is_some());
+        view.routing.dismiss_improve();
     });
 }
 
@@ -174,10 +174,10 @@ fn smaller_vias_are_for_the_run_and_never_the_drawing(cx: &mut TestAppContext) {
         // The ways are for the drawing here, though they're worked out on a copy.
         view.start_route(cx);
         assert!(view.candidates_listed());
-        view.dismiss_candidates();
-        view.routing.choice.until = Until::Improve;
+        view.routing.dismiss_candidates();
+        view.routing.test_choice().until = Until::Improve;
         view.start_route(cx);
-        let job = &view.routing.improving.as_ref().unwrap().job;
+        let job = &view.routing.improving().unwrap().job;
         assert!(allowed(&job.asked().drawing));
     });
     settle(cx);
@@ -186,7 +186,7 @@ fn smaller_vias_are_for_the_run_and_never_the_drawing(cx: &mut TestAppContext) {
         assert!(view.derived().connections.list.is_empty());
         assert!(!allowed(&view.drawing));
         view.start_shorten(cx);
-        let job = &view.routing.improving.as_ref().unwrap().job;
+        let job = &view.routing.improving().unwrap().job;
         assert!(!allowed(&job.asked().drawing));
     });
 }
@@ -202,26 +202,26 @@ fn a_selected_track_is_laid_again_and_the_others_left(cx: &mut TestAppContext) {
         // Improve is there though Route stops after Route.
         assert_eq!(view.route_label(), None);
         assert!(view.improve_button(cx).is_some());
-        view.routing.choice.pins = true;
+        view.routing.test_choice().pins = true;
         assert_eq!(view.improve_scope().routes, None);
         assert!(view.improve_scope().swaps);
         view.start_improve(cx);
-        assert!(view.routing.improving.as_ref().unwrap().only_improves());
+        assert!(view.routing.improving().unwrap().only_improves());
         assert!(view.improve_button(cx).is_none(), "a run is listed");
-        view.dismiss_improve();
-        view.routing.choice.pins = false;
+        view.routing.dismiss_improve();
+        view.routing.test_choice().pins = false;
     });
     view.update(cx, |view, _| {
         let route = view.board_ref().unwrap().routes[0].clone();
-        view.pcb.selection = HashSet::from([route.tracks[0]]);
+        view.pcb.select(HashSet::from([route.tracks[0]]));
         assert_eq!(view.route_label(), None, "still Open: nothing is");
-        view.routing.choice.what = What::Selected;
+        view.routing.test_choice().what = What::Selected;
         assert_eq!(view.route_label().as_deref(), Some("Route again"));
         let own: HashSet<Uuid> = route.tracks.iter().chain(&route.vias).copied().collect();
         assert_eq!(view.route_scope().routes, Some(own.clone()));
         let improve = view.improve_scope();
         assert_eq!((improve.routes, improve.swaps), (Some(own), false));
-        view.routing.choice.laid = false;
+        view.routing.test_choice().laid = false;
         assert_eq!(view.route_label(), None);
     });
 }
@@ -232,8 +232,8 @@ fn a_note_goes_after_a_while_unless_another_came(cx: &mut TestAppContext) {
     let say = |cx: &mut TestAppContext, note: &str| {
         view.update(cx, |view, cx| {
             // Anything selected, so the details show it.
-            view.pcb.selection = HashSet::from([Uuid::new_v4()]);
-            view.routing.lay_note = Some(note.into());
+            view.pcb.select(HashSet::from([Uuid::new_v4()]));
+            view.routing.say(note.into());
             view.time_note(cx);
         });
     };
@@ -241,7 +241,7 @@ fn a_note_goes_after_a_while_unless_another_came(cx: &mut TestAppContext) {
         cx.executor()
             .advance_clock(std::time::Duration::from_secs(seconds));
         cx.run_until_parked();
-        view.update(cx, |view, _| view.routing.lay_note.clone())
+        view.update(cx, |view, _| view.routing.note().map(str::to_string))
     };
     say(cx, "Routed 1.");
     assert_eq!(wait(cx, 3).as_deref(), Some("Routed 1."));

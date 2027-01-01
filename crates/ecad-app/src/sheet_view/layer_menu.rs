@@ -45,7 +45,7 @@ impl SheetView {
             .board_ref()
             .map(|board| board.layers())
             .unwrap_or_else(|| vec![CopperLayer::Top, CopperLayer::Bottom]);
-        if self.pcb.from_below {
+        if self.pcb.seen_from_below() {
             layers.reverse();
         }
         layers
@@ -59,7 +59,7 @@ impl SheetView {
         if self.toolbar_popup == Some(ToolbarPopup::Layer) {
             self.toolbar_popup = None;
         } else if layers.len() == 2 {
-            let other = layers.into_iter().find(|&l| l != self.routing.layer);
+            let other = layers.into_iter().find(|&l| l != self.routing.layer());
             if let Some(layer) = other {
                 self.pick_layer(BoardLayer::Copper(layer), cx);
             }
@@ -89,7 +89,7 @@ impl SheetView {
     pub(crate) fn open_layer_menu(&mut self, cx: &mut Context<Self>) {
         self.layer_hold = None;
         let layers = self.layers_from_here();
-        if let Some(row) = layers.iter().position(|&l| l == self.routing.layer) {
+        if let Some(row) = layers.iter().position(|&l| l == self.routing.layer()) {
             self.layer_scroll.scroll_to_item(row);
         }
         self.toolbar_popup = Some(ToolbarPopup::Layer);
@@ -107,7 +107,7 @@ impl SheetView {
     pub(super) fn layer_control(&self, cx: &mut Context<Self>) -> AnyElement {
         let item = ToolbarItem::Layer;
         let layers = self.layers_from_here();
-        let active = self.routing.layer;
+        let active = self.routing.layer();
         let bars = shown(&layers, active);
         let thick = BAR.0 + BAR.1 * (bars.len() - 1) as f32;
         let gap = (STACK.1 - thick) / (bars.len().max(2) - 1) as f32;
@@ -207,7 +207,7 @@ impl SheetView {
                 .py(px(4.0))
                 .text_size(px(13.0))
                 .text_color(rgb(palette::INK))
-                .when(layer == self.routing.layer, |row| {
+                .when(layer == self.routing.layer(), |row| {
                     row.bg(rgb(palette::ACTIVE_BG))
                 })
                 .hover(|style| style.bg(rgb(palette::HOVER_BG)))

@@ -82,7 +82,7 @@ impl SheetView {
         // The drawing's own footprints are in it, to be kept over the clip's.
         self.keep_footprints();
         self.push_undo();
-        self.file.dirty = true;
+        self.file.mark_dirty();
         let (page, here) = (self.page_index, self.drawing_id);
         let pasted = clip.paste(Arc::make_mut(&mut self.drawing), page, shift, here);
         for name in &pasted.footprints {

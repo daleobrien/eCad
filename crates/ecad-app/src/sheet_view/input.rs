@@ -33,7 +33,7 @@ impl SheetView {
         let clicked = self.mini_click.take();
         self.press(ev, window, cx);
         // Turning a part leaves the row where it was.
-        if matches!(self.pcb.drag, BoardDrag::Turn { .. }) {
+        if matches!(self.pcb.drag(), BoardDrag::Turn { .. }) {
             self.mini_click = clicked;
             return;
         }
@@ -100,12 +100,7 @@ impl SheetView {
                 }
                 return;
             }
-            self.pcb.outline_selected = false;
-            if !self.pcb.selection.is_empty() || !matches!(self.pcb.drag, BoardDrag::Idle) {
-                self.pcb.selection.clear();
-                self.pcb.drag = BoardDrag::Idle;
-                self.pcb.pad = None;
-            }
+            self.pcb.pressed_elsewhere();
         }
 
         if ev.button == MouseButton::Left && self.tool.is_wire() {
@@ -189,7 +184,7 @@ impl SheetView {
                     if !toggling {
                         self.net_pick = self.net_item_at(id, p);
                         if self.net_pick.is_some() {
-                            self.pcb.pad = None;
+                            self.pcb.unpick_pad();
                         }
                     }
                     if toggling {
@@ -281,11 +276,11 @@ impl SheetView {
                 Tool::Draft { .. } => return self.draft_move(sheet, alt, cx),
                 _ => {}
             }
-            if !matches!(self.pcb.drag, BoardDrag::Idle) || self.board_contains(sheet) {
+            if self.pcb.is_dragging() || self.board_contains(sheet) {
                 self.board_mouse_move(ev, cx);
                 return;
             }
-            if self.pcb.hover.take().is_some() || std::mem::take(&mut self.pcb.outline_hover) {
+            if self.pcb.point_away() {
                 cx.notify();
             }
         }
@@ -610,9 +605,8 @@ impl SheetView {
             }
         }
         // Esc puts away a stroke armed or being drawn.
-        if self.routing.sketch.is_some() && key == "escape" {
-            self.routing.sketch = None;
-            self.routing.lay_note = None;
+        if self.routing.sketch().is_some() && key == "escape" {
+            self.routing.put_away_sketch();
             cx.notify();
             return;
         }
@@ -623,7 +617,7 @@ impl SheetView {
                 "up" if self.step_candidate(-1, cx) => return,
                 "down" if self.step_candidate(1, cx) => return,
                 "escape" => {
-                    self.dismiss_candidates();
+                    self.routing.dismiss_candidates();
                     cx.notify();
                     return;
                 }
@@ -631,14 +625,14 @@ impl SheetView {
             }
         }
         // Improve: Return keeps the better board, Esc puts it away.
-        if self.routing.improving.is_some() && !self.tool.is_route() && !command {
+        if self.routing.improving().is_some() && !self.tool.is_route() && !command {
             match key.as_str() {
                 "enter" | "return" if self.improve_ready() => {
                     self.keep_improved(cx);
                     return;
                 }
                 "escape" => {
-                    self.dismiss_improve();
+                    self.routing.dismiss_improve();
                     cx.notify();
                     return;
                 }
@@ -646,14 +640,14 @@ impl SheetView {
             }
         }
         // Suggested routes: Return lays them all, Esc dismisses them.
-        if self.routing.suggesting.is_some() && !self.tool.is_route() {
+        if self.routing.suggesting().is_some() && !self.tool.is_route() {
             match key.as_str() {
                 "enter" | "return" => {
                     self.accept_all_suggestions(cx);
                     return;
                 }
                 "escape" => {
-                    self.dismiss_suggestions();
+                    self.routing.dismiss_suggestions();
                     cx.notify();
                     return;
                 }
@@ -661,10 +655,10 @@ impl SheetView {
             }
         }
         // Esc lets go of the connections picked in the Connections card.
-        if key == "escape" && !self.routing.picked_connections.is_empty() {
-            self.routing.picked_connections.clear();
+        if key == "escape" && !self.routing.picked_connections().is_empty() {
+            self.routing.unpick_connections();
             // The pad the row lit, whose net Route would take instead.
-            self.pcb.pad = None;
+            self.pcb.unpick_pad();
             cx.notify();
             return;
         }
@@ -741,14 +735,12 @@ impl SheetView {
             self.via_command(cx);
             return;
         }
-        if !self.pcb.selection.is_empty() {
+        if !self.pcb.selection().is_empty() {
             let step = if modifiers.alt { 0.1 } else { 0.5 };
             match key.as_str() {
                 "escape" => {
-                    self.pcb.selection.clear();
-                    self.pcb.pad = None;
+                    self.pcb.put_down();
                     self.net_pick = None;
-                    self.pcb.drag = BoardDrag::Idle;
                     cx.notify();
                     return;
                 }
@@ -797,9 +789,9 @@ impl SheetView {
                 Tool::Wire { .. } | Tool::NoConnect => self.tool = Tool::Select,
                 _ => {
                     self.selection.clear();
-                    self.pcb.pad = None;
+                    self.pcb.unpick_pad();
                     self.net_pick = None;
-                    self.pcb.outline_selected = false;
+                    self.pcb.deselect_outline();
                     self.drag = Drag::Idle;
                     self.viewport.fits = true;
                 }

@@ -58,6 +58,32 @@ pub(crate) struct RoutingJob {
     in_card: bool,
 }
 
+impl RoutingJob {
+    pub(crate) fn new(label: String, total: usize, id: u64, in_card: bool) -> Self {
+        Self {
+            label,
+            total,
+            progress: Progress::default(),
+            id,
+            in_card,
+        }
+    }
+
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// What the job says its progress with.
+    pub(crate) fn progress(&self) -> Progress {
+        self.progress.clone()
+    }
+
+    /// Tell it to stop.
+    pub(crate) fn stop(&self) {
+        self.progress.stop.store(true, Ordering::Relaxed);
+    }
+}
+
 impl SheetView {
     /// Run `work` away from the screen as the routing job, `label`
     /// saying what it is and `total` how many pieces it has (it calls
@@ -77,7 +103,7 @@ impl SheetView {
 
     /// [`Self::run_routing`], and with `in_card` the card that started it
     /// shows its progress instead of the toolbar, and has the means to stop
-    /// it ([`Self::candidates_stopped`], [`Self::improve_stopped`]).
+    /// it ([`Routing::stop`]).
     pub(crate) fn run_routing_at<T: Send + 'static>(
         &mut self,
         label: impl Into<String>,
@@ -87,17 +113,8 @@ impl SheetView {
         apply: impl FnOnce(&mut SheetView, T, bool, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        self.stop_routing();
-        self.routing.jobs_started += 1;
-        let id = self.routing.jobs_started;
-        let progress = Progress::default();
-        self.routing.job = Some(RoutingJob {
-            label: label.into(),
-            total,
-            progress: progress.clone(),
-            id,
-            in_card,
-        });
+        self.routing.stop();
+        let (id, progress) = self.routing.begin_job(label.into(), total, in_card);
         let made_from: Weak<Drawing> = Arc::downgrade(&self.drawing);
         let result: Arc<Mutex<Option<T>>> = Arc::default();
         let finished = Arc::new(AtomicBool::new(false));
@@ -118,10 +135,10 @@ impl SheetView {
             let done = finished.load(Ordering::Acquire);
             let alive = cx.update(|app| {
                 this.update(app, |view, cx| {
-                    let ours = view.routing.job.as_ref().is_some_and(|j| j.id == id);
+                    let ours = view.routing.is_job(id);
                     if done && ours {
-                        let job = view.routing.job.take();
-                        let note_before = view.routing.lay_note.clone();
+                        let job = view.routing.end_job();
+                        let note_before = view.routing.note().map(str::to_string);
                         let out = lock(&result).take();
                         let current = made_from
                             .upgrade()
@@ -132,7 +149,7 @@ impl SheetView {
                         if let Some(job) = job {
                             let body = job_notice::notice_body(
                                 note_before.as_deref(),
-                                view.routing.lay_note.as_deref(),
+                                view.routing.note(),
                             );
                             view.tell_job_done(&job.label, started.elapsed(), body, cx);
                         }
@@ -149,24 +166,9 @@ impl SheetView {
         .detach();
     }
 
-    /// Tell the job going, if any, to stop; it's forgotten (what it found
-    /// is dropped).
-    pub(crate) fn stop_routing(&mut self) {
-        if let Some(job) = self.routing.job.take() {
-            job.progress.stop.store(true, Ordering::Relaxed);
-        }
-        // Candidates coming in stop where they are.
-        self.candidates_stopped();
-        self.improve_stopped();
-        // Suggestions coming in stop where they are.
-        if let Some(s) = self.routing.suggesting.as_mut() {
-            s.stopped();
-        }
-    }
-
     /// The toolbar's view of the job going: what, how far, and Stop.
     pub(crate) fn routing_status(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let job = self.routing.job.as_ref().filter(|j| !j.in_card)?;
+        let job = self.routing.job().filter(|j| !j.in_card)?;
         let done = job.progress.done().min(job.total);
         let text = if job.total > 1 {
             format!(
@@ -218,14 +220,14 @@ impl SheetView {
 
     /// Whether the job going is the one labelled `label`.
     pub(crate) fn job_going(&self, label: &str) -> bool {
-        self.routing.job.as_ref().is_some_and(|j| j.label == label)
+        self.routing.job().is_some_and(|j| j.label == label)
     }
 
     /// **Stop**: stop the job going, keeping what it has handed over so
     /// far (suggestions shown stay).
     pub(crate) fn stop_job(&mut self, cx: &mut Context<Self>) {
-        self.stop_routing();
-        self.routing.lay_note = Some("Stopped.".into());
+        self.routing.stop();
+        self.routing.say("Stopped.".into());
         cx.notify();
     }
 }

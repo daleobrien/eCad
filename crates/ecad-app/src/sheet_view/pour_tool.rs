@@ -30,9 +30,7 @@ impl SheetView {
         }
         let line = Stroke::default();
         self.take_up(Tool::Outline { keepout, line });
-        self.pcb.selection.clear();
-        self.pcb.picked_pour = None;
-        self.pcb.picked_keepout = None;
+        self.pcb.clear_for_outline();
         cx.notify();
     }
 
@@ -95,7 +93,7 @@ impl SheetView {
             self.finish_keepout(outline, cx);
             return;
         }
-        let mut zone = Zone::new(&self.likely_pour_net(), self.routing.layer);
+        let mut zone = Zone::new(&self.likely_pour_net(), self.routing.layer());
         zone.outline = outline;
         let id = zone.id;
         self.push_undo();
@@ -108,8 +106,7 @@ impl SheetView {
 
     /// Pick pour `id`, its card unfolded.
     pub(crate) fn pick_pour(&mut self, id: Uuid) {
-        self.pcb.picked_pour = Some(id);
-        self.pcb.picked_keepout = None;
+        self.pcb.pick_pour(id);
         self.open.pour = true;
     }
 
@@ -123,7 +120,7 @@ impl SheetView {
     pub(crate) fn pours_at(&self, bp: Pt) -> Vec<Uuid> {
         let fills = self.pour_fills_shown();
         let mut found: Vec<_> = fills.iter().filter(|fill| fill.contains(bp)).collect();
-        found.sort_by_key(|fill| fill.layer != self.routing.layer);
+        found.sort_by_key(|fill| fill.layer != self.routing.layer());
         found.into_iter().map(|fill| fill.zone).collect()
     }
 
@@ -131,7 +128,7 @@ impl SheetView {
     /// (Or of the picked keep-out's.)
     pub(crate) fn pour_corner_at(&self, bp: Pt) -> Option<(Uuid, usize)> {
         let board = self.board_ref()?;
-        let (id, outline) = match (self.pcb.picked_keepout, self.pcb.picked_pour) {
+        let (id, outline) = match (self.pcb.picked_keepout(), self.pcb.picked_pour()) {
             (Some(id), _) => (id, &board.keepouts.iter().find(|k| k.id == id)?.outline),
             (None, Some(id)) => (id, &board.zones.iter().find(|z| z.id == id)?.outline),
             (None, None) => return None,
@@ -190,12 +187,12 @@ impl SheetView {
         if let Some(line) = self.tool.outline() {
             return Some((line.points.clone(), false, true));
         }
-        if let Some(id) = self.pcb.picked_keepout {
+        if let Some(id) = self.pcb.picked_keepout() {
             let board = self.board_ref()?;
             let keepout = board.keepouts.iter().find(|k| k.id == id)?;
             return Some((keepout.outline.clone(), true, true));
         }
-        let id = self.pcb.picked_pour?;
+        let id = self.pcb.picked_pour()?;
         let board = self.board_ref()?;
         let zone = board.zones.iter().find(|z| z.id == id)?;
         if zone.outline.len() >= 3 {

@@ -126,7 +126,7 @@ impl SheetView {
     ) -> Div {
         let actions = actions_card(buttons)
             .children(note.map(quiet))
-            .children(self.routing.lay_note.clone().map(quiet));
+            .children(self.routing.note().map(str::to_string).map(quiet));
         div()
             .flex()
             .flex_col()

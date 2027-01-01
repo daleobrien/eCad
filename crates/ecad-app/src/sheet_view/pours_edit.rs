@@ -15,14 +15,14 @@ impl SheetView {
         }
         self.commit_edit(cx);
         let net = self.likely_pour_net();
-        let layer = self.routing.layer;
+        let layer = self.routing.layer();
         let zone = Zone::new(&net, layer);
         let id = zone.id;
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.zones.push(zone);
         }
-        self.pcb.selection.clear();
+        self.pcb.deselect();
         self.show_pour(id);
         self.open.pours = true;
         cx.notify();
@@ -52,7 +52,7 @@ impl SheetView {
                 board.zones.len() != before
             })
         });
-        self.pcb.picked_pour = self.pcb.picked_pour.filter(|picked| *picked != id);
+        self.pcb.pour_removed(id);
         cx.notify();
     }
 

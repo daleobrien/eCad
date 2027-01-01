@@ -28,10 +28,7 @@ impl SheetView {
         if let Some(line) = self.tool.wire_mut() {
             line.clear();
         }
-        self.pcb.selection.clear();
-        self.pcb.hover = None;
-        self.pcb.outline_selected = false;
-        self.pcb.drag = BoardDrag::Idle;
+        self.pcb.look_away();
         if self.tool.is_route() {
             self.tool = Tool::Select;
         }
@@ -61,10 +58,7 @@ impl SheetView {
         self.viewport.ox = screen_x - point.x as f32 * self.viewport.zoom;
         self.viewport.oy = screen_y - (self.viewport.sheet_h - point.y as f32) * self.viewport.zoom;
         self.viewport.fits = false;
-        self.pcb.selection.clear();
-        self.pcb.hover = None;
-        self.pcb.outline_selected = false;
-        self.pcb.drag = BoardDrag::Idle;
+        self.pcb.look_away();
         if self.tool.is_route() {
             self.tool = Tool::Select;
         }

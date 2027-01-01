@@ -34,7 +34,12 @@ impl SheetView {
     /// What a shove of the step to `to` would be worked out for.
     fn shove_key(&self, to: Pt) -> Option<ShoveKey> {
         let last = *self.tool.route_points().last()?;
-        Some((self.tool.route_points().len(), last, to, self.routing.layer))
+        Some((
+            self.tool.route_points().len(),
+            last,
+            to,
+            self.routing.layer(),
+        ))
     }
 
     /// The step to `to` pushing copper aside (the corners after the last
@@ -42,10 +47,10 @@ impl SheetView {
     /// there or worked out now; none when Push copper aside is off or no
     /// route is going.
     fn shove_found(&self, to: Pt) -> Option<Result<(Vec<Pt>, Shoved), Why>> {
-        if !self.routing.push_aside {
+        if !self.routing.push_aside() {
             return None;
         }
-        let session = self.routing.session.as_ref()?;
+        let session = self.routing.session()?;
         let board = self.board_ref()?;
         let key = self.shove_key(to)?;
         let mut cell = session.shove.borrow_mut();
@@ -59,7 +64,7 @@ impl SheetView {
             board,
             &session.router,
             session.start,
-            (self.routing.layer, session.width, session.track),
+            (self.routing.layer(), session.width, session.track),
             (self.tool.route_points(), to),
             &session.may,
         );
@@ -79,8 +84,7 @@ impl SheetView {
         let key = self.shove_key(to);
         let refused = self
             .routing
-            .session
-            .as_ref()?
+            .session()?
             .shove
             .borrow()
             .as_ref()
@@ -99,7 +103,7 @@ impl SheetView {
         let Some(Ok((way, shoved))) = self.shove_found(q) else {
             return false;
         };
-        let Some(session) = self.routing.session.as_ref() else {
+        let Some(session) = self.routing.session() else {
             return false;
         };
         let mut points = self.tool.route_points().to_vec();
@@ -107,7 +111,7 @@ impl SheetView {
         points.dedup_by(|p, q| p.distance(*q) < 1e-9);
         let track = ecad_core::Track {
             id: session.track,
-            ..ecad_core::Track::new(self.routing.layer, session.width, points)
+            ..ecad_core::Track::new(self.routing.layer(), session.width, points)
         };
         let derived = self.derived();
         if let Err(why) = check_shove(
@@ -126,7 +130,7 @@ impl SheetView {
             line.points.extend(way);
         }
         let pending = self.tool.route_points().len();
-        if let Some(session) = self.routing.session.as_mut() {
+        if let Some(session) = self.routing.session_mut() {
             session.pushed.push(Pushed {
                 pending,
                 shoved,
@@ -143,7 +147,7 @@ impl SheetView {
             return None;
         }
         let board = self.board_ref()?;
-        let session = self.routing.session.as_ref()?;
+        let session = self.routing.session()?;
         let key = self
             .tool
             .route_cursor()
@@ -164,11 +168,7 @@ impl SheetView {
 
     /// Push copper aside or not, from now on, and remember it.
     pub(crate) fn toggle_push_aside(&mut self, cx: &mut Context<Self>) {
-        self.routing.push_aside = !self.routing.push_aside;
-        crate::push_aside::remember(self.routing.push_aside);
-        if let Some(session) = self.routing.session.as_ref() {
-            *session.shove.borrow_mut() = None;
-        }
+        self.routing.toggle_push_aside();
         cx.notify();
     }
 }

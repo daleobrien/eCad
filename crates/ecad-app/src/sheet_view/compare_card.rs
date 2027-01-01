@@ -81,8 +81,7 @@ impl SheetView {
     pub(crate) fn open_compare(&mut self, cx: &mut Context<Self>) {
         let versions = self
             .file
-            .path
-            .as_deref()
+            .path()
             .map(|p| diff::versions(p, VERSIONS))
             .unwrap_or_default();
         self.compare = Some(Compare {
@@ -114,7 +113,7 @@ impl SheetView {
 
     fn compare_with_version(&mut self, index: usize, cx: &mut Context<Self>) {
         let (Some(path), Some(version)) = (
-            self.file.path.clone(),
+            self.file.path().map(Path::to_path_buf),
             self.compare
                 .as_ref()
                 .and_then(|c| c.versions.get(index))

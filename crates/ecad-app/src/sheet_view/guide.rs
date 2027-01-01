@@ -34,58 +34,39 @@ impl SheetView {
     /// Arm the paint brush on the active copper layer, or put it away if
     /// armed.
     pub(crate) fn toggle_paint(&mut self, cx: &mut Context<Self>) {
-        if self
-            .routing
-            .sketch
-            .as_ref()
-            .is_some_and(|s| s.brush.is_some())
-        {
-            self.routing.sketch = None;
-            self.routing.lay_note = None;
+        if self.routing.sketch().is_some_and(|s| s.brush.is_some()) {
+            self.routing.put_away_sketch();
         } else {
-            let layer = self.routing.layer;
-            self.routing.sketch = Some(Sketch {
+            let layer = self.routing.layer();
+            let sketch = Sketch {
                 brush: Some((layer, self.board_reach(BRUSH_PIXELS))),
                 ..Sketch::default()
-            });
-            self.dismiss_suggestions();
-            self.routing.lay_note = Some(with_note(
+            };
+            let how = with_note(
                 format!(
                     "Brush over routes to put them on the {} layer there.",
                     layer.title().to_lowercase()
                 ),
                 self.steering_engine("Paint").1,
-            ));
+            );
+            self.routing.take_up_sketch(sketch, how);
         }
         cx.notify();
     }
 
     /// Arm a stroke, or put it away if armed.
     pub(crate) fn toggle_sketch(&mut self, cx: &mut Context<Self>) {
-        self.routing.sketch = match &self.routing.sketch {
-            Some(s) if s.brush.is_none() => None,
-            _ => Some(Sketch::default()),
-        };
-        if self.routing.sketch.is_some() {
-            self.dismiss_suggestions();
-            self.routing.lay_note = Some(with_note(
+        let armed = self.routing.sketch().is_some_and(|s| s.brush.is_none());
+        if armed {
+            self.routing.put_away_sketch();
+        } else {
+            let how = with_note(
                 "Drag across the connections to route along the stroke.".into(),
                 self.steering_engine("Sketch").1,
-            ));
-        } else {
-            self.routing.lay_note = None;
+            );
+            self.routing.take_up_sketch(Sketch::default(), how);
         }
         cx.notify();
-    }
-
-    /// Start drawing the stroke at `bp`, if one is armed.
-    pub(crate) fn sketch_press(&mut self, bp: Pt) -> bool {
-        let Some(sketch) = self.routing.sketch.as_mut() else {
-            return false;
-        };
-        sketch.stroke = vec![bp];
-        sketch.drawing = true;
-        true
     }
 
     /// Carry the stroke on to `bp`, if one is being drawn.
@@ -93,25 +74,12 @@ impl SheetView {
         let step = self.board_ref().map_or(0.1, |board| {
             3.0 / (self.viewport.zoom.max(0.0001) as f64 * board.scale)
         });
-        let Some(sketch) = self.routing.sketch.as_mut().filter(|s| s.drawing) else {
-            return false;
-        };
-        if sketch
-            .stroke
-            .last()
-            .is_none_or(|last| last.distance(bp) >= step)
-        {
-            sketch.stroke.push(bp);
-        }
-        true
+        self.routing.sketch_drag(bp, step)
     }
 
     /// Finish the stroke and route along it, if one is being drawn.
     pub(crate) fn sketch_release(&mut self, cx: &mut Context<Self>) -> bool {
-        if !self.routing.sketch.as_ref().is_some_and(|s| s.drawing) {
-            return false;
-        }
-        let Some(Sketch { stroke, brush, .. }) = self.routing.sketch.take() else {
+        let Some(Sketch { stroke, brush, .. }) = self.routing.sketch_release() else {
             return false;
         };
         if let Some((layer, radius)) = brush {
@@ -125,7 +93,7 @@ impl SheetView {
         }
         if stroke.len() < 2 {
             // A click, not a stroke: stay armed.
-            self.routing.sketch = Some(Sketch::default());
+            self.routing.arm_sketch();
             cx.notify();
             return true;
         }
@@ -145,7 +113,7 @@ impl SheetView {
         // Painting steers each route onto the layer, so it needs an engine
         // that can be steered.
         let (engine, note) = self.steering_engine("Paint");
-        self.routing.lay_note = Some("Painting…".into());
+        self.routing.say("Painting…".into());
         cx.notify();
         let task = cx
             .background_executor()
@@ -173,14 +141,14 @@ impl SheetView {
                             ),
                         }
                     };
-                    view.routing.lay_note = Some(with_note(said, note));
+                    view.routing.say(with_note(said, note));
                     if current && moved > 0 {
                         view.push_undo();
                         if let Some(board) = view.board_mut() {
                             board.apply_reflows(&painted.relaid);
                         }
-                        view.file.dirty = true;
-                        view.pcb.selection.clear();
+                        view.file.mark_dirty();
+                        view.pcb.deselect();
                     }
                     cx.notify();
                 })
@@ -195,8 +163,9 @@ impl SheetView {
         self.ensure_board_footprints();
         let wanted = picked(&self.wanted_connections(), &stroke);
         if wanted.is_empty() {
-            self.routing.lay_note = Some("The stroke crosses no connections.".into());
-            self.dismiss_suggestions();
+            self.routing
+                .say("The stroke crosses no connections.".into());
+            self.routing.dismiss_suggestions();
             cx.notify();
             return;
         }
@@ -206,15 +175,12 @@ impl SheetView {
 
     /// The stroke to draw, while armed or drawing.
     pub(crate) fn sketch_shown(&self) -> &[Pt] {
-        self.routing
-            .sketch
-            .as_ref()
-            .map_or(&[], |s| s.stroke.as_slice())
+        self.routing.sketch().map_or(&[], |s| s.stroke.as_slice())
     }
 
     /// The brush's layer and reach, while painting.
     pub(crate) fn brush_shown(&self) -> Option<(CopperLayer, f64)> {
-        self.routing.sketch.as_ref().and_then(|s| s.brush)
+        self.routing.sketch().and_then(|s| s.brush)
     }
 }
 

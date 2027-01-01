@@ -10,20 +10,18 @@ use ecad_core::footprints::path_for;
 
 impl SheetView {
     pub(crate) fn autosave(&mut self) {
-        let Some(path) = self.file.path.clone() else {
+        let Some(path) = self.file.path().map(Path::to_path_buf) else {
             return;
         };
-        if self.would_lose_changes(&path) {
+        if self.file.would_lose_changes(&path) {
             return;
         }
-        self.file.save_turn += 1;
+        self.file.begin_save();
         self.keep_footprints();
         let drawing = self.drawing_to_save();
-        match ecad_core::document::save_drawing_as(&drawing, &path, self.file.as_text) {
+        match ecad_core::document::save_drawing_as(&drawing, &path, self.file.as_text()) {
             Ok(mark) => {
-                self.file.mark = Some(mark);
-                self.file.view_saved = drawing.view.clone();
-                self.file.dirty = false;
+                self.file.saved(mark, drawing.view.clone());
                 self.now_saved();
             }
             Err(error) => self.not_saved(&path, &error),
@@ -35,17 +33,17 @@ impl SheetView {
     /// on another thread. The file itself is written on this one, so no two
     /// saves are ever at it at once.
     pub(super) fn autosave_aside(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.file.path.clone() else {
+        let Some(path) = self.file.path().map(Path::to_path_buf) else {
             return;
         };
-        if self.would_lose_changes(&path) {
+        if self.file.would_lose_changes(&path) {
             return;
         }
-        self.file.save_turn += 1;
+        let turn = self.file.begin_save();
         self.keep_footprints();
-        let (drawing, text) = (self.drawing_to_save(), self.file.as_text);
-        let (turn, was) = (self.file.save_turn, self.drawing.clone());
-        self.file.autosave_scheduled = true;
+        let (drawing, text) = (self.drawing_to_save(), self.file.as_text());
+        let was = self.drawing.clone();
+        self.file.autosave_begun();
         let ready = cx.background_executor().spawn(async move {
             let bytes = ecad_core::document::drawing_bytes(&drawing, text);
             (bytes, drawing.view.clone())
@@ -53,10 +51,10 @@ impl SheetView {
         cx.spawn(async move |this, cx| {
             let (bytes, view) = ready.await;
             this.update(cx, |this, cx| {
-                this.file.autosave_scheduled = false;
+                this.file.autosave_due();
                 // Saved another way, or another drawing shown, meanwhile; or
                 // the file was changed outside, which the bar asks about.
-                if this.file.save_turn != turn || this.would_lose_changes(&path) {
+                if !this.file.is_turn(turn) || this.file.would_lose_changes(&path) {
                     cx.notify();
                     return;
                 }
@@ -65,20 +63,21 @@ impl SheetView {
                 let saved_now = saved.is_ok();
                 match saved {
                     Ok(mark) => {
-                        this.file.mark = Some(mark);
                         // Changed since, or looked at elsewhere: saved again
                         // soon.
                         let now = this.capture_view();
                         let moved = !view.as_ref().is_some_and(|v| v.similar(&now));
-                        this.file.dirty = moved || !Arc::ptr_eq(&this.drawing, &was);
-                        this.file.view_saved = view;
+                        this.file.saved(mark, view);
+                        if moved || !Arc::ptr_eq(&this.drawing, &was) {
+                            this.file.mark_dirty();
+                        }
                         this.now_saved();
                     }
                     Err(error) => this.not_saved(&path, &error),
                 }
                 // Drawing again is what starts the next autosave. One that
                 // fails as before waits for something else to change.
-                if this.message != said || (saved_now && this.file.dirty) {
+                if this.message != said || (saved_now && this.file.is_dirty()) {
                     cx.notify();
                 }
             })
@@ -90,11 +89,11 @@ impl SheetView {
     /// [`Self::autosave`], if there's anything to save. In a browser a
     /// drawing with no file gets one, so closing the page loses nothing.
     pub(crate) fn autosave_changes(&mut self, cx: &mut Context<Self>) {
-        if !self.file.dirty {
+        if !self.file.is_dirty() {
             return;
         }
         #[cfg(target_family = "wasm")]
-        if self.file.path.is_none() && self.library_edit.is_none() {
+        if self.file.path().is_none() && self.library_edit.is_none() {
             let path = crate::web_page::place_for(&self.display_name, None);
             self.write_over(&path);
             crate::refresh_menus(cx);
@@ -106,21 +105,17 @@ impl SheetView {
 
     /// Save the drawing a moment after it changes.
     pub(crate) fn maybe_schedule_autosave(&mut self, cx: &mut Context<Self>) {
-        // Changed outside, it waits until it's said which to keep.
-        let waits = self.file.changed || self.file.autosave_scheduled;
-        // In a browser a new drawing is given a file when it's saved.
-        let has_place = self.file.path.is_some() || cfg!(target_family = "wasm");
-        if !has_place || !self.file.dirty || waits {
+        if !self.file.wants_autosave() {
             return;
         }
-        self.file.autosave_scheduled = true;
+        self.file.autosave_begun();
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(1200))
                 .await;
             cx.update(|app| {
                 this.update(app, |view, cx| {
-                    view.file.autosave_scheduled = false;
+                    view.file.autosave_due();
                     // A browser saves when it can: the page may be closed.
                     if cfg!(target_family = "wasm") {
                         let said = view.message.clone();
@@ -128,10 +123,10 @@ impl SheetView {
                         if view.message != said {
                             cx.notify();
                         }
-                    } else if view.file.dirty {
+                    } else if view.file.is_dirty() {
                         view.autosave_aside(cx);
                     }
-                    if view.file.changed {
+                    if view.file.changed_outside() {
                         cx.notify();
                     }
                 })
@@ -146,29 +141,24 @@ impl SheetView {
     /// Write the drawing to `path`; true when it was saved. Not when that's
     /// its own file and something else changed it: the bar then asks.
     pub(crate) fn write_to(&mut self, path: &Path) -> bool {
-        !self.would_lose_changes(path) && self.write_over(path)
+        !self.file.would_lose_changes(path) && self.write_over(path)
     }
 
     /// [`Self::write_to`], whatever is in the file now.
     pub(crate) fn write_over(&mut self, path: &Path) -> bool {
         // Routes still settling after a move go in first.
         self.settle_now();
-        self.file.save_turn += 1;
+        self.file.begin_save();
         self.keep_footprints();
         let drawing = self.drawing_to_save();
-        match ecad_core::document::save_drawing_as(&drawing, path, self.file.as_text) {
+        match ecad_core::document::save_drawing_as(&drawing, path, self.file.as_text()) {
             Ok(mark) => {
-                self.file.mark = Some(mark);
-                self.file.view_saved = drawing.view.clone();
-                self.file.changed = false;
-                self.file.path = Some(path.to_path_buf());
+                self.file.saved_at(path, mark, drawing.view.clone());
                 self.display_name = path
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
-                self.file.dirty = false;
-                self.file.autosave_scheduled = false;
                 self.now_saved();
                 crate::recent::add(path);
                 true
@@ -186,7 +176,7 @@ impl SheetView {
             self.save_library_edit(cx);
             return;
         }
-        if let Some(path) = self.file.path.clone() {
+        if let Some(path) = self.file.path().map(Path::to_path_buf) {
             if self.write_to(&path) {
                 give_copy(&path);
                 crate::refresh_menus(cx);
@@ -201,8 +191,8 @@ impl SheetView {
     /// Save in the text form (for version control), or compressed, from
     /// now on: straight away if the drawing has a file, else asking where.
     pub(crate) fn save_in_form(&mut self, text: bool, cx: &mut Context<Self>) {
-        self.file.as_text = text;
-        match self.file.path.clone() {
+        self.file.save_as_text(text);
+        match self.file.path().map(Path::to_path_buf) {
             Some(path) => {
                 if self.write_to(&path) {
                     give_copy(&path);
@@ -230,7 +220,7 @@ impl SheetView {
         if self.library_edit.is_some() {
             self.end_library_edit(cx);
         }
-        if self.file.dirty {
+        if self.file.is_dirty() {
             self.settle_now();
             self.autosave();
         }
@@ -239,14 +229,14 @@ impl SheetView {
     /// Show a new, empty drawing in place of this one.
     pub(crate) fn new_drawing(&mut self, cx: &mut Context<Self>) {
         self.show_unsaved(Drawing::new_drawing(), "Untitled".to_string(), cx);
-        self.file.dirty = false;
+        self.file.mark_clean();
     }
 
     /// Whether this is a new drawing nothing's been done to, which a file
     /// can be opened in place of.
     pub(crate) fn is_untouched(&self) -> bool {
-        self.file.path.is_none()
-            && !self.file.dirty
+        self.file.path().is_none()
+            && !self.file.is_dirty()
             && self.display_name == "Untitled"
             && self.library_edit.is_none()
             && self.editing.is_none()
@@ -261,7 +251,7 @@ impl SheetView {
         let whole = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         let path = whole(path);
         let edited = self.library_edit.iter().flat_map(|edit| edit.files());
-        let mut here = self.file.path.as_deref().into_iter().chain(edited);
+        let mut here = self.file.path().into_iter().chain(edited);
         here.any(|file| whole(file) == path)
     }
 
@@ -269,20 +259,16 @@ impl SheetView {
     pub(super) fn show_example(&mut self, drawing: Drawing, title: String, cx: &mut Context<Self>) {
         self.show_unsaved(drawing, title, cx);
         // There's nothing of theirs in it to lose yet.
-        self.file.dirty = false;
+        self.file.mark_clean();
     }
 
     /// Show `drawing`, which has no file yet, in place of this one.
     pub(super) fn show_unsaved(&mut self, drawing: Drawing, name: String, cx: &mut Context<Self>) {
         self.put_away(cx);
         self.drawing = Arc::new(drawing);
-        self.file.path = None;
-        self.file.mark = None;
-        self.file.changed = false;
-        self.file.as_text = false;
+        self.file.opened_unsaved();
         self.display_name = name;
         self.history.clear();
-        self.file.dirty = true;
         self.clear_for_drawing();
         self.viewport.fits = true;
         self.fold_library_categories();
@@ -483,7 +469,7 @@ impl SheetView {
             .into_iter()
             .map(|(name, text)| (name, text.into_bytes()))
             .collect();
-        let folder = file_dialogs::folder_of(self.file.path.as_deref());
+        let folder = file_dialogs::folder_of(self.file.path());
         let name = format!("{} manufacturing.zip", self.display_name);
         file_dialogs::export(&folder, &name, ecad_core::zip::archive(&files), cx);
     }
@@ -514,7 +500,7 @@ impl SheetView {
         }
 
         // The drawing that is open, if its file isn't already current.
-        if let Some(path) = self.file.path.clone() {
+        if let Some(path) = self.file.path().map(Path::to_path_buf) {
             let needs_upgrade = match disk::read(&path) {
                 Ok(bytes) => match ecad_core::document::inspect(&bytes) {
                     Ok(info) => {
@@ -553,7 +539,7 @@ impl SheetView {
     /// Ask where to save `content`, a file with extension `ext`, and write
     /// it there.
     pub(crate) fn export_bytes(&mut self, ext: &str, content: Vec<u8>, cx: &mut Context<Self>) {
-        let folder = file_dialogs::folder_of(self.file.path.as_deref());
+        let folder = file_dialogs::folder_of(self.file.path());
         let name = format!("{}.{}", self.display_name, ext);
         file_dialogs::export(&folder, &name, content, cx);
     }
@@ -575,22 +561,17 @@ impl SheetView {
         let mark = ecad_core::file_mark::FileMark::read(path).unwrap_or_default();
         match ecad_core::document::load_drawing_noted(path) {
             Ok((drawing, note)) => {
-                self.file.mark = mark;
-                self.file.changed = false;
+                self.file.opened(path, mark);
                 if let Some(note) = note {
                     self.notice(format!("{}: {note}", path.display()));
                 }
                 self.drawing = Arc::new(drawing);
-                // Saved again the way it was.
-                self.file.as_text = ecad_core::document::is_text_file(path);
-                self.file.path = Some(path.to_path_buf());
                 self.display_name = path
                     .file_stem()
                     .and_then(|s| s.to_str())
                     .unwrap_or("Untitled")
                     .to_string();
                 self.history.clear();
-                self.file.dirty = false;
                 self.clear_for_drawing();
                 match self.drawing.view.clone() {
                     Some(state) => self.open_view_state(&state),
@@ -617,18 +598,12 @@ impl SheetView {
         self.hover = None;
         self.drag = Drag::Idle;
         self.editing = None;
-        self.pcb.selection.clear();
-        self.pcb.hover = None;
-        self.pcb.pad = None;
+        self.pcb.clear_for_drawing();
         self.net_pick = None;
-        self.pcb.outline_selected = false;
-        self.pcb.drag = BoardDrag::Idle;
         self.tool = Tool::Select;
-        self.file.autosave_scheduled = false;
-        self.file.save_turn += 1;
+        self.file.drop_autosave();
         self.viewport.restore_centre = None;
         self.view_synced = None;
-        self.file.view_saved = None;
         self.page_views.clear();
         self.viewport.before_fit = None;
         self.viewport.fitted = None;
@@ -636,10 +611,7 @@ impl SheetView {
         self.timeline = Default::default();
         self.branches = Default::default();
         // Routing for the drawing that was open stops.
-        self.dismiss_suggestions();
-        self.stop_routing();
-        self.routing.reflow = Default::default();
-        self.routing.nudge = Default::default();
+        self.routing.clear_for_drawing();
     }
 
     /// Ask for a file, and open it in a window of its own (`windows.rs`). A

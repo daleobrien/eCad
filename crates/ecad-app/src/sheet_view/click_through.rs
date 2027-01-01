@@ -46,18 +46,6 @@ impl SheetView {
         stack
     }
 
-    /// The one thing picked on the board, if just one is.
-    pub(crate) fn board_picked(&self) -> Option<BoardPick> {
-        let mut ids = self.pcb.selection.iter();
-        match (ids.next(), ids.next()) {
-            (Some(&id), None) => Some(BoardPick::Item(id)),
-            (Some(_), Some(_)) => None,
-            _ if self.pcb.outline_selected => Some(BoardPick::Outline),
-            _ => (self.pcb.picked_keepout.map(BoardPick::Keepout))
-                .or(self.pcb.picked_pour.map(BoardPick::Pour)),
-        }
-    }
-
     /// What a click at `bp` picks in place of `picked`: the next thing under
     /// it, or from the last the first. `None` when there's nothing else, or
     /// `picked` isn't there.
@@ -71,7 +59,7 @@ impl SheetView {
     /// letting go now is a click. The handles of a pour, a keep-out, the
     /// outline and a footprint's turn don't count: a click on one keeps it.
     pub(crate) fn board_press_was_click(&self) -> bool {
-        match self.pcb.drag {
+        match self.pcb.drag() {
             BoardDrag::Idle => true,
             BoardDrag::Move { recorded, .. }
             | BoardDrag::AreaMove { recorded, .. }
@@ -89,22 +77,17 @@ impl SheetView {
     /// Pick `pick` alone, as a click on it at `bp` with nothing over it
     /// would.
     pub(crate) fn pick_on_board(&mut self, pick: BoardPick, bp: Pt) {
-        self.pcb.selection.clear();
-        self.pcb.pad = None;
-        self.pcb.track_piece = None;
-        self.pcb.outline_selected = false;
-        self.pcb.picked_pour = None;
-        self.pcb.picked_keepout = None;
+        self.pcb.unpick_all();
         match pick {
             BoardPick::Item(id) => {
-                self.pcb.selection.insert(id);
-                self.pcb.pad = self.board_pad_of(id, bp);
+                self.pcb.select_only(id);
+                self.pcb.pick_pad(self.board_pad_of(id, bp));
                 self.show_properties();
             }
-            BoardPick::Outline => self.pcb.outline_selected = true,
+            BoardPick::Outline => self.pcb.select_outline(),
             BoardPick::Pour(id) => self.show_pour(id),
             BoardPick::Keepout(id) => {
-                self.pcb.picked_keepout = Some(id);
+                self.pcb.pick_keepout(id);
                 self.show_properties();
             }
         }

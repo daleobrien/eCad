@@ -25,7 +25,7 @@ impl SheetView {
     /// What `track` is electrically, as the pours were last filled.
     fn electrical(&self, board: &Board, track: &Track) -> Option<Electrical> {
         let fills = self.fills_made();
-        if let Some(last) = self.pcb.electrical.borrow().as_ref() {
+        if let Some(last) = self.pcb.electrical().borrow().as_ref() {
             let same = last
                 .drawing
                 .upgrade()
@@ -36,7 +36,7 @@ impl SheetView {
         }
         let net = self.copper_net(track.id);
         let found = of_track(board, &self.made_track(track), net, &self.standing_fills());
-        *self.pcb.electrical.borrow_mut() = Some(Worked {
+        *self.pcb.electrical().borrow_mut() = Some(Worked {
             drawing: Arc::downgrade(&self.drawing),
             fills,
             track: track.id,

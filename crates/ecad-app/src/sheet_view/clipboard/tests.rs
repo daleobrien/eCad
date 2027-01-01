@@ -69,7 +69,7 @@ fn parts_copied_in_one_drawing_paste_in_another(cx: &mut TestAppContext) {
     }
     to.update(cx, |view, _| {
         assert_eq!(view.selection.len(), 1);
-        assert!(view.file.dirty && view.message.is_some());
+        assert!(view.file.is_dirty() && view.message.is_some());
         view.undo();
         view.undo();
     });

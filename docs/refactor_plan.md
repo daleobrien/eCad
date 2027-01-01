@@ -124,19 +124,22 @@ the cost of a crate.
 
 ### F3: `SheetView`
 
-`state_groups.rs` already has `file`, `pcb` and `routing`. Carry on that way;
+`sheet_view/state/` has `file`, `pcb` and `routing`. Carry on that way;
 don't make separate GPUI entities, as nearly every card reads the drawing and
 selection, and they'd have to keep each other up to date.
 
+- [x] Give each of the three groups there were a file (`state/file.rs`,
+  `state/routing.rs`, `state/board_view.rs`), its fields private to it, and
+  methods for what's done to it: what starts, stops and puts away a run, what
+  puts down a selection, a drag from start to end, a file saved or opened.
+- [x] Methods that only touch one of those three move to it.
 - [ ] Group the loose fields (most of its 91) by what uses them: **chrome** (panels,
   palettes, toolbars, menus and their holds), **cards** (notes, scrolls and
   previews one card uses), **ink and tool**, **schematic** (selection, hover,
   drag, wiring that follows). `drawing`, `history`, `viewport` and `focus`
   stay at the top.
-- [ ] Give each group a file, its fields private to it, and methods for
-  what's done to it. Start with `routing` (about 300 uses): what starts,
-  stops and puts away a run becomes its methods, as those fields must change together.
-- [ ] Methods that only read a group move to it. One that needs the whole
+- [ ] Give each of those a file, private fields and methods in the same way.
+- [ ] Methods that only read one of those move to it. One that needs the whole
   view stays on `SheetView`; there's no target for how many.
 
 ### F4: long functions

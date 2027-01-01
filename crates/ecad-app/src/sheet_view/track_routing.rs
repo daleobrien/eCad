@@ -31,7 +31,7 @@ impl SheetView {
             return HashSet::new();
         };
         self.pcb
-            .selection
+            .selection()
             .iter()
             .filter(|id| {
                 board.tracks.iter().any(|t| t.id == **id) || board.vias.iter().any(|v| v.id == **id)
@@ -88,7 +88,7 @@ impl SheetView {
                 })
             },
             move |view, found, current, cx| {
-                view.routing.lay_note = Some(match (found, current) {
+                let said: String = match (found, current) {
                     (_, false) => "The board changed while re-routing, so nothing changed.".into(),
                     (Err(why), true) => why,
                     (Ok(relaid), true) if same_copper(&view.drawing, &relaid) => {
@@ -97,7 +97,7 @@ impl SheetView {
                     (Ok(relaid), true) => {
                         view.push_undo();
                         view.drawing = Arc::new(relaid);
-                        view.file.dirty = true;
+                        view.file.mark_dirty();
                         // A route already the cheapest way kept its copper.
                         let on_board: HashSet<Uuid> = view
                             .board_ref()
@@ -107,8 +107,7 @@ impl SheetView {
                             })
                             .unwrap_or_default();
                         view.pcb
-                            .selection
-                            .retain(|id| !taken.contains(id) || on_board.contains(id));
+                            .keep_selected(|id| !taken.contains(id) || on_board.contains(id));
                         let kept = old_tracks
                             .iter()
                             .filter(|ids| ids.iter().all(|id| on_board.contains(id)))
@@ -129,7 +128,8 @@ impl SheetView {
                             format!("{relaid} {}", trimmed.note())
                         }
                     }
-                });
+                };
+                view.routing.say(said);
                 cx.notify();
             },
             cx,
@@ -145,12 +145,12 @@ impl SheetView {
     /// list: once that's routed, the rest of its net wasn't asked for.
     pub(crate) fn selected_pad_net(&self) -> Option<usize> {
         self.picked_pad_net()
-            .filter(|_| self.routing.picked_connections.is_empty())
+            .filter(|_| self.routing.picked_connections().is_empty())
     }
 
     /// The copper of the pad picked.
     pub(crate) fn picked_pad_site(&self) -> Option<PadSite> {
-        let (placement, index) = self.pcb.pad?;
+        let (placement, index) = self.pcb.pad()?;
         let derived = self.derived();
         let copper = derived.copper.as_ref()?;
         copper
@@ -234,7 +234,7 @@ impl SheetView {
             return Vec::new();
         };
         let mut out: Vec<Reroute> = Vec::new();
-        for id in &self.pcb.selection {
+        for id in self.pcb.selection() {
             if out.iter().any(|re| re.tracks.contains(id)) {
                 continue;
             }

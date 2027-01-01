@@ -18,7 +18,7 @@ impl SheetView {
             return;
         };
         // With Sketch armed, pressing starts the stroke.
-        if self.sketch_press(bp) {
+        if self.routing.sketch_press(bp) {
             cx.notify();
             return;
         }
@@ -35,27 +35,24 @@ impl SheetView {
             return;
         }
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
-        self.pcb.pad = None;
         // Clicked again there, what's picked gives way to what's under it
         // once the button is let go without a drag.
         let again = !toggling && self.pressed_there(bp);
-        let picked = self.board_picked().filter(|_| again);
+        let picked = self.pcb.picked().filter(|_| again);
         let piece = self.picked_piece();
-        self.pcb.next_under = picked.and_then(|picked| self.board_next_under(picked, bp));
+        let next = picked.and_then(|picked| self.board_next_under(picked, bp));
         // A footprint clicked through to is the one held, whatever's over it.
         let held = matches!(picked, Some(BoardPick::Item(id))
             if self.board_placements_at(bp).contains(&id));
-        self.pcb.last_press = Some(bp);
-        self.routing.picked_connections.clear();
+        // The outline's corners can only be dragged once it is selected, and
+        // pressing the track selected on its own picks a piece or a corner
+        // of it to drag.
+        let outline_was_selected = self.pcb.press(bp, next);
+        self.routing.unpick_connections();
         self.net_pick = None;
         self.selection.clear();
         self.hover = None;
         self.drag = Drag::Idle;
-        // The outline's corners can only be dragged once it is selected.
-        let outline_was_selected = std::mem::take(&mut self.pcb.outline_selected);
-        // Pressing the track selected on its own picks a piece or a corner
-        // of it to drag.
-        self.pcb.track_piece = None;
         // Pressing a track the new router laid gets ready to drag the
         // route somewhere new.
         if !toggling && !held && self.press_route(bp) {
@@ -66,7 +63,7 @@ impl SheetView {
             // A piece just picked stays; it takes another click to go on.
             let now = self.picked_piece();
             if now.is_some_and(|now| piece.is_none_or(|was| was.index != now.index)) {
-                self.pcb.next_under = None;
+                self.pcb.press_picked();
             }
             cx.notify();
             return;
@@ -74,77 +71,66 @@ impl SheetView {
         // The picked pour's corners can be dragged; any other click puts
         // the pour down (a click on its copper picks it again, on release).
         if let Some((zone, index)) = self.pour_corner_at(bp).filter(|_| !toggling) {
-            self.pcb.selection.clear();
-            self.pcb.drag = BoardDrag::PourCorner {
+            self.pcb.deselect();
+            self.pcb.begin_drag(BoardDrag::PourCorner {
                 zone,
                 index,
                 recorded: false,
                 pitch,
-            };
+            });
             cx.notify();
             return;
         }
-        self.pcb.picked_pour = None;
-        self.pcb.picked_keepout = None;
+        self.pcb.unpick_areas();
 
         if let Some(index) = self.board_corner_at(bp).filter(|_| outline_was_selected) {
-            self.pcb.outline_selected = true;
-            self.pcb.selection.clear();
-            self.pcb.drag = BoardDrag::Corner {
+            self.pcb.select_outline();
+            self.pcb.begin_drag(BoardDrag::Corner {
                 index,
                 recorded: false,
                 pitch,
-            };
+            });
             cx.notify();
             return;
         }
         if let Some(id) = self.board_draft_at(bp).filter(|_| !held) {
             if toggling {
-                if !self.pcb.selection.remove(&id) {
-                    self.pcb.selection.insert(id);
-                }
-                self.pcb.drag = BoardDrag::Idle;
+                self.pcb.toggle_selected(id);
+                self.pcb.end_drag();
             } else {
-                if !self.pcb.selection.contains(&id) {
-                    self.pcb.selection.clear();
-                    self.pcb.selection.insert(id);
-                }
+                self.pcb.select_held(id);
                 self.show_properties();
                 let reference = self
                     .board_ref()
                     .and_then(|board| board.drafts.iter().find(|d| d.id == id))
                     .map(|d| d.bounds().center())
                     .unwrap_or(bp);
-                self.pcb.drag = BoardDrag::Move {
+                self.pcb.begin_drag(BoardDrag::Move {
                     start: bp,
                     reference,
                     applied: Pt::ORIGIN,
                     recorded: false,
                     pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
-                };
+                });
             }
             cx.notify();
             return;
         }
         if let Some(id) = self.board_text_at(bp).filter(|_| !held) {
             if ev.click_count >= 2 && !toggling {
-                self.pcb.selection = HashSet::from([id]);
+                self.pcb.select_only(id);
                 self.show_properties();
                 self.start_board_text_edit(id, BoardTextField::Words, cx);
                 return;
             }
             if toggling {
-                if !self.pcb.selection.remove(&id) {
-                    self.pcb.selection.insert(id);
-                }
-                self.pcb.drag = BoardDrag::Idle;
+                self.pcb.toggle_selected(id);
+                self.pcb.end_drag();
             } else {
-                if !self.pcb.selection.contains(&id) {
-                    self.pcb.selection = HashSet::from([id]);
-                }
+                self.pcb.select_held(id);
                 self.show_properties();
                 let texts = self.board_ref().map(|board| &board.texts);
-                self.pcb.drag = BoardDrag::Move {
+                self.pcb.begin_drag(BoardDrag::Move {
                     start: bp,
                     reference: texts
                         .and_then(|texts| texts.iter().find(|t| t.id == id))
@@ -152,7 +138,7 @@ impl SheetView {
                     applied: Pt::ORIGIN,
                     recorded: false,
                     pitch: if ev.modifiers.alt { 0.01 } else { 0.05 },
-                };
+                });
             }
             cx.notify();
             return;
@@ -173,24 +159,19 @@ impl SheetView {
         // so it can be dragged. Shift adds the first instead.
         let pressed = under
             .iter()
-            .find(|id| !toggling && self.pcb.selection.contains(id))
+            .find(|id| !toggling && self.pcb.selection().contains(id))
             .or(under.first());
         if let Some(&id) = pressed {
             // A click on a pad picks the pad too, lighting up its net.
-            self.pcb.pad = self.board_pad_of(id, bp);
+            self.pcb.pick_pad(self.board_pad_of(id, bp));
             if ev.click_count >= 2 && !toggling {
                 // Double-clicking a footprint picks it alone.
-                self.pcb.selection = HashSet::from([id]);
+                self.pcb.select_only(id);
             }
             if toggling {
-                if !self.pcb.selection.remove(&id) {
-                    self.pcb.selection.insert(id);
-                }
+                self.pcb.toggle_selected(id);
             } else {
-                if !self.pcb.selection.contains(&id) {
-                    self.pcb.selection.clear();
-                    self.pcb.selection.insert(id);
-                }
+                self.pcb.select_held(id);
                 // Clicking a footprint shows its placement's details.
                 self.show_properties();
             }
@@ -204,28 +185,25 @@ impl SheetView {
                         .map(|p| p.offset)
                 })
                 .unwrap_or(Pt::ORIGIN);
-            self.pcb.drag = BoardDrag::Move {
+            self.pcb.begin_drag(BoardDrag::Move {
                 start: bp,
                 reference,
                 applied: Pt::ORIGIN,
                 recorded: false,
                 pitch,
-            };
+            });
             cx.notify();
             return;
         }
         if let Some(id) = self.board_copper_at(bp) {
             if toggling {
-                if !self.pcb.selection.remove(&id) {
-                    self.pcb.selection.insert(id);
-                }
+                self.pcb.toggle_selected(id);
             } else {
-                self.pcb.selection.clear();
-                self.pcb.selection.insert(id);
+                self.pcb.select_only(id);
                 // Its details: its net, and ways to route it.
                 self.show_properties();
             }
-            self.pcb.drag = BoardDrag::Idle;
+            self.pcb.end_drag();
             // A via can be dragged, the tracks ending on it following.
             if !toggling {
                 self.press_via(id, bp, pitch);
@@ -234,9 +212,8 @@ impl SheetView {
             return;
         }
         if !self.board_is_endless() && self.board_edge_at(bp) {
-            self.pcb.outline_selected = true;
-            self.pcb.selection.clear();
-            self.pcb.drag = BoardDrag::Idle;
+            self.pcb.select_outline();
+            self.pcb.end_drag();
             cx.notify();
             return;
         }
@@ -246,21 +223,21 @@ impl SheetView {
                 .is_some_and(|board| ecad_core::geometry::polygon_contains(&board.outline, bp));
         if inside {
             if !toggling {
-                self.pcb.selection.clear();
+                self.pcb.deselect();
             }
-            self.pcb.drag = BoardDrag::Band {
+            self.pcb.begin_drag(BoardDrag::Band {
                 origin: bp,
                 current: bp,
-            };
+            });
             cx.notify();
             return;
         }
         if let Some(origin) = self.board_ref().map(|board| board.origin) {
-            self.pcb.drag = BoardDrag::AreaMove {
+            self.pcb.begin_drag(BoardDrag::AreaMove {
                 start: sheet,
                 origin,
                 recorded: false,
-            };
+            });
         }
         cx.notify();
     }
@@ -270,20 +247,18 @@ impl SheetView {
         let Some(bp) = self.board_point(sheet) else {
             return;
         };
-        if self.sketch_drag(bp) || self.drag_route(bp) || self.drag_turn(bp, ev.modifiers.alt) {
+        if self.sketch_drag(bp) || self.pcb.drag_route(bp) || self.drag_turn(bp, ev.modifiers.alt) {
             cx.notify();
             return;
         }
         let pitch = if ev.modifiers.alt { 0.1 } else { 0.5 };
-        match self.pcb.drag {
+        match self.pcb.drag() {
             // Handled above.
             BoardDrag::Nudge { .. } | BoardDrag::Turn { .. } => {}
             BoardDrag::Idle => {
                 let hot = self.board_hover_at(bp);
                 let edge = hot.is_none() && !self.board_is_endless() && self.board_edge_at(bp);
-                if self.pcb.hover != hot || self.pcb.outline_hover != edge {
-                    self.pcb.hover = hot;
-                    self.pcb.outline_hover = edge;
+                if self.pcb.point_at(hot, edge) {
                     cx.notify();
                 }
             }
@@ -312,19 +287,13 @@ impl SheetView {
                         // What the move changes shows against how it was.
                         let before = self.routability();
                         self.push_undo();
-                        self.routing.routability_before = Some(before);
+                        self.routing.move_began(before);
                     }
-                    let ids = self.pcb.selection.clone();
+                    let ids = self.pcb.selection().clone();
                     if let Some(board) = self.board_mut() {
                         board.move_items(&ids, delta);
                     }
-                    self.pcb.drag = BoardDrag::Move {
-                        start,
-                        reference,
-                        applied: applied + delta,
-                        recorded: true,
-                        pitch,
-                    };
+                    self.pcb.moved_by(delta, pitch);
                     cx.notify();
                 }
             }
@@ -342,11 +311,7 @@ impl SheetView {
                         board.outline[index] = q;
                     }
                 }
-                self.pcb.drag = BoardDrag::Corner {
-                    index,
-                    recorded: true,
-                    pitch: drag_pitch,
-                };
+                self.pcb.drag_recorded();
                 cx.notify();
             }
             BoardDrag::Band { origin, .. } => {
@@ -377,11 +342,7 @@ impl SheetView {
                         }
                     }
                 }
-                self.pcb.selection = ids;
-                self.pcb.drag = BoardDrag::Band {
-                    origin,
-                    current: bp,
-                };
+                self.pcb.band_to(bp, ids);
                 cx.notify();
             }
             BoardDrag::TrackPiece { .. } | BoardDrag::TrackCorner { .. } => {
@@ -404,12 +365,7 @@ impl SheetView {
                     self.push_undo();
                 }
                 self.move_pour_corner(zone, index, bp.snapped(drag_pitch));
-                self.pcb.drag = BoardDrag::PourCorner {
-                    zone,
-                    index,
-                    recorded: true,
-                    pitch: drag_pitch,
-                };
+                self.pcb.drag_recorded();
                 cx.notify();
             }
             BoardDrag::AreaMove {
@@ -425,11 +381,7 @@ impl SheetView {
                 if let Some(board) = self.board_mut() {
                     board.origin = to;
                 }
-                self.pcb.drag = BoardDrag::AreaMove {
-                    start,
-                    origin,
-                    recorded: true,
-                };
+                self.pcb.drag_recorded();
                 cx.notify();
             }
         }
@@ -439,14 +391,13 @@ impl SheetView {
         if self.sketch_release(cx) {
             return;
         }
-        let next = self.pcb.next_under.take();
+        let next = self.pcb.take_next_under();
         let next = next.filter(|_| self.board_press_was_click());
         let released = self.release_route(cx);
-        if let (Some(next), Some(at)) = (next, self.pcb.last_press) {
+        if let (Some(next), Some(at)) = (next, self.pcb.last_press()) {
             self.pick_on_board(next, at);
-            self.pcb.via_drag_ends.clear();
-            self.pcb.drag = BoardDrag::Idle;
-            self.pcb.hover = self.board_hover_at(at);
+            self.pcb.end_drag();
+            self.pcb.hover_over(self.board_hover_at(at));
             cx.notify();
             return;
         }
@@ -458,14 +409,17 @@ impl SheetView {
         self.end_via_drag();
         // A click (not a drag) on a pour's copper, with nothing else
         // there, picks the pour.
-        if let BoardDrag::Band { origin, current } = self.pcb.drag {
-            if origin.distance(current) < 1e-6 && self.pcb.selection.is_empty() {
+        if let BoardDrag::Band { origin, current } = self.pcb.drag() {
+            if origin.distance(current) < 1e-6 && self.pcb.selection().is_empty() {
                 if let Some(&pour) = self.pours_at(origin).first() {
                     self.show_pour(pour);
                 } else {
-                    self.pcb.picked_keepout = self.keepouts_at(origin).first().copied();
-                    if self.pcb.picked_keepout.is_some() {
-                        self.show_properties();
+                    match self.keepouts_at(origin).first() {
+                        Some(&id) => {
+                            self.pcb.pick_keepout(id);
+                            self.show_properties();
+                        }
+                        None => self.pcb.unpick_keepout(),
                     }
                 }
             }
@@ -474,18 +428,18 @@ impl SheetView {
             start,
             recorded: false,
             ..
-        } = self.pcb.drag
+        } = self.pcb.drag()
         {
-            self.pcb.hover = self.board_hover_at(start);
+            self.pcb.hover_over(self.board_hover_at(start));
         }
         // Footprints moved or turned: the routes they carry follow.
-        if let Some(moved) = self.dragged_placements() {
-            self.pcb.drag = BoardDrag::Idle;
+        if let Some(moved) = self.pcb.dragged_placements() {
+            self.pcb.end_drag();
             self.reflow_moved(&moved, cx);
             cx.notify();
         }
-        if !matches!(self.pcb.drag, BoardDrag::Idle) {
-            self.pcb.drag = BoardDrag::Idle;
+        if self.pcb.is_dragging() {
+            self.pcb.end_drag();
             cx.notify();
         }
     }

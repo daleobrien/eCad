@@ -48,16 +48,16 @@ fn autosave_never_writes_over_changes_made_outside(cx: &mut TestAppContext) {
         // Its own saves aren't changes to it.
         change_here(view, 500.0);
         view.autosave();
-        assert_eq!((view.file.dirty, width(&path)), (false, 500.0));
+        assert_eq!((view.file.is_dirty(), width(&path)), (false, 500.0));
         change_here(view, 501.0);
         view.autosave();
-        assert_eq!((view.file.dirty, width(&path)), (false, 501.0));
+        assert_eq!((view.file.is_dirty(), width(&path)), (false, 501.0));
         assert!(view.file_changed_bar(cx).is_none());
 
         change_outside(&path, 700.0);
         change_here(view, 502.0);
         view.autosave();
-        assert_eq!((view.file.dirty, width(&path)), (true, 700.0));
+        assert_eq!((view.file.is_dirty(), width(&path)), (true, 700.0));
         assert!(view.file_changed_bar(cx).is_some());
         // Nor does a save asked for, until it's said which to keep.
         assert!(!view.write_to(&path));
@@ -74,13 +74,13 @@ fn reload_shows_the_file_and_undo_goes_back(cx: &mut TestAppContext) {
         view.autosave();
         view.reload_file(cx);
         assert_eq!(view.drawing.sheet_size.0, 700.0);
-        assert!(!view.file.dirty && !view.file.changed);
+        assert!(!view.file.is_dirty() && !view.file.changed_outside());
 
         view.undo();
         assert_eq!(view.drawing.sheet_size.0, 500.0);
         // Gone back to on purpose, so it's saved.
         view.autosave();
-        assert_eq!((view.file.dirty, width(&path)), (false, 500.0));
+        assert_eq!((view.file.is_dirty(), width(&path)), (false, 500.0));
     });
 }
 
@@ -92,7 +92,10 @@ fn keep_mine_writes_over_the_file(cx: &mut TestAppContext) {
         change_here(view, 500.0);
         view.autosave();
         view.keep_mine(cx);
-        assert_eq!((view.file.dirty, view.file.changed), (false, false));
+        assert_eq!(
+            (view.file.is_dirty(), view.file.changed_outside()),
+            (false, false)
+        );
         assert_eq!(width(&path), 500.0);
         change_here(view, 501.0);
         view.autosave();
@@ -109,7 +112,7 @@ fn a_file_that_will_not_open_leaves_yours_as_it_is(cx: &mut TestAppContext) {
         view.autosave();
         view.reload_file(cx);
         assert_eq!(view.drawing.sheet_size.0, 500.0);
-        assert!(view.file.dirty && view.file.changed);
+        assert!(view.file.is_dirty() && view.file.changed_outside());
     });
 }
 
@@ -119,7 +122,7 @@ fn the_window_notices_with_nothing_to_save(cx: &mut TestAppContext) {
     let look = |cx: &mut TestAppContext| {
         cx.executor().advance_clock(LOOK_EVERY);
         cx.run_until_parked();
-        view.update(cx, |view, _| view.file.changed)
+        view.update(cx, |view, _| view.file.changed_outside())
     };
     view.update(cx, |view, cx| view.watch_file(cx));
     cx.run_until_parked();
@@ -136,11 +139,11 @@ fn the_window_notices_with_nothing_to_save(cx: &mut TestAppContext) {
 fn a_look_from_before_a_save_is_not_a_change(cx: &mut TestAppContext) {
     let (path, view) = open("late", cx);
     view.update(cx, |view, cx| {
-        let known = view.file.mark;
+        let (_, known) = view.file.to_watch().unwrap();
         change_here(view, 500.0);
         view.autosave();
         view.file_looked_at(&path, known, true, cx);
-        assert!(!view.file.changed);
+        assert!(!view.file.changed_outside());
     });
 }
 
@@ -175,7 +178,7 @@ fn an_autosave_got_ready_aside_never_loses_a_later_change(cx: &mut TestAppContex
     cx.run_until_parked();
     assert_eq!(width(&path), 500.0);
     view.update(cx, |view, _| {
-        assert!(!view.file.dirty && !view.file.autosave_scheduled)
+        assert!(!view.file.is_dirty() && !view.file.autosave_going())
     });
 
     // Changed while it was got ready: there's more to save.
@@ -184,7 +187,7 @@ fn an_autosave_got_ready_aside_never_loses_a_later_change(cx: &mut TestAppContex
     cx.run_until_parked();
     assert_eq!(width(&path), 501.0);
     view.update(cx, |view, _| {
-        assert!(view.file.dirty && !view.file.autosave_scheduled)
+        assert!(view.file.is_dirty() && !view.file.autosave_going())
     });
 
     // Saved outright meanwhile, which is what's kept.
@@ -196,7 +199,7 @@ fn an_autosave_got_ready_aside_never_loses_a_later_change(cx: &mut TestAppContex
     cx.run_until_parked();
     assert_eq!(width(&path), 504.0);
     view.update(cx, |view, _| {
-        assert!(!view.file.dirty && !view.file.autosave_scheduled)
+        assert!(!view.file.is_dirty() && !view.file.autosave_going())
     });
 
     // Another drawing shown meanwhile: this one was saved as it was left.
@@ -214,5 +217,7 @@ fn an_autosave_got_ready_aside_never_loses_a_later_change(cx: &mut TestAppContex
     change_outside(&path, 700.0);
     cx.run_until_parked();
     assert_eq!(width(&path), 700.0);
-    view.update(cx, |view, _| assert!(view.file.dirty && view.file.changed));
+    view.update(cx, |view, _| {
+        assert!(view.file.is_dirty() && view.file.changed_outside())
+    });
 }

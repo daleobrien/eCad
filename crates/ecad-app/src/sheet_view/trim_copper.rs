@@ -48,10 +48,9 @@ impl SheetView {
             })
             .unwrap_or_default();
         self.pcb
-            .selection
-            .retain(|id| !was.contains(id) || kept.contains(id));
+            .keep_selected(|id| !was.contains(id) || kept.contains(id));
         self.drawing = Arc::new(drawing);
-        self.file.dirty = true;
+        self.file.mark_dirty();
     }
 
     /// After a re-route: trim what it left dead, in the same undo, and say
@@ -59,8 +58,7 @@ impl SheetView {
     pub(crate) fn trim_after_routing(&mut self) {
         let trimmed = self.trim_in_place();
         if !trimmed.is_empty() {
-            let note = self.routing.lay_note.take().unwrap_or_default();
-            self.routing.lay_note = Some(format!("{note} {}", trimmed.note()).trim().to_string());
+            self.routing.say_also(trimmed.note());
         }
     }
 
@@ -68,7 +66,7 @@ impl SheetView {
     /// board waits to be kept, as a change would drop it.
     pub(super) fn can_trim(&self) -> bool {
         let copper = |b: &ecad_core::board::Board| !b.tracks.is_empty() || !b.vias.is_empty();
-        self.routing.improving.is_none() && self.board_ref().is_some_and(copper)
+        self.routing.improving().is_none() && self.board_ref().is_some_and(copper)
     }
 
     /// **Trim Dead Copper**: as one undo.
@@ -82,7 +80,7 @@ impl SheetView {
             trimmed = this.trim_in_place();
             !trimmed.is_empty()
         });
-        self.routing.lay_note = Some(trimmed.note());
+        self.routing.say(trimmed.note());
         cx.notify();
     }
 
@@ -97,7 +95,7 @@ impl SheetView {
         };
         let (tracks, vias) = (board.tracks.len(), board.vias.len());
         if tracks + vias == 0 {
-            self.routing.lay_note = Some("No tracks or vias to delete.".into());
+            self.routing.say("No tracks or vias to delete.".into());
             cx.notify();
             return;
         }
@@ -125,7 +123,7 @@ impl SheetView {
     /// Take every track and via off the board, as one undo.
     pub(super) fn delete_all_copper(&mut self, cx: &mut Context<Self>) {
         // A routing job's result would be for the board as it was.
-        self.stop_routing();
+        self.routing.stop();
         let mut drawing = (*self.drawing).clone();
         let (tracks, vias) = clear_tracks_and_vias(&mut drawing);
         if tracks + vias == 0 {
@@ -135,7 +133,7 @@ impl SheetView {
             this.replace_board_copper(drawing);
             true
         });
-        self.routing.lay_note = Some(format!(
+        self.routing.say(format!(
             "Deleted {} and {}.",
             counted(tracks, "track"),
             counted(vias, "via")

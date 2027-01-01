@@ -41,8 +41,7 @@ impl SheetView {
                 .is_some_and(|d| Arc::ptr_eq(&d, &self.drawing))
                 && checked.footprints == footprints
                 && checked.filled == filled;
-            let dragging =
-                !matches!(self.drag, Drag::Idle) || !matches!(self.pcb.drag, BoardDrag::Idle);
+            let dragging = !matches!(self.drag, Drag::Idle) || self.pcb.is_dragging();
             if same || dragging {
                 return checked.report.clone();
             }
@@ -72,7 +71,7 @@ impl SheetView {
                 .pages
                 .get(*page)
                 .and_then(|p| p.board.as_ref())
-                .map(|board| crate::render::board_to_sheet(board, self.pcb.from_below, *at))
+                .map(|board| crate::render::board_to_sheet(board, self.pcb.seen_from_below(), *at))
                 .unwrap_or(*at),
         }
     }
@@ -105,7 +104,7 @@ impl SheetView {
             .and_then(|p| p.board.as_ref())
             .map(|board| {
                 let along = Pt::new(at.x + 1.0, at.y);
-                let to = crate::render::board_to_sheet(board, self.pcb.from_below, along);
+                let to = crate::render::board_to_sheet(board, self.pcb.seen_from_below(), along);
                 (to.x - point.x).hypot(to.y - point.y)
             })
             .filter(|s| *s > 0.0)

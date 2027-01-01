@@ -20,7 +20,7 @@ use ecad_core::engine::{self, RouteEngine};
 impl SheetView {
     /// The engine chosen to route with.
     pub(crate) fn route_engine(&self) -> &'static dyn RouteEngine {
-        engine::by_id(self.routing.engine)
+        engine::by_id(self.routing.engine())
     }
 
     /// The engine `tool` (one that steers its routes) routes with, and
@@ -37,14 +37,9 @@ impl SheetView {
     /// worked out with the old one are put away, and the routing ghost is
     /// worked out again.
     fn choose_route_engine(&mut self, id: &'static str, cx: &mut Context<Self>) {
-        if id == self.routing.engine {
-            return;
+        if self.routing.choose_engine(id) {
+            cx.notify();
         }
-        self.routing.engine = id;
-        crate::route_engine::remember(id);
-        self.forget_routing_found();
-        self.routing.lay_note = None;
-        cx.notify();
     }
 
     /// The Options card's Push aside row: whether a blocked Route tool
@@ -61,9 +56,9 @@ impl SheetView {
             cx,
             "push-aside",
             choices,
-            self.routing.push_aside,
+            self.routing.push_aside(),
             |this, on, cx| {
-                if on != this.routing.push_aside {
+                if on != this.routing.push_aside() {
                     this.toggle_push_aside(cx);
                 }
             },
@@ -104,8 +99,7 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.vias_in_pads = on;
         }
-        self.routing.loosened.vias = on;
-        self.forget_routing_found();
+        self.routing.vias_in_pads_chosen(on);
         cx.notify();
     }
 
@@ -113,19 +107,6 @@ impl SheetView {
     pub(crate) fn toggle_vias_in_pads(&mut self, cx: &mut Context<Self>) {
         if let Some(on) = self.board_ref().map(|board| board.vias_in_pads) {
             self.set_vias_in_pads(!on, cx);
-        }
-    }
-
-    /// Put away what was worked out with the old choices: suggestions,
-    /// candidates and the routing ghost.
-    fn forget_routing_found(&mut self) {
-        self.dismiss_suggestions();
-        if self.routing.candidates.is_some() {
-            self.stop_routing();
-            self.routing.candidates = None;
-        }
-        if let Some(session) = self.routing.session.as_ref() {
-            *session.topo.borrow_mut() = None;
         }
     }
 
@@ -165,13 +146,12 @@ impl SheetView {
         }
         self.push_undo();
         self.drawing = Arc::new(next);
-        self.file.dirty = true;
-        self.routing.loosened.angles = match style {
+        self.file.mark_dirty();
+        self.routing.style_chosen(match style {
             Style::AnyAngle | Style::Arcs => true,
             Style::Diagonal => was == Some(Style::Square),
             Style::Square => false,
-        };
-        self.forget_routing_found();
+        });
         cx.notify();
     }
 
@@ -189,7 +169,7 @@ impl SheetView {
             cx,
             "route-engine",
             choices,
-            self.routing.engine,
+            self.routing.engine(),
             |this, id, cx| this.choose_route_engine(id, cx),
         );
         option_row("Engine", pick)

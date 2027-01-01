@@ -65,15 +65,15 @@ impl SheetView {
     /// The new router's ghost for the route going, when it's switched on
     /// and the route is heading for a pad of its net.
     pub(crate) fn topo_ghost(&self, cx: &mut Context<Self>) -> Option<Rc<TopoGhost>> {
-        if !self.routing.show_topo || !self.tool.is_route() {
+        if !self.routing.shows_topo() || !self.tool.is_route() {
             return None;
         }
         let from = *self.tool.route_points().last()?;
         let cursor = self.tool.route_cursor()?;
-        let session = self.routing.session.as_ref()?;
+        let session = self.routing.session()?;
         let router = &session.router;
         let to = router.guide(session.start, cursor)?;
-        let layer = self.routing.layer;
+        let layer = self.routing.layer();
         let mut cell = session.topo.borrow_mut();
         if cell.is_none() {
             *cell = Some(TopoCache {
@@ -109,7 +109,7 @@ impl SheetView {
     /// Build the route going's map away from the screen, and keep it with
     /// the route when done (if the route is still going).
     fn build_topo_map(&self, cx: &mut Context<Self>) {
-        let (Some(session), Some(board)) = (self.routing.session.as_ref(), self.board_ref()) else {
+        let (Some(session), Some(board)) = (self.routing.session(), self.board_ref()) else {
             return;
         };
         let router = session.router.clone();
@@ -126,7 +126,7 @@ impl SheetView {
             let map = task.await;
             cx.update(|app| {
                 this.update(app, |view, cx| {
-                    let same = view.routing.session.as_ref().filter(|s| {
+                    let same = view.routing.session().filter(|s| {
                         for_router
                             .upgrade()
                             .is_some_and(|r| Arc::ptr_eq(&r, &s.router))

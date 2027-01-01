@@ -21,11 +21,10 @@ impl SheetView {
     pub(crate) fn watch_file(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(LOOK_EVERY).await;
-            let Ok(asked) = this.update(cx, |view, _| (view.file.path.clone(), view.file.mark))
-            else {
+            let Ok(asked) = this.update(cx, |view, _| view.file.to_watch()) else {
                 return;
             };
-            let (Some(path), known) = asked else {
+            let Some((path, known)) = asked else {
                 continue;
             };
             // Off the window's thread: the file may be on a slow disk.
@@ -44,8 +43,7 @@ impl SheetView {
         .detach();
     }
 
-    /// The file at `path` was found `changed` from `known`, or not. Nothing
-    /// is made of it if this window has saved or opened one meanwhile.
+    /// The file at `path` was found `changed` from `known`, or not.
     fn file_looked_at(
         &mut self,
         path: &Path,
@@ -53,27 +51,15 @@ impl SheetView {
         changed: bool,
         cx: &mut Context<Self>,
     ) {
-        let still = self.file.path.as_deref() == Some(path) && self.file.mark == known;
-        if still && self.file.changed != changed {
-            self.file.changed = changed;
+        if self.file.looked_at(path, known, changed) {
             cx.notify();
         }
-    }
-
-    /// Whether saving to `path` would lose what something else saved there.
-    /// Only the window's own file is asked about: for another, Save As has.
-    pub(crate) fn would_lose_changes(&mut self, path: &Path) -> bool {
-        if self.file.path.as_deref() != Some(path) {
-            return false;
-        }
-        self.file.changed = file_mark::changed(path, self.file.mark);
-        self.file.changed
     }
 
     /// **Reload**: show the file as it is now, as one undo step, so what was
     /// here can be gone back to.
     pub(crate) fn reload_file(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.file.path.clone() else {
+        let Some(path) = self.file.path().map(Path::to_path_buf) else {
             return;
         };
         let mark = FileMark::read(&path).unwrap_or_default();
@@ -87,23 +73,19 @@ impl SheetView {
         };
         // Routes still settling are part of what undo goes back to.
         self.settle_now();
-        self.dismiss_suggestions();
-        self.stop_routing();
+        self.routing.dismiss_suggestions();
+        self.routing.stop();
         self.push_undo();
         self.drawing = Arc::new(drawing);
         self.after_history();
-        self.pcb.selection.clear();
-        self.file.as_text = ecad_core::document::is_text_file(&path);
-        self.file.mark = mark;
-        self.file.save_turn += 1;
-        self.file.changed = false;
-        self.file.dirty = false;
+        self.pcb.deselect();
+        self.file.reloaded(mark);
         cx.notify();
     }
 
     /// **Keep Mine**: write this drawing over the file.
     pub(crate) fn keep_mine(&mut self, cx: &mut Context<Self>) {
-        if let Some(path) = self.file.path.clone() {
+        if let Some(path) = self.file.path().map(Path::to_path_buf) {
             self.write_over(&path);
         }
         cx.notify();
@@ -112,7 +94,7 @@ impl SheetView {
     /// The bar that asks which to keep, over the sheet tabs.
     pub(crate) fn file_changed_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         // With a library part being edited, your drawing is put aside.
-        if !self.file.changed || self.file.path.is_none() {
+        if !self.file.changed_outside() || self.file.path().is_none() {
             return None;
         }
         let message = format!(

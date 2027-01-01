@@ -185,6 +185,18 @@ impl Live {
     }
 }
 
+impl Candidates {
+    pub(crate) fn is_running(&self) -> bool {
+        self.running
+    }
+
+    /// No more coming: stop the run, keeping those found.
+    pub(crate) fn stop(&mut self) {
+        self.job.stop();
+        self.running = false;
+    }
+}
+
 impl Drop for Candidates {
     /// Put away, however that came about: nothing is left routing for them.
     fn drop(&mut self) {
@@ -197,18 +209,18 @@ impl SheetView {
     /// the best when done.
     pub(crate) fn start_candidates_of(&mut self, wanted: Vec<(End, End)>, cx: &mut Context<Self>) {
         self.ensure_board_footprints();
-        self.dismiss_improve();
+        self.routing.dismiss_improve();
         if wanted.is_empty() {
-            self.routing.lay_note = Some("Nothing to route.".into());
-            self.routing.candidates = None;
+            self.routing.say("Nothing to route.".into());
+            self.routing.take_candidates();
             cx.notify();
             return;
         }
-        self.dismiss_suggestions();
-        self.routing.lay_note = None;
+        self.routing.dismiss_suggestions();
+        self.routing.clear_note();
         // The run going, if any, while its candidates are still here to
         // stop it by.
-        self.stop_routing();
+        self.routing.stop();
         // As the first save would, which would drop the run.
         self.keep_footprints();
         let job = Job::new(Asked {
@@ -218,7 +230,7 @@ impl SheetView {
             engines: engine_order(self.route_engine()),
             push: self.pushable(),
         });
-        self.routing.candidates = Some(Candidates {
+        self.routing.list_candidates(Candidates {
             job,
             fits: self.drawing.clone(),
             running: false,
@@ -234,17 +246,17 @@ impl SheetView {
     /// Run the candidates' ways, carrying on from the stages already
     /// finished (none, for a new run).
     fn run_candidates(&mut self, cx: &mut Context<Self>) {
-        self.stop_routing();
+        self.routing.stop();
         // Out of the view while the run is handed over: that stops any job
         // going, and would stop this one just as it starts.
-        let Some(mut c) = self.routing.candidates.take() else {
+        let Some(mut c) = self.routing.take_candidates() else {
             return;
         };
         let run = c.job.start();
         c.running = run.is_some();
         let Some(run) = run else {
             // Stopped just as it got to its end: there's nothing to carry on.
-            self.routing.candidates = Some(c);
+            self.routing.list_candidates(c);
             self.candidates_done(cx);
             return;
         };
@@ -256,19 +268,19 @@ impl SheetView {
             |view, (), _current, cx| view.candidates_done(cx),
             cx,
         );
-        self.routing.candidates = Some(c);
+        self.routing.list_candidates(c);
         cx.notify();
     }
 
     /// The run got to its end: show the best way, and with Lay when done,
     /// lay it. One that breaks a rule is left for the user to choose.
     fn candidates_done(&mut self, cx: &mut Context<Self>) {
-        if let Some(c) = self.routing.candidates.as_mut() {
+        if let Some(c) = self.routing.candidates_mut() {
             c.running = false;
             c.complete = true;
         }
         self.show_best_candidate(cx);
-        if self.routing.lay_when_done {
+        if self.routing.lay_when_done() {
             let best = self.candidates_now().and_then(|(c, list)| {
                 let best = list.get(c.shown?)?;
                 Some((best.routed, best.clashes))
@@ -276,7 +288,7 @@ impl SheetView {
             match best {
                 Some((routed, 0)) if routed > 0 => self.accept_all_suggestions(cx),
                 Some((routed, _)) if routed > 0 => {
-                    self.routing.lay_note = Some(
+                    self.routing.say(
                         "Not laid: the best way breaks a rule. Lay it, or pick another.".into(),
                     );
                 }
@@ -300,9 +312,9 @@ impl SheetView {
             cx,
             "lay-when-done",
             choices,
-            self.routing.lay_when_done,
+            self.routing.lay_when_done(),
             |this, on, cx| {
-                if on != this.routing.lay_when_done {
+                if on != this.routing.lay_when_done() {
                     this.toggle_lay_when_done(cx);
                 }
             },
@@ -313,8 +325,7 @@ impl SheetView {
     /// Lay when done or not, from now on (a run going included), and
     /// remember it.
     pub(crate) fn toggle_lay_when_done(&mut self, cx: &mut Context<Self>) {
-        self.routing.lay_when_done = !self.routing.lay_when_done;
-        crate::lay_when_done::remember(self.routing.lay_when_done);
+        self.routing.toggle_lay_when_done();
         cx.notify();
     }
 
@@ -322,8 +333,8 @@ impl SheetView {
     fn resume_candidates(&mut self, cx: &mut Context<Self>) {
         if self.candidates_listed() {
             // The way looked at gives its place to the run's.
-            self.routing.suggesting = None;
-            if let Some(c) = self.routing.candidates.as_mut() {
+            self.routing.forget_suggestions();
+            if let Some(c) = self.routing.candidates_mut() {
                 c.shown = None;
             }
             self.run_candidates(cx);
@@ -332,8 +343,8 @@ impl SheetView {
 
     /// ■ on the run: stop it, and show the best way so far.
     fn stop_candidates(&mut self, cx: &mut Context<Self>) {
-        self.stop_routing();
-        if self.routing.suggesting.is_none() {
+        self.routing.stop();
+        if self.routing.suggesting().is_none() {
             self.show_best_candidate(cx);
         }
     }
@@ -342,11 +353,11 @@ impl SheetView {
     /// Route's run has so far. Those are only to look at: they can't be
     /// clicked or laid while they still change.
     pub(crate) fn routes_shown(&mut self) -> Arc<Vec<Suggestion>> {
-        let suggested = self.suggestions_shown();
-        if self.routing.suggesting.is_some() || !self.candidates_listed() {
+        let suggested = self.routing.suggestions_for(&self.drawing);
+        if self.routing.suggesting().is_some() || !self.candidates_listed() {
             return suggested;
         }
-        match self.routing.candidates.as_mut() {
+        match self.routing.candidates_mut() {
             Some(c) if c.running => {
                 c.live.catch_up(&c.job);
                 c.live.routes.clone()
@@ -355,29 +366,11 @@ impl SheetView {
         }
     }
 
-    /// No more candidates coming: stop the run, keeping those found.
-    pub(crate) fn candidates_stopped(&mut self) {
-        if let Some(c) = self.routing.candidates.as_mut() {
-            c.job.stop();
-            c.running = false;
-        }
-    }
-
     /// Whether Route's candidates are in the card (working or done).
     pub(crate) fn candidates_listed(&self) -> bool {
         self.routing
-            .candidates
-            .as_ref()
+            .candidates()
             .is_some_and(|c| Arc::ptr_eq(&c.fits, &self.drawing))
-    }
-
-    /// Put Route's candidates away, with their ghosts.
-    pub(crate) fn dismiss_candidates(&mut self) {
-        if self.routing.candidates.as_ref().is_some_and(|c| c.running) {
-            self.stop_routing();
-        }
-        self.routing.candidates = None;
-        self.dismiss_suggestions();
     }
 
     /// The candidates found so far, while the board is as they were worked
@@ -387,7 +380,7 @@ impl SheetView {
         if !self.candidates_listed() {
             return None;
         }
-        let c = self.routing.candidates.as_ref()?;
+        let c = self.routing.candidates()?;
         Some((c, c.job.found()))
     }
 
@@ -420,7 +413,7 @@ impl SheetView {
         let index = ranked[next];
         // Stepping past the few listed lists them all.
         if next >= LISTED {
-            if let Some(c) = self.routing.candidates.as_mut() {
+            if let Some(c) = self.routing.candidates_mut() {
                 c.all = true;
             }
         }
@@ -437,10 +430,10 @@ impl SheetView {
             return;
         };
         let suggestions = candidate.suggestions.clone();
-        if let Some(c) = self.routing.candidates.as_mut() {
+        if let Some(c) = self.routing.candidates_mut() {
             c.shown = Some(index);
         }
-        self.routing.suggesting = Some(Suggesting::settled(
+        self.routing.suggest(Suggesting::settled(
             suggestions,
             Arc::downgrade(&self.drawing),
             None,
@@ -555,7 +548,7 @@ impl SheetView {
                     .cursor_pointer()
                     .child(label)
                     .on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(c) = this.routing.candidates.as_mut() {
+                        if let Some(c) = this.routing.candidates_mut() {
                             c.all = !c.all;
                         }
                         cx.notify();
@@ -569,7 +562,7 @@ impl SheetView {
     /// [`Self::candidate_buttons`].
     pub(crate) fn candidates_progress(&self, cx: &mut Context<Self>) -> Option<Div> {
         let buttons = self.candidate_buttons(cx)?;
-        let c = self.routing.candidates.as_ref()?;
+        let c = self.routing.candidates()?;
         let status = c.job.status();
         let going = Going {
             title: match (c.running, c.complete) {
@@ -640,7 +633,7 @@ impl SheetView {
         }
         out.push(
             action_button_at(cx, "candidates-dismiss", 0, "\u{d7}", false, |this, cx| {
-                this.dismiss_candidates();
+                this.routing.dismiss_candidates();
                 cx.notify();
             })
             .tooltip(super::help::help_tip(
@@ -700,7 +693,7 @@ fn candidate_table(
             .child(format!("{}{}", tip_label(by), if on { " ↓" } else { "" }))
             .tooltip(super::help::help_tip(tip_label(by), tip))
             .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(c) = this.routing.candidates.as_mut() {
+                if let Some(c) = this.routing.candidates_mut() {
                     c.sort = by;
                 }
                 cx.notify();

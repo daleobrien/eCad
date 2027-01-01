@@ -95,7 +95,7 @@ impl SheetView {
             board.texts.push(text);
         }
         self.tool = Tool::Select;
-        self.pcb.selection = HashSet::from([id]);
+        self.pcb.select_only(id);
         self.show_properties();
         self.start_board_text_edit(id, BoardTextField::Words, cx);
         // Typing replaces the words it starts with.
@@ -111,7 +111,7 @@ impl SheetView {
         let texts = &self.board_ref()?.texts;
         let near = texts
             .iter()
-            .any(|t| t.id == first && t.back == self.pcb.from_below);
+            .any(|t| t.id == first && t.back == self.pcb.seen_from_below());
         let covered =
             || self.board_copper_at(bp).is_some() || !self.board_placements_at(bp).is_empty();
         (near || !covered()).then_some(first)
@@ -130,7 +130,7 @@ impl SheetView {
             shown.alpha(layer).is_some() && text.distance_to(bp) <= reach
         };
         let mut found: Vec<&BoardText> = board.texts.iter().rev().filter(under).collect();
-        found.sort_by_key(|text| text.back != self.pcb.from_below);
+        found.sort_by_key(|text| text.back != self.pcb.seen_from_below());
         found.into_iter().map(|text| text.id).collect()
     }
 
@@ -138,7 +138,9 @@ impl SheetView {
     pub(crate) fn selected_board_texts(&self) -> usize {
         self.board_ref().map_or(0, |board| {
             let texts = board.texts.iter();
-            texts.filter(|t| self.pcb.selection.contains(&t.id)).count()
+            texts
+                .filter(|t| self.pcb.selection().contains(&t.id))
+                .count()
         })
     }
 
@@ -192,8 +194,8 @@ impl SheetView {
         let mut texts = board
             .texts
             .iter()
-            .filter(|t| self.pcb.selection.contains(&t.id));
-        let text = texts.next().filter(|_| self.pcb.selection.len() == 1)?;
+            .filter(|t| self.pcb.selection().contains(&t.id));
+        let text = texts.next().filter(|_| self.pcb.selection().len() == 1)?;
         let id = text.id;
         let (mut content, open) = self.details_card("board-text-card", "Text", None, None, cx);
         if !open {
@@ -299,7 +301,7 @@ impl SheetView {
         };
         let value = field.value(text);
         self.drag = Drag::Idle;
-        self.pcb.drag = BoardDrag::Idle;
+        self.pcb.end_drag();
         self.editing = Some(EditState {
             target: EditTarget::BoardText { id, field },
             buffer: TextEdit::new(value),
@@ -351,7 +353,7 @@ mod tests {
             assert_eq!((text.text.as_str(), text.back), ("Hello", true));
             assert!(text.is_straight());
             let id = text.id;
-            assert_eq!(view.pcb.selection, HashSet::from([id]));
+            assert_eq!(*view.pcb.selection(), HashSet::from([id]));
 
             // Seen from above, it's found where nothing covers it.
             assert_eq!(view.board_text_at(Pt::new(10.5, 10.0)), Some(id));
@@ -369,7 +371,7 @@ mod tests {
             }
             assert_eq!(view.drawing, placed);
 
-            view.pcb.selection = HashSet::from([id]);
+            view.pcb.select(HashSet::from([id]));
             view.delete_board_selection(cx);
             assert!(texts(view).is_empty());
         });

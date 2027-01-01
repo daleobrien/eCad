@@ -145,7 +145,7 @@ impl SheetView {
     }
 
     fn swapping_at(&self) -> Option<SwapStage> {
-        lock(&self.routing.swap_stage).clone()
+        self.routing.swap_stage()
     }
 
     /// How many swaps are worth making, for the Swaps tab: "2…" while
@@ -290,7 +290,7 @@ impl SheetView {
                 .font_weight(FontWeight::SEMIBOLD)
                 .child("Swaps to review"),
         );
-        let improving = self.routing.improving.is_some();
+        let improving = self.routing.improving().is_some();
         // A linked swap's notes as one row.
         let groups = swaps::review_groups(&self.drawing);
         for (i, group) in groups.iter().enumerate() {
@@ -349,17 +349,16 @@ impl SheetView {
         self.commit_edit(cx);
         self.settle_now();
         self.ensure_board_footprints();
-        self.stop_routing();
+        self.routing.stop();
         // As the first save would, which would leave the swaps behind.
         self.keep_footprints();
-        self.routing.lay_note = None;
+        self.routing.clear_note();
         // Where it shows how far it's got.
         self.show_connections_tab(super::connections_panel::Tab::Swaps, cx);
         let drawing = self.drawing.clone();
         let footprints = self.derived().footprints.clone();
         let engines = engine_order(self.route_engine());
-        let stage = Arc::new(std::sync::Mutex::new(None));
-        self.routing.swap_stage = stage.clone();
+        let stage = self.routing.begin_swapping();
         self.run_routing(
             SWAPPING,
             0,
@@ -380,7 +379,7 @@ impl SheetView {
         let Some(found) = found else {
             return;
         };
-        self.routing.lay_note = Some(if !current {
+        self.routing.say(if !current {
             "The drawing changed while swapping, so nothing was swapped.".into()
         } else {
             swapped_note(&found)

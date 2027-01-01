@@ -6,24 +6,20 @@
 //! track.
 
 use super::*;
-use ecad_core::track_edit::{move_corner, nearest_on, piece_at, slide_piece};
+use ecad_core::track_edit::{nearest_on, piece_at};
 use ecad_core::Track;
 
 impl SheetView {
     /// The track selected on its own, if one is.
     pub(crate) fn lone_track(&self) -> Option<&Track> {
-        let mut ids = self.pcb.selection.iter();
-        let id = *ids.next()?;
-        if ids.next().is_some() {
-            return None;
-        }
+        let id = self.pcb.lone_selected()?;
         self.board_ref()?.tracks.iter().find(|t| t.id == id)
     }
 
     /// The piece picked, while its track is still selected on its own and
     /// still has that piece.
     pub(crate) fn picked_piece(&self) -> Option<TrackPiece> {
-        let piece = self.pcb.track_piece?;
+        let piece = self.pcb.track_piece()?;
         let track = self.lone_track()?;
         (track.id == piece.id && piece.index + 1 < track.points.len()).then_some(piece)
     }
@@ -51,64 +47,23 @@ impl SheetView {
             .iter()
             .position(|p| p.distance(bp) <= reach.max(width / 2.0));
         if let Some(index) = corner {
-            self.pcb.track_piece = None;
-            self.pcb.track_drag_from = points;
-            self.pcb.drag = BoardDrag::TrackCorner {
-                id,
-                index,
-                recorded: false,
-                pitch,
-            };
+            self.pcb.hold_track_corner(id, index, points, pitch);
             return true;
         }
         let Some(index) = piece_at(&points, bp, width / 2.0 + reach) else {
             return false;
         };
         let at = nearest_on(&points, bp).map_or(bp, |(q, _)| q);
-        self.pcb.track_piece = Some(TrackPiece { id, index, at });
-        self.pcb.track_drag_from = points;
-        self.pcb.drag = BoardDrag::TrackPiece {
-            id,
-            index,
-            start: bp,
-            recorded: false,
-            pitch,
-        };
+        let piece = TrackPiece { id, index, at };
+        self.pcb.hold_track_piece(piece, points, bp, pitch);
         true
     }
 
     /// Drag the piece or corner being dragged to `bp`. Whether the track
     /// changed.
     pub(crate) fn drag_track_part(&mut self, bp: Pt) -> bool {
-        let (id, points, recorded) = match self.pcb.drag {
-            BoardDrag::TrackPiece {
-                id,
-                index,
-                start,
-                recorded,
-                pitch,
-            } => {
-                let offset = (bp - start).snapped(pitch);
-                (
-                    id,
-                    slide_piece(&self.pcb.track_drag_from, index, offset),
-                    recorded,
-                )
-            }
-            BoardDrag::TrackCorner {
-                id,
-                index,
-                recorded,
-                pitch,
-            } => {
-                let to = bp.snapped(pitch);
-                (
-                    id,
-                    move_corner(&self.pcb.track_drag_from, index, to),
-                    recorded,
-                )
-            }
-            _ => return false,
+        let Some((id, points, recorded)) = self.pcb.track_dragged_to(bp) else {
+            return false;
         };
         let unchanged = self
             .board_ref()
@@ -126,24 +81,13 @@ impl SheetView {
         {
             track.points = points;
         }
-        if let BoardDrag::TrackPiece { recorded, .. } | BoardDrag::TrackCorner { recorded, .. } =
-            &mut self.pcb.drag
-        {
-            *recorded = true;
-        }
+        self.pcb.drag_recorded();
         true
     }
 
     /// Letting go of part of a track: tidy it if it moved.
     pub(crate) fn end_track_drag(&mut self) {
-        if let BoardDrag::TrackPiece {
-            id, recorded: true, ..
-        }
-        | BoardDrag::TrackCorner {
-            id, recorded: true, ..
-        } = self.pcb.drag
-        {
-            self.pcb.track_piece = None;
+        if let Some(id) = self.pcb.let_go_of_track() {
             self.tidy_board_tracks(&[id]);
         }
     }
@@ -157,14 +101,8 @@ impl SheetView {
         let Some(from) = board.vias.iter().find(|v| v.id == id).map(|v| v.at) else {
             return;
         };
-        self.pcb.via_drag_ends = board.ends_on_via(id);
-        self.pcb.drag = BoardDrag::Via {
-            id,
-            start: bp,
-            from,
-            recorded: false,
-            pitch,
-        };
+        let ends = board.ends_on_via(id);
+        self.pcb.hold_via(id, (bp, from), ends, pitch);
     }
 
     /// Drag the via being dragged to `bp`, by whole steps of its pitch from
@@ -176,7 +114,7 @@ impl SheetView {
             from,
             recorded,
             pitch,
-        } = self.pcb.drag
+        } = self.pcb.drag()
         else {
             return false;
         };
@@ -191,26 +129,19 @@ impl SheetView {
         if !recorded {
             self.push_undo();
         }
-        let ends = std::mem::take(&mut self.pcb.via_drag_ends);
+        let ends = self.pcb.via_ends().to_vec();
         if let Some(board) = self.board_mut() {
             board.move_via(id, &ends, to);
         }
-        self.pcb.via_drag_ends = ends;
-        if let BoardDrag::Via { recorded, .. } = &mut self.pcb.drag {
-            *recorded = true;
-        }
+        self.pcb.drag_recorded();
         true
     }
 
     /// Letting go of a via: tidy the tracks it took along, if it moved.
     pub(crate) fn end_via_drag(&mut self) {
-        let ends = std::mem::take(&mut self.pcb.via_drag_ends);
-        if let BoardDrag::Via { recorded: true, .. } = self.pcb.drag {
-            let mut tracks: Vec<Uuid> = ends.into_iter().map(|(track, _)| track).collect();
-            tracks.dedup();
-            if !tracks.is_empty() {
-                self.tidy_board_tracks(&tracks);
-            }
+        let tracks = self.pcb.let_go_of_via();
+        if !tracks.is_empty() {
+            self.tidy_board_tracks(&tracks);
         }
     }
 
@@ -223,8 +154,8 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.delete_piece(piece.id, piece.index);
         }
-        self.pcb.track_piece = None;
-        self.pcb.selection.clear();
+        self.pcb.unpick_piece();
+        self.pcb.deselect();
         true
     }
 
@@ -238,7 +169,7 @@ impl SheetView {
                 .and_then(|board| board.split_track(piece.id, piece.at))
                 .is_some()
         });
-        self.pcb.track_piece = None;
+        self.pcb.unpick_piece();
         cx.notify();
     }
 }

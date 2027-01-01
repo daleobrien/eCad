@@ -42,7 +42,7 @@ impl SheetView {
         focus_from(FocusInputs {
             has_board: self.board_ref().is_some(),
             board_tool: self.tool.on_board(),
-            board_selected: !self.pcb.selection.is_empty(),
+            board_selected: !self.pcb.selection().is_empty(),
             in_pcb: self.in_pcb,
         })
     }
@@ -66,10 +66,8 @@ impl SheetView {
                 if self.tool.on_board() {
                     self.tool = Tool::Select;
                 }
-                self.pcb.selection.clear();
-                self.pcb.pad = None;
+                self.pcb.put_down();
                 self.net_pick = None;
-                self.pcb.drag = BoardDrag::Idle;
                 self.in_pcb = false;
             }
         }
@@ -82,7 +80,7 @@ impl SheetView {
     pub(crate) fn item_shown(&self, item: ToolbarItem) -> bool {
         match item {
             ToolbarItem::SaveFootprint | ToolbarItem::SavePart => {
-                self.library_edit.is_none() || self.file.dirty
+                self.library_edit.is_none() || self.file.is_dirty()
             }
             _ => true,
         }
@@ -149,11 +147,11 @@ impl SheetView {
                 ItemState::enabled_if(self.selected_placements() + self.selected_board_texts() > 0)
             }
             ToolbarItem::DeleteCopper => {
-                let copper = self.pcb.selection.len() - self.selected_placements();
+                let copper = self.pcb.selection().len() - self.selected_placements();
                 ItemState::enabled_if(copper > 0)
             }
             ToolbarItem::Check => ItemState::active_if(self.activity_open(Activity::Check)),
-            ToolbarItem::ViewFromBelow => ItemState::active_if(self.pcb.from_below),
+            ToolbarItem::ViewFromBelow => ItemState::active_if(self.pcb.seen_from_below()),
             // A footprint being edited keeps only its pads and drawing.
             ToolbarItem::BoardText if self.library_edit.is_some() => ItemState::enabled_if(false),
             ToolbarItem::BoardText => ItemState::active_if(self.tool.is_board_text()),
@@ -182,7 +180,7 @@ impl SheetView {
             board
                 .placements
                 .iter()
-                .filter(|p| self.pcb.selection.contains(&p.id))
+                .filter(|p| self.pcb.selection().contains(&p.id))
                 .count()
         })
     }

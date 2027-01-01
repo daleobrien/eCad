@@ -67,6 +67,16 @@ pub(crate) struct Improving {
 }
 
 impl Improving {
+    pub(crate) fn is_running(&self) -> bool {
+        self.running
+    }
+
+    /// Stop it where it is, keeping the best board so far.
+    pub(crate) fn stop(&mut self) {
+        self.job.stop();
+        self.running = false;
+    }
+
     /// Whether it's Shorten Tracks.
     fn shortens(&self) -> bool {
         self.job.asked().shorten.is_some()
@@ -168,7 +178,7 @@ impl SheetView {
     /// Whether the Actions card has Improve and Shorten Tracks: with routes to lay again
     /// and no run listed.
     pub(super) fn can_better(&self) -> bool {
-        self.routing.improving.is_none() && self.board_ref().is_some_and(|b| !b.routes.is_empty())
+        self.routing.improving().is_none() && self.board_ref().is_some_and(|b| !b.routes.is_empty())
     }
 
     /// **Shorten Tracks**: lay the selected tracks' routes again (with no
@@ -181,7 +191,7 @@ impl SheetView {
         let tracks = board.tracks.iter().map(|t| t.id);
         let picked: HashSet<Uuid> = tracks
             .chain(board.vias.iter().map(|v| v.id))
-            .filter(|id| self.pcb.selection.contains(id))
+            .filter(|id| self.pcb.selection().contains(id))
             .collect();
         let only = (!picked.is_empty()).then_some(picked);
         self.show_activity(Activity::Route, cx);
@@ -204,11 +214,11 @@ impl SheetView {
         self.commit_edit(cx);
         self.settle_now();
         self.ensure_board_footprints();
-        self.stop_routing();
-        self.routing.improving = None;
+        self.routing.stop();
+        self.routing.dismiss_improve();
         let footprints = self.derived().footprints.clone();
         let engines = engine_order(self.route_engine());
-        let neater = self.routing.choice.neater && shorten.is_none();
+        let neater = self.routing.choice().neater && shorten.is_none();
         let usual = scope.clone().unwrap_or_default();
         let (steps, none) = match &shorten {
             None => (
@@ -221,18 +231,18 @@ impl SheetView {
             ),
         };
         if steps == 0 {
-            self.routing.lay_note = Some(none.into());
+            self.routing.say(none.into());
             cx.notify();
             return;
         }
-        self.dismiss_candidates();
-        self.routing.lay_note = None;
+        self.routing.dismiss_candidates();
+        self.routing.clear_note();
         // Shorten is asked for less track, not to finish connections.
         let drawing = match shorten {
             None => self.drawing_to_route(),
             Some(_) => self.drawing.clone(),
         };
-        self.routing.improving = Some(Improving {
+        self.routing.list_improving(Improving {
             job: ImproveJob::new(Asked {
                 drawing,
                 footprints,
@@ -253,9 +263,9 @@ impl SheetView {
 
     /// Run it, from its best board so far.
     fn run_improve(&mut self, cx: &mut Context<Self>) {
-        self.stop_routing();
+        self.routing.stop();
         // Out of the view while the run is handed over, as Route's are.
-        let Some(mut improving) = self.routing.improving.take() else {
+        let Some(mut improving) = self.routing.take_improving() else {
             return;
         };
         let run = improving.job.start();
@@ -278,48 +288,28 @@ impl SheetView {
                 cx,
             );
         }
-        self.routing.improving = Some(improving);
+        self.routing.list_improving(improving);
         cx.notify();
     }
 
     /// It got to its end; with Lay when done, a better board is kept.
     fn improve_done(&mut self, cx: &mut Context<Self>) {
-        if let Some(improving) = self.routing.improving.as_mut() {
+        if let Some(improving) = self.routing.improving_mut() {
             improving.running = false;
             improving.complete = true;
         }
-        let shortens = self
-            .routing
-            .improving
-            .as_ref()
-            .is_some_and(Improving::shortens);
-        if self.routing.lay_when_done && !shortens && self.improve_ready() {
+        let shortens = self.routing.improving().is_some_and(Improving::shortens);
+        if self.routing.lay_when_done() && !shortens && self.improve_ready() {
             self.keep_improved(cx);
         }
         cx.notify();
-    }
-
-    /// Stop it where it is, keeping the best board so far.
-    pub(crate) fn improve_stopped(&mut self) {
-        if let Some(improving) = self.routing.improving.as_mut() {
-            improving.job.stop();
-            improving.running = false;
-        }
-    }
-
-    /// Put it away, stopping it.
-    pub(crate) fn dismiss_improve(&mut self) {
-        if self.routing.improving.as_ref().is_some_and(|i| i.running) {
-            self.stop_routing();
-        }
-        self.routing.improving = None;
     }
 
     /// Put it away once the drawing isn't the one it's for, saying so after
     /// whatever the change itself said. Called as the window is drawn, and
     /// before its board is kept.
     pub(crate) fn check_improving(&mut self) {
-        let Some(improving) = self.routing.improving.as_mut() else {
+        let Some(improving) = self.routing.improving_mut() else {
             return;
         };
         if Arc::ptr_eq(&improving.fits, &self.drawing) {
@@ -331,18 +321,14 @@ impl SheetView {
         }
         let found = improving.job.found();
         let dropped = dropped_note(improving.name(), found.map(|found| found.better()));
-        self.dismiss_improve();
-        self.routing.lay_note = Some(match self.routing.lay_note.take() {
-            Some(said) => format!("{said} {dropped}"),
-            None => dropped,
-        });
+        self.routing.dismiss_improve();
+        self.routing.say_also(dropped);
     }
 
     /// Whether Return would keep a better board.
     pub(crate) fn improve_ready(&self) -> bool {
         self.routing
-            .improving
-            .as_ref()
+            .improving()
             .is_some_and(|i| !i.running && i.job.found().is_some())
     }
 
@@ -350,19 +336,15 @@ impl SheetView {
     pub(crate) fn keep_improved(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         self.check_improving();
-        let Some(found) = self.routing.improving.as_ref().and_then(|i| i.job.found()) else {
+        let Some(found) = self.routing.improving().and_then(|i| i.job.found()) else {
             return;
         };
-        let shortens = self
-            .routing
-            .improving
-            .as_ref()
-            .is_some_and(Improving::shortens);
-        self.dismiss_improve();
+        let shortens = self.routing.improving().is_some_and(Improving::shortens);
+        self.routing.dismiss_improve();
         self.push_undo();
         self.drawing = Arc::new(found.onto(&self.drawing));
         self.after_history();
-        self.routing.lay_note = Some(match shortens {
+        self.routing.say(match shortens {
             true => shortened_note(&found),
             false => kept_note(&found),
         });
@@ -372,7 +354,7 @@ impl SheetView {
     /// How it's going, where Route's stands, with [`Self::improve_buttons`].
     pub(crate) fn improve_progress(&self, cx: &mut Context<Self>) -> Option<Div> {
         let buttons = self.improve_buttons(cx)?;
-        let improving = self.routing.improving.as_ref()?;
+        let improving = self.routing.improving()?;
         let before = improving.job.found().map(|found| found.before);
         let going = Going {
             title: match (improving.running, improving.complete) {
@@ -395,11 +377,11 @@ impl SheetView {
     /// Its buttons; `None` when there's nothing
     /// being improved.
     pub(crate) fn improve_buttons(&self, cx: &mut Context<Self>) -> Option<Vec<AnyElement>> {
-        let improving = self.routing.improving.as_ref()?;
+        let improving = self.routing.improving()?;
         let mut out: Vec<AnyElement> = Vec::new();
         if improving.running {
             let stop = action_button_at(cx, "improve-stop", 0, "Stop", false, |this, _cx| {
-                this.stop_routing()
+                this.routing.stop()
             })
             .tooltip(super::help::help_tip(
                 "Stop",
@@ -433,7 +415,7 @@ impl SheetView {
         }
         out.push(
             action_button_at(cx, "improve-dismiss", 0, "\u{d7}", false, |this, _cx| {
-                this.dismiss_improve()
+                this.routing.dismiss_improve()
             })
             .tooltip(super::help::help_tip(
                 "Dismiss (Esc)",
@@ -446,7 +428,7 @@ impl SheetView {
 
     /// What it has found, beside the board as it is.
     pub(crate) fn improve_section(&self) -> Option<Div> {
-        let improving = self.routing.improving.as_ref()?;
+        let improving = self.routing.improving()?;
         let shortens = improving.shortens();
         let Some(found) = improving.job.found() else {
             let text = if shortens {

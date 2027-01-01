@@ -3,8 +3,6 @@
 //! board's changes joining the change that caused them, so one ⌘Z undoes
 //! both. The PCB's details can turn it off.
 
-use std::sync::Weak;
-
 use super::cards::option_row;
 use super::segmented::{choice_icon, chooser, Choice};
 use super::*;
@@ -14,7 +12,7 @@ impl SheetView {
     /// Bring the board in step with the schematic, if the drawing changed
     /// since the last look.
     pub(crate) fn sync_board(&mut self) {
-        if Weak::as_ptr(&self.pcb.synced) == Arc::as_ptr(&self.drawing) {
+        if self.pcb.in_step_with(&self.drawing) {
             return;
         }
         self.cache_board_footprints();
@@ -28,10 +26,10 @@ impl SheetView {
         if let Some(board) = auto_place::synced(&self.drawing, bounds) {
             if let Some(index) = self.drawing.board_page_index() {
                 Arc::make_mut(&mut self.drawing).pages[index].board = Some(board);
-                self.file.dirty = true;
+                self.file.mark_dirty();
             }
         }
-        self.pcb.synced = Arc::downgrade(&self.drawing);
+        self.pcb.synced_with(&self.drawing);
     }
 
     /// Look up every footprint the schematic's parts and the board name:

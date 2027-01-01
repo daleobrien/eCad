@@ -1,6 +1,18 @@
 //! The editor's view of a drawing — page, each sheet's zoom and pan, open
 //! panels, folded library folders and selection — saved with the file. Reopening it
 //! looks as it was left, but with each sheet fitted to the window.
+//!
+//! The parts of the editor's state that go together are in `state/`, a file
+//! each, their fields private to it: [`DrawingFile`], [`Routing`] and
+//! [`BoardView`].
+
+mod board_view;
+mod file;
+mod routing;
+
+pub(crate) use self::board_view::BoardView;
+pub(crate) use self::file::DrawingFile;
+pub(crate) use self::routing::Routing;
 
 use super::*;
 use crate::focus::Focus;
@@ -15,11 +27,6 @@ impl SheetView {
         cx: &mut Context<Self>,
     ) -> Self {
         let saved = drawing.view.clone();
-        let file_mark = path
-            .as_ref()
-            .and_then(|path| ecad_core::file_mark::FileMark::read(path).unwrap_or_default());
-        // Saved again the way it was.
-        let save_text = path.as_ref().is_some_and(ecad_core::document::is_text_file);
         let mut this = Self {
             drawing: Arc::new(drawing),
             page_index: 0,
@@ -114,68 +121,9 @@ impl SheetView {
             follow: None,
             caret_on: true,
             caret_blink: None,
-            file: DrawingFile {
-                path,
-                dirty: false,
-                as_text: save_text,
-                autosave_scheduled: false,
-                save_turn: 0,
-                asked_to_leave: false,
-                mark: file_mark,
-                changed: false,
-                view_saved: None,
-            },
-            pcb: BoardView {
-                synced: std::sync::Weak::new(),
-                selection: HashSet::new(),
-                track_piece: None,
-                electrical: Default::default(),
-                corners_scroll: Default::default(),
-                track_drag_from: Vec::new(),
-                via_drag_ends: Vec::new(),
-                next_under: None,
-                last_press: None,
-                hover: None,
-                outline_selected: false,
-                outline_hover: false,
-                from_below: false,
-                pad: None,
-                drag: BoardDrag::Idle,
-                picked_pour: None,
-                picked_keepout: None,
-                nudge_shown: None,
-                arrange: arrange_panel::ArrangeSettings::board(),
-                layers: ecad_core::LayerView::default(),
-                layer_groups_folded: layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
-                layer_solo: None,
-            },
-            routing: Routing {
-                layer: CopperLayer::Top,
-                engine: crate::route_engine::chosen(),
-                loosened: Default::default(),
-                push_aside: crate::push_aside::chosen(),
-                swap_stage: Arc::default(),
-                lay_when_done: crate::lay_when_done::chosen(),
-                choice: crate::route_choice::RouteChoice::chosen(),
-                picked_connections: Vec::new(),
-                session: None,
-                suggesting: None,
-                candidates: None,
-                improving: None,
-                job: None,
-                jobs_started: 0,
-                sketch: None,
-                nudge: Default::default(),
-                reflow: Default::default(),
-                routability_before: None,
-                show_topo: false,
-                show_congestion: false,
-                open_bundles: Vec::new(),
-                bundle_ratsnest: true,
-                lay_note: None,
-                note_timed: None,
-                note_turn: 0,
-            },
+            file: DrawingFile::new(path),
+            pcb: BoardView::new(),
+            routing: Routing::new(),
         };
         if let Some(state) = saved {
             this.open_view_state(&state);
@@ -217,7 +165,7 @@ impl SheetView {
             None => self.view_snap(),
         };
         // On an endless board, with nothing picked, the footprint's area.
-        let target = if self.pcb.selection.is_empty() && !self.board_is_endless() {
+        let target = if self.pcb.selection().is_empty() && !self.board_is_endless() {
             self.selection_bounds()
         } else {
             self.board_selection_bounds()
@@ -232,7 +180,7 @@ impl SheetView {
         self.viewport.before_fit = Some(FitUndo {
             before,
             selection: self.selection.clone(),
-            board_selection: self.pcb.selection.clone(),
+            board_selection: self.pcb.selection().clone(),
         });
     }
 
@@ -240,7 +188,7 @@ impl SheetView {
     /// again would go back.
     pub(crate) fn is_fitted(&self) -> bool {
         self.viewport.before_fit.as_ref().is_some_and(|undo| {
-            undo.selection == self.selection && undo.board_selection == self.pcb.selection
+            undo.selection == self.selection && undo.board_selection == *self.pcb.selection()
         })
     }
 
@@ -265,13 +213,13 @@ impl SheetView {
     pub(crate) fn board_selection_bounds(&self) -> Option<Rect> {
         let board = self.board_ref()?;
         let cache = &self.footprint_cache;
-        let found = board.bounds_of(&self.pcb.selection, |name| {
+        let found = board.bounds_of(self.pcb.selection(), |name| {
             cache.get(name).cloned().flatten()
         });
         let Some(r) = found else {
             return Some(board.frame());
         };
-        let from_below = self.pcb.from_below;
+        let from_below = self.pcb.seen_from_below();
         let a = crate::render::board_to_sheet(board, from_below, Pt::new(r.x, r.y));
         let b = crate::render::board_to_sheet(board, from_below, Pt::new(r.max_x(), r.max_y()));
         Some(Rect::from_corners(a, b))
@@ -356,7 +304,7 @@ impl SheetView {
     /// the same part of the board in the middle of the view. (A view fitted to the sheet stays
     /// as it is.)
     pub(crate) fn toggle_view_from_below(&mut self) {
-        self.pcb.from_below = !self.pcb.from_below;
+        self.pcb.turn_over();
         self.work_on_near_face();
         if self.viewport.fits {
             return;
@@ -401,7 +349,7 @@ impl SheetView {
         library_collapsed.sort();
         let mut selection: Vec<Uuid> = self.selection.iter().copied().collect();
         selection.sort();
-        let mut hidden_layers: Vec<BoardLayer> = self.pcb.layers.hidden.iter().copied().collect();
+        let mut hidden_layers: Vec<BoardLayer> = self.pcb.layers().hidden.iter().copied().collect();
         hidden_layers.sort_by_key(|layer| layer.order());
         let shown = self.current_page_view();
         let mut pages = self.page_views.clone();
@@ -424,16 +372,16 @@ impl SheetView {
             selection,
             board_layers: Vec::new(),
             hidden_layers: Some(hidden_layers),
-            layer_mode: self.pcb.layers.mode.to_saved().0,
-            layer_grey: self.pcb.layers.mode.to_saved().1,
+            layer_mode: self.pcb.layers().mode.to_saved().0,
+            layer_grey: self.pcb.layers().mode.to_saved().1,
             board: ecad_core::model::BoardShow {
-                bundle: self.routing.bundle_ratsnest,
-                congestion: self.routing.show_congestion,
-                router_ghost: self.routing.show_topo,
+                bundle: self.routing.bundles_ratsnest(),
+                congestion: self.routing.shows_congestion(),
+                router_ghost: self.routing.shows_topo(),
                 pour_shade: self.pour_shade.to_saved().0,
                 pour_hatched: self.pour_shade.to_saved().1,
-                from_below: self.pcb.from_below,
-                active_layer: Some(self.pcb.layers.active),
+                from_below: self.pcb.seen_from_below(),
+                active_layer: Some(self.pcb.layers().active),
                 stitch_pitch: self.stitch_pitch,
             },
             cards: self.capture_cards(),
@@ -442,7 +390,7 @@ impl SheetView {
 
     /// Which cards are open, for saving with the drawing.
     fn capture_cards(&self) -> Cards {
-        let mut folded: Vec<LayerGroup> = self.pcb.layer_groups_folded.iter().copied().collect();
+        let mut folded: Vec<LayerGroup> = self.pcb.folded_groups().iter().copied().collect();
         folded.sort_by_key(|group| *group as u8);
         Cards {
             layers: self.open.layers,
@@ -467,10 +415,7 @@ impl SheetView {
     /// Open the cards a drawing was saved with open.
     fn apply_cards(&mut self, cards: &Cards) {
         self.open.layers = cards.layers;
-        self.pcb.layer_groups_folded = match &cards.layer_groups_folded {
-            Some(folded) => folded.iter().copied().collect(),
-            None => layers_panel::FOLDED_AT_FIRST.into_iter().collect(),
-        };
+        self.pcb.fold_as_saved(cards.layer_groups_folded.as_deref());
         self.open.details = cards.part_details;
         self.open.placement = cards.placement;
         self.open.interfaces = cards.interfaces;
@@ -559,28 +504,11 @@ impl SheetView {
         // Saved before footprints had folders, or with every one open.
         let mut folded = state.library_collapsed.iter();
         self.library.fold_footprints = !folded.any(|rel| rel.starts_with("Footprints/"));
-        self.pcb.layers.hidden = match &state.hidden_layers {
-            Some(hidden) => hidden.iter().copied().collect(),
-            // Older files named the drawing layers shown besides the
-            // silkscreen; the rest of those start hidden.
-            None => {
-                let mut hidden = ecad_core::layer_view::default_hidden();
-                for &layer in &state.board_layers {
-                    hidden.remove(&BoardLayer::Front(layer));
-                    hidden.remove(&BoardLayer::Back(layer));
-                }
-                hidden
-            }
-        };
-        self.pcb.layers.mode = ecad_core::LayerMode::from_saved(state.layer_mode, state.layer_grey);
-        self.routing.bundle_ratsnest = state.board.bundle;
-        self.routing.show_congestion = state.board.congestion;
-        self.routing.show_topo = state.board.router_ghost;
+        self.pcb.show_as_saved(state);
+        self.routing.show_as_saved(&state.board);
         self.pour_shade =
             pours::PourShade::from_saved(state.board.pour_shade, state.board.pour_hatched);
-        self.pcb.from_below = state.board.from_below;
         if let Some(active) = state.board.active_layer {
-            self.pcb.layers.active = active;
             // The tools too, for copper or drawing.
             self.set_active_layer(active);
         }
@@ -588,7 +516,6 @@ impl SheetView {
             self.stitch_pitch = state.board.stitch_pitch;
         }
         self.apply_cards(&state.cards);
-        self.pcb.layer_solo = None;
         self.library.default_collapsed = false;
 
         let on_page: HashSet<Uuid> = self
@@ -606,7 +533,7 @@ impl SheetView {
 
         self.recall_page_view();
         self.view_synced = None;
-        self.file.view_saved = None;
+        self.file.forget_view();
     }
 
     /// Apply a saved pan, now that the viewport size is known.
@@ -646,10 +573,10 @@ impl SheetView {
             Some(previous) => !previous.similar(&state),
             None => false,
         };
-        let stored = self.file.view_saved.as_ref().or(self.drawing.view.as_ref());
+        let stored = self.file.view_saved().or(self.drawing.view.as_ref());
         let stored_matches = stored.is_some_and(|stored| stored.similar(&state));
         if moved && !stored_matches {
-            self.file.dirty = true;
+            self.file.mark_dirty();
         }
         self.view_synced = Some(state);
     }

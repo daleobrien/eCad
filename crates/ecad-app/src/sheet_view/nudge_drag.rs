@@ -56,28 +56,14 @@ impl SheetView {
         let Some(route) = self.route_of_track(track) else {
             return false;
         };
-        self.pcb.selection.clear();
-        self.pcb.selection.insert(track);
+        self.pcb.select_only(track);
         self.show_properties();
-        self.routing.nudge = NudgeState::default();
-        self.pcb.drag = BoardDrag::Nudge {
+        *self.routing.nudge_mut() = NudgeState::default();
+        self.pcb.begin_drag(BoardDrag::Nudge {
             route,
             grab: bp,
             at: bp,
-        };
-        true
-    }
-
-    /// Carry a route drag on to `bp`. Whether one is going.
-    pub(crate) fn drag_route(&mut self, bp: Pt) -> bool {
-        let BoardDrag::Nudge { route, grab, .. } = self.pcb.drag else {
-            return false;
-        };
-        self.pcb.drag = BoardDrag::Nudge {
-            route,
-            grab,
-            at: bp,
-        };
+        });
         true
     }
 
@@ -91,19 +77,24 @@ impl SheetView {
     /// out; a new working-out starts when the pointer has moved on and
     /// none is running. `None` when no route is being dragged.
     pub(crate) fn nudge_ghost(&mut self, cx: &mut Context<Self>) -> Option<Arc<Vec<Reflowed>>> {
-        let BoardDrag::Nudge { route, grab, at } = self.pcb.drag else {
+        let BoardDrag::Nudge { route, grab, at } = self.pcb.drag() else {
             return None;
         };
         if !self.dragged_far(grab, at) {
             return Some(Arc::default());
         }
-        let current = self.routing.nudge.made_for.as_ref().is_some_and(|(d, p)| {
-            d.upgrade().is_some_and(|d| Arc::ptr_eq(&d, &self.drawing)) && *p == at
-        });
-        if !current && !self.routing.nudge.running {
+        let current = self
+            .routing
+            .nudge()
+            .made_for
+            .as_ref()
+            .is_some_and(|(d, p)| {
+                d.upgrade().is_some_and(|d| Arc::ptr_eq(&d, &self.drawing)) && *p == at
+            });
+        if !current && !self.routing.nudge().running {
             self.start_nudge(route, grab, at, cx);
         }
-        Some(self.routing.nudge.ghost.clone())
+        Some(self.routing.nudge().ghost.clone())
     }
 
     /// Work out the route dragged to `at`, away from the screen.
@@ -111,7 +102,7 @@ impl SheetView {
         let drawing = self.drawing.clone();
         let loaded = self.derived().footprints.clone();
         let made_for = (Arc::downgrade(&self.drawing), at);
-        self.routing.nudge.running = true;
+        self.routing.nudge_mut().running = true;
         let engine = self.steering_engine("Nudge").0;
         let task = cx
             .background_executor()
@@ -121,15 +112,15 @@ impl SheetView {
             cx.update(|app| {
                 this.update(app, |view, cx| {
                     // A drag that ended meanwhile has laid it for real.
-                    if matches!(view.pcb.drag, BoardDrag::Nudge { .. }) {
-                        view.routing.nudge = NudgeState {
+                    if matches!(view.pcb.drag(), BoardDrag::Nudge { .. }) {
+                        *view.routing.nudge_mut() = NudgeState {
                             // No way there: the old route stays as it is.
                             ghost: Arc::new(found.into_iter().collect()),
                             made_for: Some(made_for),
                             running: false,
                         };
                     } else {
-                        view.routing.nudge = NudgeState::default();
+                        *view.routing.nudge_mut() = NudgeState::default();
                     }
                     cx.notify();
                 })
@@ -144,11 +135,11 @@ impl SheetView {
     /// out for where it was let go; else it's worked out away from the
     /// screen. Whether one was going.
     pub(crate) fn release_route(&mut self, cx: &mut Context<Self>) -> bool {
-        let BoardDrag::Nudge { route, grab, at } = self.pcb.drag else {
+        let BoardDrag::Nudge { route, grab, at } = self.pcb.drag() else {
             return false;
         };
-        self.pcb.drag = BoardDrag::Idle;
-        let nudge_state = std::mem::take(&mut self.routing.nudge);
+        self.pcb.end_drag();
+        let nudge_state = std::mem::take(self.routing.nudge_mut());
         if !self.dragged_far(grab, at) {
             return true;
         }
@@ -173,7 +164,7 @@ impl SheetView {
                         Ok(relaid) => view.lay_nudge(&relaid),
                         Err(why) => {
                             let note = view.steering_engine("Nudge").1;
-                            view.routing.lay_note = Some(super::guide::with_note(why.reason, note));
+                            view.routing.say(super::guide::with_note(why.reason, note));
                         }
                     }
                 }
@@ -190,10 +181,10 @@ impl SheetView {
         if let Some(board) = self.board_mut() {
             board.apply_reflows(std::slice::from_ref(relaid));
         }
-        self.file.dirty = true;
-        self.pcb.selection.clear();
+        self.file.mark_dirty();
+        self.pcb.deselect();
         // Nudging steers the route, so it says when it can't use the
         // engine chosen.
-        self.routing.lay_note = self.steering_engine("Nudge").1;
+        self.routing.say_or_clear(self.steering_engine("Nudge").1);
     }
 }

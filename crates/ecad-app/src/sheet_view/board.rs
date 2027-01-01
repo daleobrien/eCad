@@ -93,7 +93,7 @@ impl SheetView {
     }
 
     pub(crate) fn board_mut(&mut self) -> Option<&mut ecad_core::Board> {
-        self.file.dirty = true;
+        self.file.mark_dirty();
         let index = self.page_index;
         Arc::make_mut(&mut self.drawing)
             .pages
@@ -109,7 +109,7 @@ impl SheetView {
             (sheet.x - board.origin.x) / board.scale,
             (sheet.y - board.origin.y) / board.scale,
         );
-        Some(if self.pcb.from_below {
+        Some(if self.pcb.seen_from_below() {
             board.seen_from_below(p)
         } else {
             p
@@ -141,7 +141,7 @@ impl SheetView {
         let front = match self.active_layer() {
             BoardLayer::Copper(CopperLayer::Top) | BoardLayer::Front(_) => false,
             BoardLayer::Copper(CopperLayer::Bottom) | BoardLayer::Back(_) => true,
-            _ => self.pcb.from_below,
+            _ => self.pcb.seen_from_below(),
         };
         let first_face = if self.face_strength(!front) > self.face_strength(front) {
             !front
@@ -204,7 +204,7 @@ impl SheetView {
     /// Whether the board was last pressed at `bp`, within a few pixels.
     pub(crate) fn pressed_there(&self, bp: Pt) -> bool {
         self.pcb
-            .last_press
+            .last_press()
             .is_some_and(|at| at.distance(bp) <= self.board_reach(4.0))
     }
 
@@ -213,7 +213,8 @@ impl SheetView {
     pub(crate) fn board_hover_at(&self, bp: Pt) -> Option<Uuid> {
         let stack = self.board_placements_at(bp);
         let next = self
-            .board_picked()
+            .pcb
+            .picked()
             .filter(|_| self.pressed_there(bp))
             .and_then(|picked| self.board_next_under(picked, bp));
         if let Some(BoardPick::Item(id)) = next {
@@ -223,7 +224,7 @@ impl SheetView {
         }
         stack
             .iter()
-            .find(|&&id| self.pcb.selection == HashSet::from([id]))
+            .find(|&&id| *self.pcb.selection() == HashSet::from([id]))
             .or(stack.first())
             .copied()
     }
@@ -257,10 +258,10 @@ impl SheetView {
     }
 
     pub(crate) fn rotate_board_selection(&mut self, cx: &mut Context<Self>) {
-        if self.pcb.selection.is_empty() {
+        if self.pcb.selection().is_empty() {
             return;
         }
-        let ids = self.pcb.selection.clone();
+        let ids = self.pcb.selection().clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.turn_items(&ids, std::f64::consts::FRAC_PI_2);
@@ -272,10 +273,10 @@ impl SheetView {
     }
 
     pub(crate) fn nudge_board_selection(&mut self, d: Pt, cx: &mut Context<Self>) {
-        if self.pcb.selection.is_empty() {
+        if self.pcb.selection().is_empty() {
             return;
         }
-        let ids = self.pcb.selection.clone();
+        let ids = self.pcb.selection().clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.move_items(&ids, d);
@@ -285,10 +286,10 @@ impl SheetView {
     }
 
     pub(crate) fn flip_board_selection(&mut self, cx: &mut Context<Self>) {
-        if self.pcb.selection.is_empty() {
+        if self.pcb.selection().is_empty() {
             return;
         }
-        let ids = self.pcb.selection.clone();
+        let ids = self.pcb.selection().clone();
         self.push_undo();
         if let Some(board) = self.board_mut() {
             board.flip_items(&ids);
@@ -320,7 +321,7 @@ impl SheetView {
         };
         let reach = self.board_reach(4.0);
         let mut layers = board.layers();
-        if self.pcb.from_below {
+        if self.pcb.seen_from_below() {
             layers.reverse();
         }
         let active = self.active_layer();
@@ -347,16 +348,16 @@ impl SheetView {
             cx.notify();
             return;
         }
-        if self.pcb.selection.is_empty() {
+        if self.pcb.selection().is_empty() {
             return;
         }
-        let ids = self.pcb.selection.clone();
+        let ids = self.pcb.selection().clone();
         let removed = self.edit(|this| {
             this.board_mut()
                 .is_some_and(|board| !board.delete_items(&ids).is_empty())
         });
         if removed {
-            self.pcb.selection.clear();
+            self.pcb.deselect();
         }
         cx.notify();
     }

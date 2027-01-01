@@ -53,7 +53,7 @@ impl SheetView {
     /// What the button routes: as chosen, but what's selected once
     /// something with open connections is.
     pub(crate) fn route_what(&self) -> What {
-        let chosen = self.routing.choice.what;
+        let chosen = self.routing.choice().what;
         let selected = chosen == What::Open && !self.wanted_of(What::Selected).is_empty();
         if selected {
             What::Selected
@@ -65,12 +65,12 @@ impl SheetView {
     /// Whether a connection picked in the list is still open.
     fn any_picked(&self) -> bool {
         let list = &self.derived().connections.list;
-        let picked = |c| self.routing.picked_connections.contains(&picked(c));
-        !self.routing.picked_connections.is_empty() && list.iter().any(picked)
+        let picked = |c| self.routing.picked_connections().contains(&picked(c));
+        !self.routing.picked_connections().is_empty() && list.iter().any(picked)
     }
 
     fn anything_selected(&self) -> bool {
-        self.any_picked() || !self.pcb.selection.is_empty() || self.selected_pad_net().is_some()
+        self.any_picked() || !self.pcb.selection().is_empty() || self.selected_pad_net().is_some()
     }
 
     /// The open connections `what` takes in.
@@ -86,10 +86,10 @@ impl SheetView {
     /// selected, or that end at a part that is. None while connections are
     /// picked, which come first.
     fn selected_routes(&self) -> HashSet<Uuid> {
-        let selected = &self.pcb.selection;
+        let selected = self.pcb.selection();
         let Some(board) = self
             .board_ref()
-            .filter(|_| self.routing.picked_connections.is_empty())
+            .filter(|_| self.routing.picked_connections().is_empty())
         else {
             return HashSet::new();
         };
@@ -109,7 +109,7 @@ impl SheetView {
 
     /// Whether May change's `may` matters for what's chosen.
     fn may_matters(&self, may: May) -> bool {
-        let more = self.routing.choice.until != Until::Route;
+        let more = self.routing.choice().until != Until::Route;
         match (may, self.route_what()) {
             (May::Laid, What::Open) => more,
             (May::Laid, What::Selected) => true,
@@ -125,8 +125,8 @@ impl SheetView {
     /// Whether `may` is on, for what's chosen.
     fn may(&self, may: May) -> bool {
         match may {
-            May::Laid => self.routing.choice.laid || self.route_what() == What::Board,
-            May::Pins => self.routing.choice.pins && self.route_what() != What::Selected,
+            May::Laid => self.routing.choice().laid || self.route_what() == What::Board,
+            May::Pins => self.routing.choice().pins && self.route_what() != What::Selected,
         }
     }
 
@@ -159,7 +159,7 @@ impl SheetView {
                 (laid && !self.selected_routes().is_empty()).then(|| "Route again".into())
             }
             What::Open => {
-                let better = laid && self.routing.choice.until != Until::Route;
+                let better = laid && self.routing.choice().until != Until::Route;
                 (better && self.can_improve()).then(|| "Improve".into())
             }
         }
@@ -167,7 +167,7 @@ impl SheetView {
 
     /// The **Route** button: route what's chosen, as far as chosen.
     pub(crate) fn start_route(&mut self, cx: &mut Context<Self>) {
-        self.start_route_until(self.routing.choice.until, cx);
+        self.start_route_until(self.routing.choice().until, cx);
     }
 
     /// **Improve**, the button and ⌘K: better the board as it is, a route
@@ -187,7 +187,7 @@ impl SheetView {
             wanted: (!all).then(Vec::new),
             routes: (!all).then_some(selected),
             afresh: false,
-            swaps: all && self.routing.choice.pins,
+            swaps: all && self.routing.choice().pins,
         }
     }
 
@@ -231,8 +231,7 @@ impl SheetView {
 
     /// Choose from the next run on, and remember it.
     fn choose_route(&mut self, choice: RouteChoice, cx: &mut Context<Self>) {
-        self.routing.choice = choice;
-        choice.remember();
+        self.routing.choose(choice);
         cx.notify();
     }
 
@@ -240,19 +239,18 @@ impl SheetView {
     /// Selected still.
     fn choose_what(&mut self, what: What, cx: &mut Context<Self>) {
         if what == What::Open {
-            self.routing.picked_connections.clear();
-            self.pcb.selection.clear();
-            self.pcb.pad = None;
+            self.routing.unpick_connections();
+            self.pcb.let_go();
         }
         let choice = RouteChoice {
             what,
-            ..self.routing.choice
+            ..self.routing.choice()
         };
         self.choose_route(choice, cx);
     }
 
     fn toggle_may(&mut self, may: May, cx: &mut Context<Self>) {
-        let mut choice = self.routing.choice;
+        let mut choice = self.routing.choice();
         match may {
             May::Laid => choice.laid = !choice.laid,
             May::Pins => choice.pins = !choice.pins,
@@ -272,7 +270,7 @@ impl SheetView {
 
     /// Lay tracks neater at the end, or leave them as routed (⌘K).
     pub(crate) fn toggle_route_neater(&mut self, cx: &mut Context<Self>) {
-        let mut choice = self.routing.choice;
+        let mut choice = self.routing.choice();
         choice.neater = !choice.neater;
         self.choose_route(choice, cx);
     }
@@ -284,7 +282,7 @@ impl SheetView {
         let Some(board) = self.board_ref().filter(|b| b.smaller_via().is_some()) else {
             return;
         };
-        let mut choice = self.routing.choice;
+        let mut choice = self.routing.choice();
         let on = match board.fab {
             Fab::Jlcpcb => &mut choice.jlcpcb_small_vias,
             Fab::Pcbway | Fab::Custom => &mut choice.small_vias,
@@ -295,7 +293,7 @@ impl SheetView {
 
     /// Whether a run may use smaller vias on this board.
     fn small_vias_on(&self) -> bool {
-        let choice = self.routing.choice;
+        let choice = self.routing.choice();
         self.board_ref()
             .filter(|board| board.smaller_via().is_some())
             .is_some_and(|board| match board.fab {
@@ -337,14 +335,14 @@ impl SheetView {
 
     /// Stop after the next stage, round to the first (⌘K).
     pub(crate) fn step_route_until(&mut self, cx: &mut Context<Self>) {
-        let until = match self.routing.choice.until {
+        let until = match self.routing.choice().until {
             Until::Route => Until::Improve,
             Until::Improve => Until::Combine,
             Until::Combine => Until::Route,
         };
         let choice = RouteChoice {
             until,
-            ..self.routing.choice
+            ..self.routing.choice()
         };
         self.choose_route(choice, cx);
     }
@@ -379,11 +377,11 @@ impl SheetView {
                     "Combine: then change all the boards found and mix the best of them. Usually routes the most, for about five times the work",
                 ),
             ],
-            self.routing.choice.until,
+            self.routing.choice().until,
             |this, until, cx| {
                 let choice = RouteChoice {
                     until,
-                    ..this.routing.choice
+                    ..this.routing.choice()
                 };
                 this.choose_route(choice, cx);
             },
@@ -404,7 +402,7 @@ impl SheetView {
             (false, _) => "Laid routes: they stay when it stops after Route",
         };
         let pins = match (self.may_matters(May::Pins), self.route_what()) {
-            (true, _) if self.routing.choice.until == Until::Route => "Pins: Improve may swap pins and gates that can, where that routes better; Route alone doesn't. The swaps go on the schematic, to review",
+            (true, _) if self.routing.choice().until == Until::Route => "Pins: Improve may swap pins and gates that can, where that routes better; Route alone doesn't. The swaps go on the schematic, to review",
             (true, _) => "Pins: swap pins and gates that can, where that routes better. The swaps go on the schematic, to review",
             (false, _) => "Pins: they stay with Selected, as a swap can move other nets",
         };
@@ -430,9 +428,9 @@ impl SheetView {
                     .tip("As routed: the least track and the fewest bends"),
                 Choice::shown(choice_icon(Icon::Neater), true).tip(NEATER_TIP),
             ],
-            self.routing.choice.neater,
+            self.routing.choice().neater,
             |this, neater, cx| {
-                if neater != this.routing.choice.neater {
+                if neater != this.routing.choice().neater {
                     this.toggle_route_neater(cx);
                 }
             },
@@ -490,7 +488,7 @@ impl SheetView {
             return action_icon("route", Icon::RouteWays, Look::Plain, title, cx, none)
                 .opacity(DIMMED);
         };
-        let tip = match self.routing.choice.until {
+        let tip = match self.routing.choice().until {
             Until::Route => "Route what's chosen in Options with every engine every way.",
             Until::Improve => {
                 "Route what's chosen in Options every way, then change the best a route at a time. Nothing changes until you keep it."

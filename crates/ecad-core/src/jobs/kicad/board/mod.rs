@@ -10,17 +10,21 @@
 //! zones and rule areas, `stand_in` makes the schematic, and `rules`
 //! brings in the project file's rules (`BoardImport::add_rules`, K3), and
 //! `rename` names the footprints after the board for the app's import (K4).
-//! `export` puts eCad's routing back in the file.
+//! `export` puts eCad's routing back in the file, and `write` makes a file of
+//! any board, with its rules in `project`'s beside it.
 
 mod copper;
 mod export;
 mod outline;
 mod placed;
+mod project;
 mod rename;
 mod rules;
 mod stand_in;
+mod write;
 
 pub use self::export::{added_copper, with_copper, AddedCopper, AddedTrack, AddedVia};
+pub use self::write::{export_board, BoardExport};
 
 use std::collections::{BTreeMap, HashMap};
 

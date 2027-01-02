@@ -103,6 +103,81 @@ mod shown {
         })
         .detach();
     }
+
+    /// Ask where to save the KiCad board called `name`, and write it there
+    /// with its `project` beside it. The dialog asks only about the board, so
+    /// a project that's there already, with settings that may be the user's
+    /// own, is left as it is, and said.
+    pub(crate) fn export_kicad_board(
+        folder: &Path,
+        (name, board): (&str, Vec<u8>),
+        project: Vec<u8>,
+        cx: &App,
+    ) {
+        let answer = save_as(folder, &format!("{name}.kicad_pcb"), cx);
+        cx.spawn(async move |cx| {
+            let Some(path) = answer.await else {
+                return;
+            };
+            match write_kicad_board(&path, &board, &project) {
+                Ok(None) => return,
+                Ok(Some(kept)) => problems::note(kept),
+                Err(error) => problems::tell(error),
+            }
+            cx.update(|cx| cx.refresh_windows());
+        })
+        .detach();
+    }
+
+    /// Write `board` at `path` and `project` beside it. What to say if there
+    /// was another project there, which is kept.
+    fn write_kicad_board(
+        path: &Path,
+        board: &[u8],
+        project: &[u8],
+    ) -> Result<Option<String>, String> {
+        let write = |path: &Path, bytes: &[u8]| {
+            write_atomic(path, bytes)
+                .map_err(|error| format!("Could not write {}: {error}", path.display()))
+        };
+        write(path, board)?;
+        let beside = path.with_extension("kicad_pro");
+        match std::fs::read(&beside) {
+            Ok(there) if there == project => Ok(None),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                write(&beside, project)?;
+                Ok(None)
+            }
+            _ => Ok(Some(format!(
+                "{} was there already and is left as it was, so KiCad goes by its rules, not this board's. \
+                 Export under another name, or move it away first, to have them.",
+                beside.display()
+            ))),
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_kicad_project_thats_there_is_kept() {
+            let folder = std::env::temp_dir().join(format!("ecad-pro-{}", std::process::id()));
+            std::fs::create_dir_all(&folder).unwrap();
+            let board = folder.join("a.b.kicad_pcb");
+            let project = folder.join("a.b.kicad_pro");
+            assert_eq!(write_kicad_board(&board, b"1", b"rules"), Ok(None));
+            assert_eq!(std::fs::read(&project).unwrap(), b"rules");
+            // The same again is nothing to say.
+            assert_eq!(write_kicad_board(&board, b"2", b"rules"), Ok(None));
+            std::fs::write(&project, b"my own").unwrap();
+            let said = write_kicad_board(&board, b"3", b"rules").unwrap();
+            assert!(said.unwrap().contains("left as it was"));
+            assert_eq!(std::fs::read(&project).unwrap(), b"my own");
+            assert_eq!(std::fs::read(&board).unwrap(), b"3");
+            std::fs::remove_dir_all(&folder).unwrap();
+        }
+    }
 }
 
 #[cfg(target_family = "wasm")]
@@ -145,6 +220,22 @@ mod shown {
     /// Download an export called `name`.
     pub(crate) fn export(_folder: &Path, name: &str, bytes: Vec<u8>, _cx: &App) {
         web_page::give(name, &bytes);
+    }
+
+    /// Download the KiCad board called `name` and its `project` in one zip,
+    /// as a browser may stop a second download.
+    pub(crate) fn export_kicad_board(
+        _folder: &Path,
+        (name, board): (&str, Vec<u8>),
+        project: Vec<u8>,
+        _cx: &App,
+    ) {
+        let files = [
+            (format!("{name}.kicad_pcb"), board),
+            (format!("{name}.kicad_pro"), project),
+        ];
+        let zip = ecad_core::zip::archive(&files);
+        web_page::give(&format!("{name} KiCad.zip"), &zip);
     }
 }
 

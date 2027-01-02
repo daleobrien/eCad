@@ -1214,6 +1214,11 @@
             "const": "step",
             "description": "The bare board as a solid, for a mechanical CAD: its outline,\ncut-outs, pads' holes and thickness, without vias or parts.",
             "type": "string"
+          },
+          {
+            "const": "kicad_board",
+            "description": "The board as a KiCad one, for KiCad 9 or later: a `.kicad_pcb`, and a\n`.kicad_pro` with its rules, to keep beside it.",
+            "type": "string"
           }
         ]
       },

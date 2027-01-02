@@ -180,6 +180,12 @@ fn gerbers_are_core_own() {
         assert!(file.bytes > 0, "{kind}");
         assert_eq!(kind == "pdf", file.base64.is_some(), "{kind}");
     }
+    let board: Exported = reply(call(
+        &mut api,
+        json!({"command": "export", "session": id, "kind": "kicad_board", "name": "mine"}),
+    ));
+    let names: Vec<&str> = board.files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["mine.kicad_pcb", "mine.kicad_pro"]);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! KiCad import.
+//! KiCad import, and boards exported to it (`board/write.rs`).
 //!
 //! A small S-expression reader for KiCad 6+ files, plus a `.kicad_mod`
 //! footprint converter (KiCad is y-down millimetres; eCad is y-up). The symbol
@@ -13,8 +13,8 @@ mod schematic;
 mod sexpr;
 mod symbol;
 pub use self::board::{
-    added_copper, import_board, import_board_file, with_copper, AddedCopper, AddedTrack, AddedVia,
-    BoardImport,
+    added_copper, export_board, import_board, import_board_file, with_copper, AddedCopper,
+    AddedTrack, AddedVia, BoardExport, BoardImport,
 };
 pub use self::footprint::*;
 pub use self::schematic::*;

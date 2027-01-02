@@ -83,6 +83,7 @@ gpui::actions!(
         Print,
         ExportManufacturing,
         ExportStep,
+        ExportKicadBoard,
         Annotate,
         TidySheet,
         PartFromPinTable,
@@ -220,6 +221,9 @@ fn main() {
         });
         cx.on_action(|_: &ExportStep, cx| {
             with_sheet(cx, |view, _window, cx| view.export_step(cx));
+        });
+        cx.on_action(|_: &ExportKicadBoard, cx| {
+            with_sheet(cx, |view, _window, cx| view.export_kicad_board(cx));
         });
         cx.on_action(|_: &PartFromPinTable, cx| {
             with_sheet(cx, |view, _window, cx| view.start_pin_table(cx));

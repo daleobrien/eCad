@@ -88,6 +88,13 @@ pub(crate) const COMMANDS: &[Command] = &[
         Both,
     ),
     cmd("export-step", "Export Board (STEP)…", "File", None, Both),
+    cmd(
+        "export-kicad-board",
+        "Export KiCad Board…",
+        "File",
+        None,
+        Both,
+    ),
     cmd("print", "Print…", "File", Some("⌘P"), Both),
     cmd("library-folder", "Library Folder…", "File", None, Both),
     cmd(

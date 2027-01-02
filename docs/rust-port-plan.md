@@ -406,3 +406,16 @@ Entries up to 2026-12-19 are in
 - Its `plugin/` is a thin Python plugin for KiCad's IPC API: **Route with eCad** adds them to the open board as one undo step. If the board changed meanwhile, nothing is added. Python because that's what KiCad's API has a library for. `make kicad-plugin` packs the two; `docs/kicad-plugin.md` says how to use it.
 - In core, `kicad::added_copper` is the copper a routed import adds, in KiCad's coordinates; `with_copper` now writes what it gives.
 - No saved field. Tests: `ecad-kicad/src/route.rs`, `main.rs`.
+
+### 2027-01-02 — A board exported to KiCad
+
+- **File ▸ Export ▸ KiCad Board…**, the command *Export KiCad Board…* (`SheetView::export_kicad_board`), and the server's `export` with `kind` `kicad_board`: any board as a `.kicad_pcb` for KiCad 9 or later. The spec was regenerated.
+- `kicad::export_board` in core (`kicad/board/write.rs`) is the importer the other way round. Pours are written filled, each piece's holes cut open in one line (`in_one_line`); notched and polygon pads are custom pads; rounded corners are arcs. Where pours meet, each gets a priority of its own, in the order eCad fills them.
+- The rules go in a `.kicad_pro` beside it (`kicad/board/project.rs`): the fab's minimums, and each net in a class with the width and gap its rules come to, whether from its class, current, voltage or by hand. The app keeps a project that's there already, and says so (`file_dialogs::export_kicad_board`); on the web the two are zipped.
+- KiCad has one least gap from holes. Where **Bare hole to copper** isn't set, eCad's tracks keep the plated hole's (0.28 mm at JLCPCB) but its pours only their net's gap, and Design Check passes them. So the net's gap is what's written. Which eCad means is still to be settled.
+- KiCad 10.0.6 opened all 36 example boards. By their own rules its DRC finds 17 errors in all, and no shorts: 12 are a USB-C socket's pads 0.19 mm from its own pegs, 2 a pour 0.008 mm too near a curved edge (`strap-light`), and 3 the one below. All 43 connections it calls open are on nets with pads of one number, which eCad takes as joined inside the part.
+- Filled again by KiCad (`--refill-zones`) under the exported rules, the four boards tried have no errors.
+- Those 3 are wrong: on `stepper-board` it has the ground pour touching U1's pad 26. The fill in the file keeps clear of it, and so does KiCad's own Gerber of it; with that hole cut open from another corner, the DRC is happy too. Why isn't known.
+- Fills need `(filled_areas_thickness no)`. Without it KiCad takes them for an old kind, and makes them 0.05 mm fatter with only a line in its log to say so. A test holds it.
+- Renders of two sample boards were compared with eCad's by eye, and of one with turned, bottom and curved text. Seen in the app: the menu, the save dialog, the note, and both files saved. The message about a project kept is only tested, not seen. Not tried in KiCad 9, in KiCad's own window, or on the web.
+- No saved field. Tests: `tests/it/kicad_export.rs` (11 KiCad fixtures out and back, and the rules), `write.rs`, `file_dialogs.rs`, `ecad-api/tests/api.rs`.

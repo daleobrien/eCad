@@ -320,7 +320,8 @@ rest, such as a hole too narrow to mill or copper too near an edge.
 ## Exports
 
 `export` takes a `kind`: `manufacturing`, `pdf`, `svg` (with `page`), `bom`,
-`netlist` or `step` (the bare board). Give `to` to write the files under a root folder. Without
+`netlist`, `step` (the bare board) or `kicad_board` (a
+`.kicad_pcb`, and a `.kicad_pro` with the board's rules). Give `to` to write the files under a root folder. Without
 `to`, the files come back in the reply, each with `name`, `bytes` and
 `text` or `base64`. `name` is what the files are named after, and can't have
 a folder in it. A file that's there already is a `conflict`, and nothing is

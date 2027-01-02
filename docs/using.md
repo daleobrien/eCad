@@ -1131,6 +1131,21 @@ Under **File ▸ Export**:
   have it, its bottom at zero height. Where holes run into each other or over
   the board's edge, curves there are cut as short straight sides, and a
   message says so.
+- **KiCad Board…** — for a PCB, a `.kicad_pcb` to go on with in KiCad 9 or
+  later: the board's edge and cut-outs, its parts with their nets, labels and
+  fields, tracks (rounded corners as arcs), vias, pours filled as eCad fills
+  them, keep-outs and text. Parts with no footprint in the library, teardrops
+  and expanded copper are left out. The schematic isn't in it: see **KiCad
+  Netlist**.
+  - A `.kicad_pro` is saved beside it with the board's rules: the fab's
+    minimums, the net classes, and which net is in which. Keep the two
+    together, with the same name. One that's there already is left as it is,
+    and a message says so. On the web, both come in a zip.
+  - A net with a width or gap of its own gets a class of its own ("Power 2").
+    KiCad has one least gap for all copper, one from every hole and one least
+    ring, so the least of eCad's is written for each.
+  - eCad takes a part's pads with the same number as joined inside it (a push
+    button's pairs). KiCad doesn't, so it may show them still to be joined.
 
 **File ▸ Print…** (**⌘P**) opens the drawing as a PDF in Preview (or the
 system's PDF viewer), ready to print with its Print command.

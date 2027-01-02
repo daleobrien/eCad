@@ -495,6 +495,28 @@ impl SheetView {
         }
     }
 
+    /// The board as a KiCad one, with its rules in a project file beside it,
+    /// to go on with there.
+    pub(crate) fn export_kicad_board(&mut self, cx: &mut Context<Self>) {
+        self.ensure_board_footprints();
+        let footprints = ecad_core::footprints::found(&self.footprint_cache);
+        match ecad_core::kicad::export_board(self.drawing.as_ref(), &footprints) {
+            Ok(made) => {
+                if !made.notes.is_empty() {
+                    self.notice(with_notes("About the KiCad board".into(), &made.notes));
+                    cx.notify();
+                }
+                let folder = file_dialogs::folder_of(self.file.path());
+                let board = (self.display_name.as_str(), made.text.into_bytes());
+                file_dialogs::export_kicad_board(&folder, board, made.project.into_bytes(), cx);
+            }
+            Err(error) => {
+                self.problem(format!("Could not export the board: {error:#}"));
+                cx.notify();
+            }
+        }
+    }
+
     pub(crate) fn upgrade_library_files(&mut self, cx: &mut Context<Self>) {
         let mut parts = 0;
         let mut footprints = 0;

@@ -397,6 +397,9 @@ pub enum ExportKind {
     /// The bare board as a solid, for a mechanical CAD: its outline,
     /// cut-outs, pads' holes and thickness, without vias or parts.
     Step,
+    /// The board as a KiCad one, for KiCad 9 or later: a `.kicad_pcb`, and a
+    /// `.kicad_pro` with its rules, to keep beside it.
+    KicadBoard,
 }
 
 /// What to route.

@@ -177,7 +177,7 @@ pub fn with_copper(
     Ok(format!("{}{added}{}", &original[..end], &original[end..]))
 }
 
-fn board_of(drawing: &Drawing) -> Result<&Board> {
+pub(super) fn board_of(drawing: &Drawing) -> Result<&Board> {
     drawing
         .board_page_index()
         .and_then(|page| drawing.pages[page].board.as_ref())
@@ -215,7 +215,7 @@ fn same_via(a: &Via, b: &Via) -> bool {
     a.at.distance(b.at) < 1e-6 && a.diameter == b.diameter && a.span == b.span
 }
 
-fn layer_name(layer: CopperLayer) -> String {
+pub(super) fn layer_name(layer: CopperLayer) -> String {
     match layer {
         CopperLayer::Top => "F.Cu".to_string(),
         CopperLayer::Bottom => "B.Cu".to_string(),
@@ -224,12 +224,13 @@ fn layer_name(layer: CopperLayer) -> String {
 }
 
 /// Millimetres to KiCad's nanometre, with no needless zeros.
-fn number(v: f64) -> String {
+pub(super) fn number(v: f64) -> String {
     let text = format!("{v:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
     if text == "-0" { "0" } else { text }.to_string()
 }
 
-fn quoted(name: &str) -> String {
-    format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\""))
+pub(super) fn quoted(name: &str) -> String {
+    let name = name.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("\"{}\"", name.replace('\n', "\\n"))
 }

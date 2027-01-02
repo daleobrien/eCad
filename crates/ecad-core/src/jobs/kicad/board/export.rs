@@ -1,14 +1,15 @@
 //! eCad's routing put back in the KiCad board it was imported from: the
 //! tracks and vias laid since are added to the file's own text and nothing
 //! else in it changes, so KiCad's DRC judges the board its designer drew
-//! (`ecad-eval kicad`, `docs/evals.md`).
+//! (`ecad-eval kicad`, `docs/evals.md`). [`added_copper`] is that copper by
+//! itself, for the KiCad plugin (`ecad-kicad`).
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use anyhow::{bail, Context, Result};
 
-use super::{import_board, Nets};
+use super::{import_board, BoardImport, Nets};
 use crate::board::{Board, CopperLayer, Footprint, Track, Via};
 use crate::board_copper::BoardCopper;
 use crate::geometry::Pt;
@@ -17,17 +18,50 @@ use crate::model::Drawing;
 use crate::netlist::Netlist;
 use crate::pour::Fill;
 
-/// `original` (a `.kicad_pcb`'s text) with the copper `drawing` has and it
-/// doesn't. `drawing` is its import, routed: pads that have moved or changed
-/// nets since (a pin swap) are refused, as the file's would be wrong. `fill`
-/// is `drawing`'s pours filled, which some copper gets its net from.
-pub fn with_copper(
-    original: &str,
+/// Copper a routed import has and its KiCad board doesn't, in KiCad's own
+/// coordinates (millimetres, y down) and names.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AddedCopper {
+    pub tracks: Vec<AddedTrack>,
+    pub vias: Vec<AddedVia>,
+    /// How many of the board's own tracks and vias the drawing no longer has
+    /// as they were.
+    pub gone: usize,
+}
+
+/// A straight piece of track to add to a KiCad board.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AddedTrack {
+    pub start: Pt,
+    pub end: Pt,
+    pub width: f64,
+    pub layer: String,
+    pub net: Option<String>,
+}
+
+/// A via to add to a KiCad board.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AddedVia {
+    pub at: Pt,
+    pub diameter: f64,
+    pub drill: f64,
+    /// The layers it runs between.
+    pub layers: [String; 2],
+    /// Whether it stops short of a side of the board.
+    pub blind: bool,
+    pub net: Option<String>,
+}
+
+/// The copper `drawing` has and `before`, the import it was routed from,
+/// doesn't. Pads that have moved or changed nets since (a pin swap) are
+/// refused, as the file's would be wrong. `fill` is `drawing`'s pours filled,
+/// which some copper gets its net from.
+pub fn added_copper(
+    before: &BoardImport,
     drawing: &Drawing,
     footprints: &HashMap<String, Footprint>,
     fill: &[Fill],
-) -> Result<String> {
-    let before = import_board(original, "board")?;
+) -> Result<AddedCopper> {
     let copper = BoardCopper::with_fills(drawing, footprints, Some(fill));
     let netlist = Netlist::new(drawing);
     let was = BoardCopper::new(&before.drawing, &before.footprints);
@@ -35,16 +69,72 @@ pub fn with_copper(
         bail!("the board's pads have moved or changed nets since it was imported");
     }
     let start = board_of(&before.drawing)?;
+    let at = |p: Pt| {
+        let p = p - before.moved;
+        Pt::new(p.x, -p.y)
+    };
+    let name = |index: Option<usize>| index.map(|i| netlist.nets[i].name.clone());
+    let nets = copper.net_of_group();
+    let group = |i: usize| nets.get(&copper.group[i]).copied();
+
+    let mut added = AddedCopper::default();
+    for (t, track) in copper.tracks.iter().enumerate() {
+        if start.tracks.iter().any(|s| same_track(s, track)) {
+            continue;
+        }
+        let net = name(group(copper.track_base() + t));
+        for ends in track.points.windows(2) {
+            added.tracks.push(AddedTrack {
+                start: at(ends[0]),
+                end: at(ends[1]),
+                width: track.width,
+                layer: layer_name(track.layer),
+                net: net.clone(),
+            });
+        }
+    }
+    let base = copper.track_base() + copper.tracks.len();
+    for (v, via) in copper.vias.iter().enumerate() {
+        if start.vias.iter().any(|s| same_via(s, via)) {
+            continue;
+        }
+        let span = via.span.unwrap_or([CopperLayer::Top, CopperLayer::Bottom]);
+        added.vias.push(AddedVia {
+            at: at(via.at),
+            diameter: via.diameter,
+            drill: via.drill,
+            layers: span.map(layer_name),
+            blind: via.span.is_some(),
+            net: name(group(base + v).or(copper.via_nets[v])),
+        });
+    }
+    let now = board_of(drawing)?;
+    let lost = |s: &&Track| !now.tracks.iter().any(|t| same_track(s, t));
+    added.gone = start.tracks.iter().filter(lost).count();
+    let lost = |s: &&Via| !now.vias.iter().any(|v| same_via(s, v));
+    added.gone += start.vias.iter().filter(lost).count();
+    Ok(added)
+}
+
+/// `original` (a `.kicad_pcb`'s text) with the copper `drawing` has and it
+/// doesn't ([`added_copper`]). `drawing` is its import, routed.
+pub fn with_copper(
+    original: &str,
+    drawing: &Drawing,
+    footprints: &HashMap<String, Footprint>,
+    fill: &[Fill],
+) -> Result<String> {
+    let before = import_board(original, "board")?;
+    let copper = added_copper(&before, drawing, footprints, fill)?;
 
     let root = parse(original)?;
     // Files before KiCad 10 number their nets in a table.
     let numbers: HashMap<String, String> =
         Nets::of(&root).0.into_iter().map(|(n, s)| (s, n)).collect();
-    let net = |index: Option<usize>| -> Result<String> {
-        let Some(index) = index else {
+    let net = |name: &Option<String>| -> Result<String> {
+        let Some(name) = name else {
             return Ok(String::new());
         };
-        let name = &netlist.nets[index].name;
         if numbers.is_empty() {
             return Ok(format!(" (net {})", quoted(name)));
         }
@@ -53,46 +143,31 @@ pub fn with_copper(
             .with_context(|| format!("the KiCad board has no net {name:?}"))?;
         Ok(format!(" (net {number})"))
     };
-    let at = |p: Pt| {
-        let p = p - before.moved;
-        format!("{} {}", number(p.x), number(-p.y))
-    };
+    let at = |p: Pt| format!("{} {}", number(p.x), number(p.y));
 
     let mut added = String::new();
-    let nets = copper.net_of_group();
-    let group = |i: usize| nets.get(&copper.group[i]).copied();
-    for (t, track) in copper.tracks.iter().enumerate() {
-        if start.tracks.iter().any(|s| same_track(s, track)) {
-            continue;
-        }
-        let net = net(group(copper.track_base() + t))?;
-        for ends in track.points.windows(2) {
-            writeln!(
-                added,
-                "\t(segment (start {}) (end {}) (width {}) (layer \"{}\"){net})",
-                at(ends[0]),
-                at(ends[1]),
-                number(track.width),
-                layer_name(track.layer),
-            )?;
-        }
+    for track in &copper.tracks {
+        writeln!(
+            added,
+            "\t(segment (start {}) (end {}) (width {}) (layer \"{}\"){})",
+            at(track.start),
+            at(track.end),
+            number(track.width),
+            track.layer,
+            net(&track.net)?,
+        )?;
     }
-    let base = copper.track_base() + copper.tracks.len();
-    for (v, via) in copper.vias.iter().enumerate() {
-        if start.vias.iter().any(|s| same_via(s, via)) {
-            continue;
-        }
-        let [from, to] = via.span.unwrap_or([CopperLayer::Top, CopperLayer::Bottom]);
+    for via in &copper.vias {
         writeln!(
             added,
             "\t(via{} (at {}) (size {}) (drill {}) (layers \"{}\" \"{}\"){})",
-            if via.span.is_some() { " blind" } else { "" },
+            if via.blind { " blind" } else { "" },
             at(via.at),
             number(via.diameter),
             number(via.drill),
-            layer_name(from),
-            layer_name(to),
-            net(group(base + v).or(copper.via_nets[v]))?,
+            via.layers[0],
+            via.layers[1],
+            net(&via.net)?,
         )?;
     }
 

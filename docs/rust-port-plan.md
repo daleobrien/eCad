@@ -399,3 +399,10 @@ Entries up to 2026-12-19 are in
 - It's kept in the browser as a file picked from the computer is: under a name that isn't taken, or the same one if the same file is there already. So it never replaces a drawing, and loading the page again goes on with it. One that can't be read isn't kept.
 - `?open=` is taken off the address when it's read, so a drawing that crashes eCad isn't fetched again by **Reload**.
 - No saved field. Tests: `github_file.rs`. Tried in the desktop app's built-in browser (Chromium): the macro pad opened, and was still there after loading again; with that copy edited, the link opened a second one beside it; a private repo and another site's address were each refused, with the drawing left as it was.
+
+### 2027-01-02 — A KiCad plugin that routes (prototype)
+
+- New crate `ecad-kicad`: `ecad-kicad route <board.kicad_pcb>` routes the open connections as Route does (`candidates_every`, nothing pushed) and prints the tracks and vias to add as JSON. It refuses a result that changed any of the board's own tracks or vias.
+- Its `plugin/` is a thin Python plugin for KiCad's IPC API: **Route with eCad** adds them to the open board as one undo step. If the board changed meanwhile, nothing is added. Python because that's what KiCad's API has a library for. `make kicad-plugin` packs the two; `docs/kicad-plugin.md` says how to use it.
+- In core, `kicad::added_copper` is the copper a routed import adds, in KiCad's coordinates; `with_copper` now writes what it gives.
+- No saved field. Tests: `ecad-kicad/src/route.rs`, `main.rs`.

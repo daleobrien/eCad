@@ -20,7 +20,7 @@ mod rename;
 mod rules;
 mod stand_in;
 
-pub use self::export::with_copper;
+pub use self::export::{added_copper, with_copper, AddedCopper, AddedTrack, AddedVia};
 
 use std::collections::{BTreeMap, HashMap};
 

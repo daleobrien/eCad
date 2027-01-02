@@ -12,7 +12,10 @@ mod footprint_graphics;
 mod schematic;
 mod sexpr;
 mod symbol;
-pub use self::board::{import_board, import_board_file, with_copper, BoardImport};
+pub use self::board::{
+    added_copper, import_board, import_board_file, with_copper, AddedCopper, AddedTrack, AddedVia,
+    BoardImport,
+};
 pub use self::footprint::*;
 pub use self::schematic::*;
 pub use self::sexpr::*;

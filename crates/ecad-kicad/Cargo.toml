@@ -1,0 +1,17 @@
+[package]
+name = "ecad-kicad"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Routes a KiCad board's open connections, for eCad's KiCad plugin."
+
+[[bin]]
+name = "ecad-kicad"
+path = "src/main.rs"
+
+[dependencies]
+ecad-core.workspace = true
+anyhow.workspace = true
+mimalloc.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -65,6 +65,7 @@ place a numbered, linked copy.
 | [Using eCad](docs/using.md) | Drawing, selecting, wiring, the panels, the PCB, exports |
 | [The parts library](docs/library.md) | `Library/`, making and saving parts, KiCad import, upgrading files |
 | [The server](docs/server.md) | eCad with no window: MCP, HTTP and `call` |
+| [The KiCad plugin](docs/kicad-plugin.md) | eCad's router as a button in KiCad's PCB editor |
 | [The web version](docs/using.md#in-a-browser) | [ecad.do.id.au](https://ecad.do.id.au): what it needs, where drawings are kept, and what's different |
 | [Routing evals](docs/evals.md) | How changes to the routers are measured |
 | [File formats](docs/file-formats.md) | `.ecad`, `.ecadpart`, `.ecadfoot`, eCad's own files, exports and imports |

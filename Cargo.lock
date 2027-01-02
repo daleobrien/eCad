@@ -1441,6 +1441,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ecad-kicad"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ecad-core",
+ "mimalloc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ecad-library"
 version = "0.1.0"
 dependencies = [

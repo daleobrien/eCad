@@ -1,0 +1,19 @@
+{
+  "$schema": "https://go.kicad.org/api/schemas/v1",
+  "identifier": "au.id.do.ecad.router",
+  "name": "eCad Router",
+  "description": "Routes the board's open connections with eCad's router.",
+  "runtime": { "type": "python", "min_version": "3.9" },
+  "actions": [
+    {
+      "identifier": "route",
+      "name": "Route with eCad",
+      "description": "Route the open connections, leaving the tracks that are there alone",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "route_with_ecad.py",
+      "icons-light": ["icon-24.png", "icon-48.png"],
+      "icons-dark": ["icon-24.png", "icon-48.png"]
+    }
+  ]
+}

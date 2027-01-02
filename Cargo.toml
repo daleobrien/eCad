@@ -10,6 +10,7 @@ members = [
     "crates/ecad-server",
     "crates/ecad-package",
     "crates/ecad-font",
+    "crates/ecad-kicad",
 ]
 
 [workspace.package]

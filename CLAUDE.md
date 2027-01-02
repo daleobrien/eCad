@@ -46,6 +46,7 @@ to the drawing as one undo step with `edit` (`sheet_view/history.rs`).
   line (`docs/server.md`). After changing a command or reply: `cargo run -p ecad-server -- spec`
   (a test fails otherwise). An edit the app and the server both make goes in core.
 - `crates/ecad-eval/` — the routing eval (binary `ecad-eval`, `docs/evals.md`).
+- `crates/ecad-kicad/` — routes a KiCad board for the KiCad plugin in its `plugin/` (`docs/kicad-plugin.md`).
 - `crates/ecad-library/` — makes most of `Library/` from its `lists/`. After changing a list:
   `cargo run -p ecad-library -- build` (a test fails otherwise). Never edit a file it makes.
 - `Library/` — parts and footprints. A footprint is found by name alone, so no two share one;

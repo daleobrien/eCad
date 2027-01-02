@@ -112,6 +112,18 @@ linux: ## Build eCad for Linux into build/ecad-linux-<arch>.tar.gz (on Linux)
 	cargo build --release --locked -p ecad-app
 	cargo run --release --locked -p ecad-package -- linux "$(BIN)" "$(LIBRARY)" "build/ecad-linux-$$(uname -m).tar.gz"
 
+# The plugin and the program it runs, in one folder for KiCad's plugins folder
+# (docs/kicad-plugin.md).
+KICAD_PLUGIN := build/kicad-plugin/ecad-router
+.PHONY: kicad-plugin
+kicad-plugin: ## Build the KiCad plugin into build/kicad-plugin/ecad-router
+	cargo build --release -p ecad-kicad
+	rm -rf "$(KICAD_PLUGIN)"
+	mkdir -p "$(KICAD_PLUGIN)"
+	cp crates/ecad-kicad/plugin/*.json crates/ecad-kicad/plugin/*.py crates/ecad-kicad/plugin/*.png \
+		crates/ecad-kicad/plugin/requirements.txt "$(TARGET_DIR)/release/ecad-kicad" "$(KICAD_PLUGIN)/"
+	@echo "Built $(KICAD_PLUGIN)"
+
 cover: ## Redraw docs/cover.png from the library
 	cargo run -q -p ecad-examples -- cover $(LIBRARY) docs/cover.png
 

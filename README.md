@@ -3,6 +3,7 @@
 <p align="center">A schematic and PCB editor for the Mac and the browser, written in Rust with GPUI: parts, wires and nets on one sheet, a board on the same sheet, and routers to lay its tracks.</p>
 
 <p align="center">
+  <a href="https://ecad.do.id.au"><b>Open it in your browser</b></a> &nbsp;·&nbsp;
   <a href="#quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
   <a href="#documents">Documents</a> &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a>
@@ -15,7 +16,7 @@
 eCad is a rewrite of Octopus eCad, a schematic editor I wrote in Objective-C
 between 2002 and 2006, and later in Swift and AppKit. It is now a Rust program
 on [GPUI](https://www.gpui.rs), packaged as a macOS app. The same app runs in a
-browser as WebAssembly, and `ecad-server` does its work with no window, over
+browser as WebAssembly, at [ecad.do.id.au](https://ecad.do.id.au), and `ecad-server` does its work with no window, over
 MCP, HTTP or the command line. The earlier sources
 have left the repository; the port's decisions and the progress log are in
 [the progress log](docs/rust-port-plan.md), and what's next is in the

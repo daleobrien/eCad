@@ -662,6 +662,44 @@ impl SheetView {
         .detach();
     }
 
+    /// Open the drawing on GitHub that the page's address names
+    /// (`ecad_core::github_file`), as a copy kept in the browser.
+    #[cfg(target_family = "wasm")]
+    pub(crate) fn open_link(&mut self, link: &str, window: &mut Window, cx: &mut Context<Self>) {
+        cx.notify();
+        let file = match ecad_core::github_file::GithubFile::read(link) {
+            Ok(file) => file,
+            Err(error) => return self.problem(format!("Could not open {link}: {error}")),
+        };
+        self.notice(format!("Opening {} from GitHub…", file.name()));
+        let link = link.to_string();
+        cx.spawn_in(window, async move |this, cx| {
+            let background = cx.background_executor().clone();
+            let got = crate::examples::fetched(file.address(), background).await;
+            let kept = got
+                .map_err(|error| {
+                    eprintln!("{error}");
+                    "GitHub didn't give it. It may have moved, or be in a private repo".to_string()
+                })
+                .and_then(|bytes| {
+                    // Nothing's kept that can't be opened.
+                    ecad_core::document::read_drawing(&bytes)
+                        .map_err(anyhow::Error::from)
+                        .and_then(|_| Ok(keep_drawing(file.name(), bytes)?))
+                        .map_err(|error| format!("{error:#}"))
+                });
+            this.update_in(cx, |view, window, cx| match kept {
+                Ok(path) => view.once_saved(window, cx, move |view, cx| view.load_path(&path, cx)),
+                Err(error) => {
+                    view.problem(format!("Could not open {link}: {error}"));
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     // MARK: - Event handlers
 
     // MARK: - PCB
@@ -675,8 +713,17 @@ fn kept_here(path: PathBuf) -> std::io::Result<PathBuf> {
         return Ok(path);
     }
     let bytes = disk::read(&path)?;
-    let name = path.file_stem().unwrap_or_default().to_string_lossy();
-    let place = crate::web_page::place_for(&name, Some(&bytes));
+    keep_drawing(
+        &path.file_stem().unwrap_or_default().to_string_lossy(),
+        bytes,
+    )
+}
+
+/// Put a drawing with those kept in the browser, beside any other called
+/// `name`. Where it is, which is where it was if it's there already.
+#[cfg(target_family = "wasm")]
+fn keep_drawing(name: &str, bytes: Vec<u8>) -> std::io::Result<PathBuf> {
+    let place = crate::web_page::place_for(name, Some(&bytes));
     if !disk::is_file(&place) {
         disk::write(&place, bytes)?;
     }

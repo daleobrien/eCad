@@ -49,6 +49,8 @@ extern "C" {
     fn crashed(message: &str);
     #[wasm_bindgen(js_namespace = ecadPage, js_name = startNew)]
     fn start_new() -> bool;
+    #[wasm_bindgen(js_namespace = ecadPage)]
+    fn link() -> Option<String>;
     /// In a worker, to the page that started it.
     #[wasm_bindgen(js_name = postMessage)]
     fn post_message(message: &JsValue);
@@ -92,6 +94,12 @@ pub(crate) fn tell_of_crashes() {
 /// in case it's the drawing that crashes.
 pub(crate) fn wants_new() -> bool {
     start_new()
+}
+
+/// The drawing the page's address asks for (`?open=`), the first time it's
+/// asked: loading the page again goes on with what's kept.
+pub(crate) fn linked() -> Option<String> {
+    link()
 }
 
 fn arrived(path: String, bytes: JsValue) {

@@ -11,6 +11,7 @@ pub mod dxf;
 pub mod examples;
 pub mod footprints;
 pub mod gerber;
+pub mod github_file;
 pub mod history;
 pub mod kicad;
 pub mod nudges;

@@ -198,6 +198,16 @@ globalThis.ecadPage = {
     sessionStorage.removeItem("ecad new");
     return asked;
   },
+  // What the address asks to open (`?open=`), this once: it's taken off, so that
+  // loading again goes on with the copy kept here, and can't bring back a crash.
+  link() {
+    const address = new URL(location.href);
+    const link = address.searchParams.get("open");
+    if (link === null) return undefined;
+    address.searchParams.delete("open");
+    history.replaceState(null, "", address);
+    return link;
+  },
   // Everything eCad needs before it starts.
   async load() {
     const [store] = await Promise.allSettled([readStore(), readLibrary()]);

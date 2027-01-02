@@ -362,6 +362,14 @@ fn main() {
         // set off from the window before.
         cx.spawn(async move |cx| {
             first.await;
+            #[cfg(target_family = "wasm")]
+            if let Some(link) = web_page::linked() {
+                cx.update(|cx| {
+                    with_sheet(cx, move |view, window, cx| {
+                        view.open_link(&link, window, cx)
+                    })
+                });
+            }
             for path in opened {
                 cx.update(|cx| windows::open_path(&path, windows::front(cx), cx))
                     .await;

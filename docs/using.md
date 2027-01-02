@@ -2397,6 +2397,14 @@ What's different:
 
 - **Examples…** has the same boards as the Mac app.
 - Exports, and **Print…**, download.
+- **A link can open a drawing** from a public GitHub repo: put the file's place
+  after `?open=`, as in
+  `https://ecad.do.id.au/?open=daleobrien/ecad-examples/macro-pad/macro-pad.ecad`
+  (the owner, the repo, then the file, as it is on the main branch). It opens as
+  a copy of your own, kept in the browser beside your other drawings, and never
+  over one of them. A name with spaces or symbols has to be written as it would
+  be in any address (`36%20Keys.ecad`). Files in private repos can't be opened,
+  and GitHub may take about five minutes to give out a change.
 - There's one drawing at a time: **File ▸ New Drawing** takes this one's place,
   which stays in the Open list.
 - Shortcuts are the same, but for those a browser keeps, such as **⌘N** and

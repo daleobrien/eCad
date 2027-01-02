@@ -293,7 +293,7 @@ Left over from the finished plans, each to be planned when wanted:
   Firefox, as only the desktop app's built-in browser (Chromium) has had them;
   in those, a real download, file picker and paste, and composing Chinese or
   Japanese; a real phone and tablet. Not planned: accounts, drawings kept on a
-  server, sharing by link, working together on a drawing.
+  server, sharing a drawing that isn't on GitHub by link, working together on a drawing.
 - **Neat tracks:** an allowance, a little quality given up for the neater of two
   whole boards (N4's other half; each must be neatened before it's judged, and
   it may choose only what's handed over); a Neaten action on tracks drawn by

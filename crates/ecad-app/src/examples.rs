@@ -93,7 +93,7 @@ fn home() -> String {
 /// as nearly every Linux does, and it knows the system's certificates and
 /// proxies.
 #[cfg(not(target_family = "wasm"))]
-fn fetched(
+pub(crate) fn fetched(
     address: String,
     background: BackgroundExecutor,
 ) -> impl Future<Output = Result<Vec<u8>, String>> {
@@ -121,7 +121,10 @@ fn fetched(
 }
 
 #[cfg(target_family = "wasm")]
-async fn fetched(address: String, _background: BackgroundExecutor) -> Result<Vec<u8>, String> {
+pub(crate) async fn fetched(
+    address: String,
+    _background: BackgroundExecutor,
+) -> Result<Vec<u8>, String> {
     let got = crate::web_page::fetched(&address, SECONDS, MOST_BYTES).await;
     got.map_err(|error| format!("{address}: {error}"))
 }

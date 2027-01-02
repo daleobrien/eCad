@@ -391,3 +391,11 @@ Entries up to 2026-12-19 are in
 - `Connectors/JST SH/JST SH 2P` and `3P`, with the footprints `JST SH 2P side` and `JST SH 3P side` (SM02B-SRSS-TB and SM03B-SRSS-TB): surface mount, 1 mm apart, the plug going in from the side. Made from the lists, the same as Qwiic's 4P with fewer pins.
 - The pads' sizes and places were compared with KiCad's footprints for the same two connectors, not with JST's drawing again.
 - No saved field. The library's own tests cover them.
+
+### 2027-01-02 — Opening a drawing from a link
+
+- `https://ecad.do.id.au/?open=owner/repo/board.ecad` opens a drawing from a public GitHub repo's main branch in the web version, for a README to link to its board.
+- The link is read in core (`github_file::GithubFile`), which makes the address itself, so that a link can only lead to `raw.githubusercontent.com`. The file is fetched as the examples are, with the same limits on size and time.
+- It's kept in the browser as a file picked from the computer is: under a name that isn't taken, or the same one if the same file is there already. So it never replaces a drawing, and loading the page again goes on with it. One that can't be read isn't kept.
+- `?open=` is taken off the address when it's read, so a drawing that crashes eCad isn't fetched again by **Reload**.
+- No saved field. Tests: `github_file.rs`. Tried in the desktop app's built-in browser (Chromium): the macro pad opened, and was still there after loading again; with that copy edited, the link opened a second one beside it; a private repo and another site's address were each refused, with the drawing left as it was.

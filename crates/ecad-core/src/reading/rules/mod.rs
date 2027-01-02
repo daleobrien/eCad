@@ -109,7 +109,7 @@ const NARROWEST: f64 = 0.1;
 
 /// Whether net `name` is called what a supply is ("+5V", "/Power/VBUS"),
 /// whatever its class: a KiCad board's classes are all based on Signal.
-fn named_as_supply(name: &str) -> bool {
+pub(crate) fn named_as_supply(name: &str) -> bool {
     let last = name.rsplit('/').next().unwrap_or(name);
     let plain = last.trim_start_matches(['+', '-']);
     matches!(

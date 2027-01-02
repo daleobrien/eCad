@@ -263,7 +263,19 @@ fn board_problems(
     problems.extend(crate::lengths::problems(&crate::lengths::lengths(
         drawing, &netlist, &copper,
     )));
+    problems.extend(crate::sizes::problems(board, &copper));
+    problems.extend(crate::pad_gaps::problems(board, &copper));
     if let Some(fills) = fills {
+        let supply = |n: usize| {
+            let net = netlist.nets.get(n)?;
+            let guess = crate::rules::guessed_base(drawing, net);
+            let base = crate::rules::class_of(drawing, &net.name, guess).1;
+            let named = crate::rules::named_as_supply(&net.name);
+            (base.is_supply() || named).then(|| net.name.clone())
+        };
+        problems.extend(crate::pour_joins::problems(
+            board, &copper, &limits, fills, supply,
+        ));
         problems.extend(crate::return_path::problems(
             drawing, &netlist, board, &copper, fills,
         ));

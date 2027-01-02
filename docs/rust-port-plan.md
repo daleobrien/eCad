@@ -434,3 +434,14 @@ Entries up to 2026-12-19 are in
 - `XIAO-nRF54L15-SMD`'s description said it was for the Sense too. It now says that on the Sense D11 and D12 are shared with the motion sensor and have 4.7k pull-ups (Seeed's V1.2 schematic), so with the sensor powered a key wired to 3.3 V there always reads as pressed.
 - Only the description changed. `XIAO-nRF54L15`, the one with header pins, has no D11 or D12 and is as it was. Drawings keep the description they were saved with.
 - No saved field. No new tests.
+
+### 2027-01-02 — Four more checks: sizes, bare holes, mask and spokes
+
+- Design Check had the fab's least hole, via and ring but checked nothing against them. `checking/sizes.rs` does (rules `small-hole`, `small-via`, `thin-ring`, errors). A via's least ring is the fab's own (`Board::least_via_ring`: 0.05 mm at JLCPCB, 0.15 at PCBWay), and a plated hole inside a bigger pad of its number counts as a via.
+- `checking/pad_gaps.rs` warns of pads by bare holes (`pad-by-hole`) and thin mask between pads (`thin-mask`). A fault within a footprint is one warning for it. The mask's numbers are each fab's own (`Fab::mask_bridge`, from their pages on 2 January 2027), none for a custom fab: that would take a saved field.
+- `checking/pour_joins.rs` warns where one spoke is all that joins a part to a supply pour (`weak-join`). Warning of every pad with one spoke gave 113 on the 36 example boards, nearly all pins of chips with several; by part it's 11, most a regulator's ground pin.
+- The 36 example boards: 6 `pad-by-hole` (the USB-C socket's pads, 0.19 mm from its pegs), 11 `weak-join`, none of the rest. Nine boards were mended: a short track to a via, or into the pour, at each weak join, and the USB-C warning accepted, as the footprint is as GCT draws it (`draw.rs`'s `AS_DRAWN` does so for a recipe). `two-wheel-robot`'s motor supply pin is narrower than its net wants, so its short track's width is accepted too. `people-sensor` has changes of its own under way and still has its two warnings, so `ecad-examples check` fails on it until then.
+- The 235 corpus boards, under their own rules: 49 size errors. Of the 77 their designers left clean in KiCad, two have any, and both have custom rules (`.kicad_dru`), which eCad doesn't read.
+- On the biggest corpus board the spokes take 0.5 s of Design Check's 2; on the next nine, 53 ms at most.
+- JLCPCB's page gives a bare hole 0.2 mm to a track. Pads are held to that; tracks and pours still keep the plated hole's 0.28 mm, as `FabLimits::to_bare_hole` has it.
+- No saved field. Tests: `tests/it/fab_checks.rs`, and `ecad-examples`' own.

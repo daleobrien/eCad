@@ -64,6 +64,9 @@ cargo run --release -p ecad-examples -- place ../ecad-examples lipo-power
 cargo run --release -p ecad-examples -- draw ../ecad-examples lipo-power
 ```
 
+What Check says of a footprint that's as its maker draws it is accepted for every
+recipe, in `AS_DRAWN` in `src/draw.rs`, with the reason.
+
 Where the routers can't find a way, `via NET x y` and `track NET top x y x y`
 lay some copper first, and they work round it.
 

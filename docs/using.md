@@ -576,6 +576,17 @@ a track that crosses one), parts whose courtyards overlap, and
 anything inside a keep-out area that it keeps out. A round-cornered or oval
 pad is measured to its rounded copper, not to the square round it.
 
+Three more errors are for what the fab can't make, by the board's minimums:
+
+- **Holes too small** to drill, a via's or a pad's.
+- **Vias too narrow.** Blind and buried vias aren't checked, as some are
+  drilled by laser.
+- **Too little copper round a hole.** A via needs less than a part's pad:
+  JLCPCB wants 0.05 mm round a via's hole and 0.18 mm round a pad's on two
+  layers. A custom fab's **Least ring** is for both.
+
+Vias of one size are one error, and so are one part's pads.
+
 It also warns of things the fab can make, but badly (judged by the board's
 fab profile):
 
@@ -599,6 +610,17 @@ fab profile):
 - **Cut-outs too narrow:** a hole cut in the board narrower than the fab's
   smallest mill (1 mm at JLCPCB, 0.8 mm at PCBWay). One that crosses the
   board's outline, or another cut-out, is an error.
+- **Pads by bare holes:** a pad's copper too near a hole with no copper of its
+  own, its own part's pegs too (0.2 mm at JLCPCB). Moving the part doesn't help
+  there, so it's one warning for the footprint, however many parts have it.
+  Some makers draw their footprints that tight: waive it if so.
+- **Thin solder mask:** too thin a strip of mask between two pads of different
+  nets, so solder can run across. JLCPCB prints 0.1 mm, or 0.13 mm in black or
+  white and 0.2 mm in thick copper; PCBWay 0.1 mm in green and a little more in
+  other colours. A custom fab has no number for it, so it isn't checked.
+- **Parts on one spoke:** a single thermal spoke is all that joins a part to a
+  power or ground pour. Clear some room round the pad for another, or add a
+  track or a via. A chip with several pins on the net isn't warned about.
 - **Holes that won't be cut:** an older eCad brought the holes of a KiCad
   board in as keep-out areas named *Cut-out*, and its Gerbers didn't cut them.
   The fix, *Make it a cut-out*, puts a real hole there.

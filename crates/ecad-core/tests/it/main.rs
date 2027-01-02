@@ -23,6 +23,7 @@ mod draw_track;
 mod drawing_footprints;
 mod engine_choice;
 mod expand;
+mod fab_checks;
 mod format;
 mod keepouts;
 mod kicad_board;

@@ -64,6 +64,26 @@ impl Fab {
         }
     }
 
+    /// The thinnest strip of solder mask `colour` it prints between two pads
+    /// in `ounces` copper, where it says: each fab's capabilities page,
+    /// 2 January 2027. A custom fab has none to go by.
+    fn mask_bridge(self, colour: &str, ounces: f64) -> Option<f64> {
+        let colour = colour.trim().to_lowercase();
+        let is = |name: &str| colour.contains(name);
+        match self {
+            Fab::Jlcpcb if ounces > 1.0 => Some(0.2),
+            Fab::Jlcpcb => Some(if is("black") || is("white") {
+                0.13
+            } else {
+                0.1
+            }),
+            // 4 mil in green, 4.5 in others, 5 in thick copper.
+            Fab::Pcbway if ounces >= 2.0 => Some(0.127),
+            Fab::Pcbway => Some(if is("green") { 0.1 } else { 0.114 }),
+            Fab::Custom => None,
+        }
+    }
+
     /// The smaller via to use at this fab (diameter and drill), where it
     /// says what a via needs apart from a part's plated hole; else it goes by
     /// the ring ([`smallest_via`]).
@@ -249,6 +269,34 @@ impl Board {
         let fab = self.limits();
         let gap = self.clearance.max(fab.gap);
         smallest_via(&fab, self.fab_small_via(), gap, self.new_via())
+    }
+
+    /// The thinnest strip of solder mask its fab prints between two pads,
+    /// if it says.
+    pub(crate) fn fab_mask_bridge(&self) -> Option<f64> {
+        self.fab
+            .mask_bridge(&self.mask_colour, self.copper_ounces())
+    }
+
+    /// The least copper round a via's hole. [`FabLimits::ring`] is for a
+    /// part's holes: JLCPCB takes a via 0.1 mm wider than its hole, and PCBWay
+    /// says 0.15 mm for vias too (their capabilities pages, 2 January 2027).
+    pub(crate) fn least_via_ring(&self) -> f64 {
+        match self.fab {
+            Fab::Jlcpcb => 0.05,
+            Fab::Pcbway => 0.15,
+            Fab::Custom => self.limits().ring,
+        }
+    }
+
+    /// How near a hole with no copper of its own a pad may be. JLCPCB says
+    /// 0.2 mm (its capabilities page, 2 January 2027), less than
+    /// [`FabLimits::to_bare_hole`], which tracks and pours keep.
+    pub(crate) fn least_to_bare_hole(&self) -> f64 {
+        match self.fab {
+            Fab::Jlcpcb => 0.2,
+            Fab::Pcbway | Fab::Custom => self.limits().to_bare_hole(),
+        }
     }
 
     /// The fab's own smaller via for this board, if it says what one needs.

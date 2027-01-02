@@ -48,6 +48,18 @@ pub enum Rule {
     NarrowCutout,
     /// A keep-out that stood for a hole, from before the board could have any.
     HoleNotCut,
+    /// A hole smaller than the fab can drill.
+    SmallHole,
+    /// A via narrower than the fab can make.
+    SmallVia,
+    /// Too little copper round a plated hole.
+    ThinRing,
+    /// A pad too near a hole with no copper of its own.
+    PadByHole,
+    /// Too thin a strip of solder mask between two pads.
+    ThinMask,
+    /// A supply pad joined to its pour by one spoke and nothing else.
+    WeakJoin,
 }
 
 impl Rule {
@@ -92,6 +104,12 @@ impl Rule {
             Self::CutoutClash => "cut-out-clash",
             Self::NarrowCutout => "narrow-cut-out",
             Self::HoleNotCut => "hole-not-cut",
+            Self::SmallHole => "small-hole",
+            Self::SmallVia => "small-via",
+            Self::ThinRing => "thin-ring",
+            Self::PadByHole => "pad-by-hole",
+            Self::ThinMask => "thin-mask",
+            Self::WeakJoin => "weak-join",
         }
     }
 
@@ -222,6 +240,26 @@ impl Rule {
             Self::HoleNotCut => {
                 "An older eCad brought a KiCad board's holes in as keep-outs, \
                  which aren't cut when the board is made."
+            }
+            Self::SmallHole => "Smaller than the fab can drill; the board may be refused.",
+            Self::SmallVia => "Narrower than the fab can make; the board may be refused.",
+            Self::ThinRing => {
+                "The drill wanders a little, and with so little copper round \
+                 the hole it can break out of the side, leaving a bad joint."
+            }
+            Self::PadByHole => {
+                "Drilling the hole can tear copper this near it. If both are in \
+                 one footprint, it's the footprint that needs changing, unless \
+                 the part's maker draws it so."
+            }
+            Self::ThinMask => {
+                "Too thin a strip isn't printed, or comes off, and then solder \
+                 can run from one pad to the other and short them."
+            }
+            Self::WeakJoin => {
+                "All the pad's current goes through one spoke, and nothing else \
+                 joins it. Clear some room round it for more, or add a track or \
+                 a via."
             }
         }
     }

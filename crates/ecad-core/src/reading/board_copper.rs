@@ -168,6 +168,30 @@ impl PadSite {
         }
     }
 
+    /// Its copper as corners in order (one for a round pad) and how far it
+    /// reaches past them all round: its rounding.
+    pub(crate) fn core(&self) -> (Vec<Pt>, f64) {
+        let r = self.rounding();
+        match self.edges() {
+            None => (vec![self.center], self.radius),
+            Some(&[a, b, c, d]) if r > 1e-9 && self.polygon.is_empty() => {
+                let along = |from: Pt, to: Pt| {
+                    let d = to - from;
+                    d * (r / (d.x * d.x + d.y * d.y).sqrt().max(1e-12))
+                };
+                let (u, v) = (along(a, b), along(a, d));
+                (vec![a + u + v, b - u + v, c - u - v, d + u - v], r)
+            }
+            Some(edges) => (edges.to_vec(), 0.0),
+        }
+    }
+
+    /// Whether no face of the board has both this pad and `other`.
+    pub(crate) fn disjoint_faces(&self, other: &PadSite) -> bool {
+        let on = |pad: &PadSite, bottom: bool| pad.drill.is_some() || pad.bottom == bottom;
+        ![false, true].iter().any(|&b| on(self, b) && on(other, b))
+    }
+
     /// [`Self::distance_to_segment`] to the copper as it is, its corners
     /// rounded (an oval's ends, a round-cornered pad's corners), where
     /// that takes them as square: for the spacing check, which wants the

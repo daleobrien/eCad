@@ -5,6 +5,7 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 use ecad_api::{Api, Config};
+use ecad_core::checks::Rule;
 use ecad_core::model::Drawing;
 use ecad_core::{document, footprints};
 use ecad_library::library_folder;
@@ -16,11 +17,31 @@ use crate::{barrier, joints, list, picture, place, sheet};
 /// How many ways of placing a board are tried.
 const TRIES: u64 = 12;
 
+/// What Check says of a footprint that's as its maker draws it: the footprint,
+/// the rule and why it's accepted.
+const AS_DRAWN: [(&str, Rule, &str); 1] = [(
+    "USB-C 2.0 USB4105",
+    Rule::PadByHole,
+    "The pads and pegs are where GCT's drawing of the USB4105 (rev. B4) has them",
+)];
+
 /// The example with nothing routed, its parts placed from `seed`.
 pub fn unrouted(recipe: &Recipe, seed: u64) -> Result<Drawing> {
     let mut drawing = sheet::draw(recipe).context("its sheet")?;
     place::place(recipe, &mut drawing, seed).context("its board")?;
+    accept_as_drawn(&mut drawing);
     Ok(drawing)
+}
+
+/// Accept what's in [`AS_DRAWN`] of the footprints on `drawing`'s board.
+fn accept_as_drawn(drawing: &mut Drawing) {
+    for (footprint, rule, why) in AS_DRAWN {
+        let boards = drawing.pages.iter().filter_map(|page| page.board.as_ref());
+        let mut placed = boards.flat_map(|board| &board.placements);
+        if placed.any(|p| p.footprint == footprint) {
+            drawing.waive(&rule.key(format!("footprint:{footprint}")), why);
+        }
+    }
 }
 
 /// Route the board in `file`, and save it there.

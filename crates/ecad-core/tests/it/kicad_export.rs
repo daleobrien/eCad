@@ -301,6 +301,34 @@ fn the_rules_come_back_from_the_project_file() {
 }
 
 #[test]
+fn the_gap_from_holes_is_a_bare_ones_unless_a_vias_ring_is_thinner() {
+    let gap = |layers: u32, typed: Option<f64>| {
+        let mut was = fixture("crossed.kicad_pcb");
+        let board = board_mut(&mut was);
+        board.fab = ecad_core::rules::Fab::Jlcpcb;
+        board.layer_count = layers;
+        board.clearance = 0.2;
+        if typed.is_some() {
+            board.fab_limits = FabLimits {
+                bare_hole: typed,
+                ..board.limits()
+            };
+            board.fab = ecad_core::rules::Fab::Custom;
+        }
+        let made = export_board(&was.drawing, &was.footprints).unwrap();
+        let project: serde_json::Value = serde_json::from_str(&made.project).unwrap();
+        project["board"]["design_settings"]["rules"]["min_hole_clearance"]
+            .as_f64()
+            .unwrap()
+    };
+    // Not typed, it's the plated holes' 0.28 mm, as tracks and pours keep.
+    assert_eq!(gap(2, None), 0.28);
+    // The smaller via four layers allow has a 0.075 mm ring, 0.2 mm from a track.
+    assert_eq!(gap(4, None), 0.275);
+    assert_eq!(gap(2, Some(0.4)), 0.4);
+}
+
+#[test]
 fn a_part_with_no_footprint_is_left_out_and_said() {
     let was = fixture("two_parts.kicad_pcb");
     let made = export_board(&was.drawing, &Default::default()).unwrap();

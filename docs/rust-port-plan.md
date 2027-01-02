@@ -412,10 +412,19 @@ Entries up to 2026-12-19 are in
 - **File ▸ Export ▸ KiCad Board…**, the command *Export KiCad Board…* (`SheetView::export_kicad_board`), and the server's `export` with `kind` `kicad_board`: any board as a `.kicad_pcb` for KiCad 9 or later. The spec was regenerated.
 - `kicad::export_board` in core (`kicad/board/write.rs`) is the importer the other way round. Pours are written filled, each piece's holes cut open in one line (`in_one_line`); notched and polygon pads are custom pads; rounded corners are arcs. Where pours meet, each gets a priority of its own, in the order eCad fills them.
 - The rules go in a `.kicad_pro` beside it (`kicad/board/project.rs`): the fab's minimums, and each net in a class with the width and gap its rules come to, whether from its class, current, voltage or by hand. The app keeps a project that's there already, and says so (`file_dialogs::export_kicad_board`); on the web the two are zipped.
-- KiCad has one least gap from holes. Where **Bare hole to copper** isn't set, eCad's tracks keep the plated hole's (0.28 mm at JLCPCB) but its pours only their net's gap, and Design Check passes them. So the net's gap is what's written. Which eCad means is still to be settled.
+- KiCad has one least gap from holes, so the least eCad asks is written. It was the net's gap where **Bare hole to copper** isn't set, as pours kept only that; since settled, in the entry below.
 - KiCad 10.0.6 opened all 36 example boards. By their own rules its DRC finds 17 errors in all, and no shorts: 12 are a USB-C socket's pads 0.19 mm from its own pegs, 2 a pour 0.008 mm too near a curved edge (`strap-light`), and 3 the one below. All 43 connections it calls open are on nets with pads of one number, which eCad takes as joined inside the part.
 - Filled again by KiCad (`--refill-zones`) under the exported rules, the four boards tried have no errors.
 - Those 3 are wrong: on `stepper-board` it has the ground pour touching U1's pad 26. The fill in the file keeps clear of it, and so does KiCad's own Gerber of it; with that hole cut open from another corner, the DRC is happy too. Why isn't known.
 - Fills need `(filled_areas_thickness no)`. Without it KiCad takes them for an old kind, and makes them 0.05 mm fatter with only a line in its log to say so. A test holds it.
 - Renders of two sample boards were compared with eCad's by eye, and of one with turned, bottom and curved text. Seen in the app: the menu, the save dialog, the note, and both files saved. The message about a project kept is only tested, not seen. Not tried in KiCad 9, in KiCad's own window, or on the web.
 - No saved field. Tests: `tests/it/kicad_export.rs` (11 KiCad fixtures out and back, and the rules), `write.rs`, `file_dialogs.rs`, `ecad-api/tests/api.rs`.
+
+### 2027-01-02 — Pours keep a bare hole's gap as tracks do
+
+- Where **Bare hole to copper** isn't set, pours kept only their net's gap from an unplated hole (0.2 mm), not the plated hole's that tracks keep and `docs/using.md` gives (0.28 mm at JLCPCB). `pour/fill.rs` now asks `FabLimits::to_bare_hole()`. It was left over from when the field was added, with pours out of that task, not decided.
+- Design Check has no rule for a pour's own gaps: pours are filled by the rules each time. A test holds the pour and Design Check's rule for a track to the same gap from the same holes.
+- The 36 example boards: all 988 pairs of a bare hole and a pour near it were under 0.28 mm and now none is. Nothing came unrouted, and Design Check says what it did.
+- The KiCad project's `min_hole_clearance` is that gap too (`kicad/board/project.rs`), 0.28 mm on all 36, or less where the smaller via's ring is thin, as KiCad asks it of vias' holes (0.275 mm on four layers at JLCPCB).
+- KiCad's DRC on the 36 goes from 17 errors to 45, none of them a pour by a bare hole. The 28 more are pads 0.25 to 0.26 mm from their own part's pegs: 12 on the USB-C sockets and 16 on `sensor-box`'s U6. eCad leaves those to the footprint.
+- No saved field. Tests: `pour/tests.rs`, `tests/it/kicad_export.rs`.

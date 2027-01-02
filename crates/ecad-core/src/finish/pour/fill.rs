@@ -150,7 +150,7 @@ impl Around<'_> {
         for (p, pad) in copper.pads.iter().enumerate() {
             if pad.unplated {
                 if let Some(drill) = pad.drill {
-                    let gap = gap_to_pad(pad, None).max(limits.fab.bare_hole.unwrap_or(0.0));
+                    let gap = gap_to_pad(pad, None).max(limits.fab.to_bare_hole());
                     let grow = drill / 2.0 + gap + round;
                     others.push(match pad.slot {
                         Some((a, b)) => capsule_cut(a, b, grow),

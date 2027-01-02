@@ -2,9 +2,10 @@ use uuid::Uuid;
 
 use super::*;
 use crate::board::{CopperLayer, Track, Via};
+use crate::copper_index::spacing::too_close;
 use crate::outlines::{capsule, circle, shape_contains, signed_area};
 use crate::rules::FabLimits;
-use crate::test_copper::{copper, hole, pad};
+use crate::test_copper::{copper, hole, pad, track};
 
 /// The gap between every pair of nets.
 const GAP: f64 = 0.3;
@@ -245,6 +246,49 @@ fn a_pour_drawn_from_its_pads_middle_stays() {
         let c = copper(vec![pad("R1", x, y, 0)], Vec::new(), Vec::new());
         let f = &fill(&b, c, vec![Some(0)])[0];
         assert!(filled_at(f, 9.0, 8.0), "from the pad at {x}, {y}");
+    }
+}
+
+#[test]
+fn a_pour_keeps_from_a_bare_hole_what_a_track_does() {
+    let b = board(vec![Zone::new("GND", CopperLayer::Top)]);
+    let mut slot = hole("H2", 14.0, 14.0, 2.0);
+    slot.slot = Some((Pt::new(13.0, 14.0), Pt::new(15.0, 14.0)));
+    let mine = pad("R1", 10.0, 4.0, 0);
+    let c = BoardCopper {
+        zone_nets: vec![Some(0)],
+        ..copper(
+            vec![hole("H1", 5.0, 14.0, 2.0), slot, mine],
+            Vec::new(),
+            Vec::new(),
+        )
+    };
+    // The nets' gap is less than either of the fab's.
+    let limits = |bare_hole: Option<f64>| {
+        let fab = FabLimits {
+            hole_track: 0.5,
+            bare_hole,
+            ..FabLimits::default()
+        };
+        NetLimits::uniform(0.2, fab)
+    };
+    // Unset, it's the plated hole's; typed, it's that, wider or narrower.
+    for (bare_hole, needs) in [(None, 0.5), (Some(0.8), 0.8), (Some(0.3), 0.3)] {
+        let limits = limits(bare_hole);
+        let fills = fill_zones(&b, &c, &limits, &[0]);
+        for x in [5.0, 13.5] {
+            assert!(!filled_at(&fills[0], x, 15.0 + needs - 0.02), "{needs}");
+            assert!(filled_at(&fills[0], x, 15.0 + needs + 0.03), "{needs}");
+        }
+        // Design Check holds a track beside the hole to the same.
+        let problems = |off: f64| {
+            let y = 15.0 + off + 0.1;
+            let mut c = c.clone();
+            c.tracks = vec![track(&[(2.0, y), (18.0, y)])];
+            c.group.push(c.group.len());
+            too_close(&c, &limits).len()
+        };
+        assert_eq!((problems(needs - 0.02), problems(needs + 0.03)), (2, 0));
     }
 }
 

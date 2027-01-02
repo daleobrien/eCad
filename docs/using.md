@@ -704,7 +704,8 @@ On the PCB, the **Check** activity's **Rules** card:
   four, 0.16 mm in 70 µm…); PCBWay's are their standard ones. Custom starts
   from the last ones and lets you type each. **Bare hole to copper** is the gap
   round a hole with no copper of its own, a mounting hole say; it's the plated hole's
-  until you type one, and a KiCad board brings its own. **Hole edge to copper**
+  until you type one, and a KiCad board brings its own. Tracks, vias and pours all
+  keep it. **Hole edge to copper**
   is how near other nets' copper may come to the hole itself of a pad
   or via, whatever the ring round it: it only asks for more room where the ring
   is thin. None until you type one, but a KiCad board brings its own here too.

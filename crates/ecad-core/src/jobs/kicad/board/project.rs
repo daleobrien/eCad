@@ -5,7 +5,8 @@
 //!
 //! KiCad has one least gap for all copper, one for every hole and one least
 //! ring, where eCad tells pads, vias and bare holes apart. The least of each
-//! is written, so nothing eCad allows is an error there.
+//! is written, so nothing eCad allows is an error there, but for a part's pads
+//! near its own bare holes, which eCad leaves to its footprint.
 
 use std::collections::BTreeMap;
 
@@ -78,8 +79,10 @@ pub(super) fn project(drawing: &Drawing, board: &Board, netlist: &Netlist) -> St
         .into_iter()
         .map(|(across, hole)| (across - hole) / 2.0)
         .fold(limits.ring, f64::min);
-    // With no gap of their own, pours keep their net's from bare holes.
-    let bare = limits.bare_hole.unwrap_or(limits.hole_track.min(least_gap));
+    // With no gap of its own, a bare hole has the plated ones', but KiCad asks
+    // it of vias' holes too, which a thin ring may leave nearer to copper.
+    let by_via = ring + limits.via_gap.max(least_gap);
+    let bare = limits.bare_hole.unwrap_or(limits.hole_track.min(by_via));
     let hole = limits.plated_hole.map_or(bare, |plated| plated.min(bare));
     let copper = [
         limits.gap,

@@ -428,3 +428,9 @@ Entries up to 2026-12-19 are in
 - The KiCad project's `min_hole_clearance` is that gap too (`kicad/board/project.rs`), 0.28 mm on all 36, or less where the smaller via's ring is thin, as KiCad asks it of vias' holes (0.275 mm on four layers at JLCPCB).
 - KiCad's DRC on the 36 goes from 17 errors to 45, none of them a pour by a bare hole. The 28 more are pads 0.25 to 0.26 mm from their own part's pegs: 12 on the USB-C sockets and 16 on `sensor-box`'s U6. eCad leaves those to the footprint.
 - No saved field. Tests: `pour/tests.rs`, `tests/it/kicad_export.rs`.
+
+### 2027-01-02 — The XIAO nRF54L15 part warns about the Sense
+
+- `XIAO-nRF54L15-SMD`'s description said it was for the Sense too. It now says that on the Sense D11 and D12 are shared with the motion sensor and have 4.7k pull-ups (Seeed's V1.2 schematic), so with the sensor powered a key wired to 3.3 V there always reads as pressed.
+- Only the description changed. `XIAO-nRF54L15`, the one with header pins, has no D11 or D12 and is as it was. Drawings keep the description they were saved with.
+- No saved field. No new tests.
